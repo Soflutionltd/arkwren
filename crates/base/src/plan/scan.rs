@@ -1,0 +1,584 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use crate::plan::identity::file_identity;
+use crate::plan::model::{Candidate, Disposal, Plan, candidate_id};
+use crate::rules::{Action, Match, Rule};
+use crate::safety::logical::{OsKind, host_os, parse, same_path, strictly_inside};
+use crate::safety::{
+    EnvMap, FsFacts, PathReview, expand_scope, inspect_path, read_exclusions, review_path,
+    user_environment,
+};
+use crate::{installer_name_matches, mono_redist_hit};
+
+const FRESH: Duration = Duration::from_secs(60 * 60);
+const WALK_LIMIT: usize = 100_000;
+pub const PLAN_TTL: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Debug)]
+pub enum ScanError {
+    Exclusions(String),
+    Random(String),
+}
+
+impl std::fmt::Display for ScanError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Exclusions(detail) => write!(formatter, "{detail}"),
+            Self::Random(detail) => write!(formatter, "cannot mint a plan key: {detail}"),
+        }
+    }
+}
+
+struct Root {
+    rule_index: usize,
+    path: String,
+}
+
+/// Builds a plan from rules. A rule whose variable is missing or empty is
+/// skipped. A path that fails a safety check is kept on disk and left out of
+/// the plan. An unreadable exclusions file stops the whole scan.
+pub fn scan_rules(
+    rules: &[Rule],
+    env: &EnvMap,
+    exclusions_file: &Path,
+    now: SystemTime,
+) -> Result<Plan, ScanError> {
+    let os = host_os();
+    let platform = platform_name(os);
+    let exclusions = read_exclusions(exclusions_file)
+        .map_err(|error| ScanError::Exclusions(error.to_string()))?;
+    let exclusion_refs: Vec<&str> = exclusions.iter().map(String::as_str).collect();
+    let resolved = user_environment(os, env);
+    let home = resolved.get("HOME").unwrap_or("");
+    let mut roots = Vec::new();
+    let mut candidates = Vec::new();
+    for (rule_index, rule) in rules.iter().enumerate() {
+        if rule.platform != platform || rule.evidence.status == "deprecated" {
+            continue;
+        }
+        if let Action::Native { tool } = &rule.action {
+            candidates.push(native_candidate(rule, tool));
+            continue;
+        }
+        if matches!(rule.action, Action::Hold) {
+            continue;
+        }
+        for template in &rule.roots {
+            let Ok(path) = expand_scope(template, &resolved, os) else {
+                continue;
+            };
+            if !usable_directory(&path) {
+                continue;
+            }
+            roots.push(Root { rule_index, path });
+        }
+    }
+    let ctx = Ctx {
+        roots: &roots,
+        home,
+        exclusions: &exclusion_refs,
+        os,
+        now,
+    };
+    for root in &roots {
+        let rule = &rules[root.rule_index];
+        if matches!(rule.action, Action::Trash) {
+            collect_files(rule, &root.path, &ctx, &mut candidates);
+        }
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| ScanError::Random(error.to_string()))?;
+    Ok(Plan::new(now, now + PLAN_TTL, candidates, key))
+}
+
+struct Ctx<'a> {
+    roots: &'a [Root],
+    home: &'a str,
+    exclusions: &'a [&'a str],
+    os: OsKind,
+    now: SystemTime,
+}
+
+fn collect_files(rule: &Rule, root: &str, ctx: &Ctx<'_>, candidates: &mut Vec<Candidate>) {
+    let paths = match &rule.match_kind {
+        Match::Children { min_age_days } => direct_children(root, *min_age_days),
+        Match::ChildSubdir { path, min_age_days } => {
+            let sub = join_parts(root, path);
+            direct_children(&sub, *min_age_days)
+        }
+        Match::NamedChildren {
+            names,
+            min_age_days,
+        } => named_children(root, names, *min_age_days),
+        Match::Files {
+            names,
+            child_dir_suffix,
+            skip_if_child_exists,
+            min_age_days,
+        } => named_files(
+            root,
+            names,
+            child_dir_suffix.as_deref(),
+            skip_if_child_exists,
+            *min_age_days,
+        ),
+        Match::Recursive {
+            anchor,
+            targets,
+            excluded_ancestors,
+            max_depth,
+            min_age_days,
+        } => recursive_targets(
+            root,
+            anchor,
+            targets,
+            excluded_ancestors,
+            *max_depth,
+            *min_age_days,
+        ),
+        Match::Redist {
+            names,
+            min_age_days,
+        } => redist_targets(root, names, *min_age_days),
+        Match::Hold => Vec::new(),
+    };
+    for (path, min_age_days) in paths {
+        if owned_by_other(&path, root, ctx) {
+            continue;
+        }
+        let Some(candidate) = accept(rule, &path, root, ctx, min_age_days) else {
+            continue;
+        };
+        if candidates
+            .iter()
+            .any(|existing| existing.id == candidate.id)
+        {
+            continue;
+        }
+        candidates.push(candidate);
+    }
+}
+
+fn direct_children(root: &str, min_age_days: u32) -> Vec<(String, u32)> {
+    entries(root)
+        .into_iter()
+        .filter_map(|path| path.to_str().map(|text| (text.to_string(), min_age_days)))
+        .collect()
+}
+
+fn named_children(root: &str, names: &[String], min_age_days: u32) -> Vec<(String, u32)> {
+    names
+        .iter()
+        .map(|name| (join_parts(root, &split_name(name)), min_age_days))
+        .filter(|(path, _)| Path::new(path).exists())
+        .collect()
+}
+
+fn named_files(
+    root: &str,
+    names: &[String],
+    suffix: Option<&str>,
+    skip_if_child_exists: &[String],
+    min_age_days: u32,
+) -> Vec<(String, u32)> {
+    let mut parents = Vec::new();
+    if let Some(suffix) = suffix {
+        for entry in entries(root) {
+            let Some(file_name) = entry.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if name_ends(file_name, suffix) && entry.is_dir() {
+                parents.push(entry);
+            }
+        }
+    } else {
+        parents.push(PathBuf::from(root));
+    }
+    let mut found = Vec::new();
+    for parent in parents {
+        if skip_if_child_exists
+            .iter()
+            .any(|name| parent.join(name).exists())
+        {
+            continue;
+        }
+        for name in names {
+            let path = parent.join(name);
+            if path.is_file()
+                && let Some(text) = path.to_str()
+            {
+                found.push((text.to_string(), min_age_days));
+            }
+        }
+    }
+    found
+}
+
+fn recursive_targets(
+    root: &str,
+    anchor: &str,
+    targets: &[String],
+    excluded: &[String],
+    max_depth: u32,
+    min_age_days: u32,
+) -> Vec<(String, u32)> {
+    let start = PathBuf::from(root);
+    let Some(file_name) = start.file_name().and_then(|name| name.to_str()) else {
+        return Vec::new();
+    };
+    if !names_equal(file_name, anchor) {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let walk = TargetWalk {
+        max_depth,
+        targets,
+        excluded,
+        min_age_days,
+    };
+    walk_targets(&start, 0, &walk, &mut found, &mut 0);
+    found
+}
+
+struct TargetWalk<'a> {
+    max_depth: u32,
+    targets: &'a [String],
+    excluded: &'a [String],
+    min_age_days: u32,
+}
+
+fn walk_targets(
+    directory: &Path,
+    depth: u32,
+    walk: &TargetWalk<'_>,
+    found: &mut Vec<(String, u32)>,
+    seen: &mut usize,
+) {
+    if depth >= walk.max_depth || *seen >= WALK_LIMIT {
+        return;
+    }
+    for entry in entries(directory.to_str().unwrap_or("")) {
+        *seen += 1;
+        if *seen >= WALK_LIMIT {
+            return;
+        }
+        let Some(name) = entry.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if link_or_cloud(&entry) {
+            continue;
+        }
+        if walk.targets.iter().any(|target| names_equal(name, target)) {
+            if let Some(text) = entry.to_str() {
+                found.push((text.to_string(), walk.min_age_days));
+            }
+            continue;
+        }
+        if entry.is_dir()
+            && walk
+                .excluded
+                .iter()
+                .all(|blocked| !names_equal(name, blocked))
+        {
+            walk_targets(&entry, depth + 1, walk, found, seen);
+        }
+    }
+}
+
+fn redist_targets(root: &str, names: &[String], min_age_days: u32) -> Vec<(String, u32)> {
+    let mut found = Vec::new();
+    walk_redist(
+        Path::new(root),
+        &[],
+        names,
+        min_age_days,
+        &mut found,
+        &mut 0,
+    );
+    found
+}
+
+fn walk_redist(
+    directory: &Path,
+    prefix: &[&str],
+    names: &[String],
+    min_age_days: u32,
+    found: &mut Vec<(String, u32)>,
+    seen: &mut usize,
+) {
+    if *seen >= WALK_LIMIT {
+        return;
+    }
+    for entry in entries(directory.to_str().unwrap_or("")) {
+        *seen += 1;
+        if *seen >= WALK_LIMIT {
+            return;
+        }
+        let Some(name) = entry.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if link_or_cloud(&entry) || !entry.is_dir() {
+            continue;
+        }
+        let mut components = prefix.to_vec();
+        components.push(name);
+        if name_is_redist(&components, names) {
+            if let Some(text) = entry.to_str() {
+                found.push((text.to_string(), min_age_days));
+            }
+            continue;
+        }
+        if name.ends_with("_Data") || name.eq_ignore_ascii_case("MonoBleedingEdge") {
+            continue;
+        }
+        walk_redist(&entry, &components, names, min_age_days, found, seen);
+    }
+}
+
+fn name_is_redist(components: &[&str], names: &[String]) -> bool {
+    let Some(found) = components.last() else {
+        return false;
+    };
+    names.iter().any(|pattern| {
+        if pattern.eq_ignore_ascii_case("Mono") {
+            mono_redist_hit(components)
+        } else {
+            !found.ends_with("_Data") && installer_name_matches(pattern, found)
+        }
+    })
+}
+
+fn accept(
+    rule: &Rule,
+    path: &str,
+    scope: &str,
+    ctx: &Ctx<'_>,
+    min_age_days: u32,
+) -> Option<Candidate> {
+    let file = Path::new(path);
+    if link_or_cloud(file) || !path_allowed(path, ctx.home, &[scope], ctx.exclusions, ctx.os) {
+        return None;
+    }
+    let meta = fs::symlink_metadata(file).ok()?;
+    let (bytes, modified) = if meta.is_dir() {
+        survey_directory(
+            file,
+            scope,
+            ctx.home,
+            ctx.exclusions,
+            ctx.os,
+            ctx.now,
+            min_age_days,
+        )?
+    } else if meta.is_file() {
+        let modified = meta.modified().ok()?;
+        if !old_enough(modified, ctx.now, min_age_days) {
+            return None;
+        }
+        (meta.len(), modified)
+    } else {
+        return None;
+    };
+    let identity = file_identity(file).ok()?;
+    Some(Candidate {
+        id: candidate_id(&rule.id, path),
+        rule: rule.id.clone(),
+        risk: rule.risk.clone(),
+        disposal: Disposal::Trash,
+        restorable: rule.restorable,
+        suggested: suggested(rule),
+        path: Some(path.to_string()),
+        tool: None,
+        identity: Some(identity),
+        bytes,
+        modified: Some(modified),
+    })
+}
+
+fn survey_directory(
+    directory: &Path,
+    scope: &str,
+    home: &str,
+    exclusions: &[&str],
+    os: OsKind,
+    now: SystemTime,
+    min_age_days: u32,
+) -> Option<(u64, SystemTime)> {
+    let mut bytes = 0u64;
+    let mut newest = None;
+    let mut files = 0usize;
+    let mut pending = vec![directory.to_path_buf()];
+    let mut seen = 0usize;
+    while let Some(current) = pending.pop() {
+        for entry in entries(current.to_str()?) {
+            seen += 1;
+            if seen > WALK_LIMIT || link_or_cloud(&entry) {
+                return None;
+            }
+            let text = entry.to_str()?;
+            if !path_allowed(text, home, &[scope], exclusions, os) {
+                return None;
+            }
+            let meta = fs::symlink_metadata(&entry).ok()?;
+            if meta.is_dir() {
+                pending.push(entry);
+                continue;
+            }
+            if !meta.is_file() {
+                return None;
+            }
+            let modified = meta.modified().ok()?;
+            bytes = bytes.saturating_add(meta.len());
+            files += 1;
+            newest = Some(match newest {
+                Some(previous) if previous > modified => previous,
+                _ => modified,
+            });
+        }
+    }
+    let modified = newest?;
+    if files == 0 || !old_enough(modified, now, min_age_days) {
+        return None;
+    }
+    Some((bytes, modified))
+}
+
+fn usable_directory(path: &str) -> bool {
+    let file = Path::new(path);
+    fs::symlink_metadata(file).is_ok_and(|meta| meta.is_dir()) && !link_or_cloud(file)
+}
+
+fn owned_by_other(path: &str, our_root: &str, ctx: &Ctx<'_>) -> bool {
+    let path = parse(ctx.os, path);
+    let ours = parse(ctx.os, our_root);
+    ctx.roots.iter().any(|other| {
+        let other_path = parse(ctx.os, &other.path);
+        if same_path(&ours, &other_path) {
+            return false;
+        }
+        same_path(&path, &other_path)
+            || strictly_inside(&path, &other_path)
+            || (strictly_inside(&other_path, &path) && strictly_inside(&ours, &other_path))
+    })
+}
+
+fn path_allowed(path: &str, home: &str, scopes: &[&str], exclusions: &[&str], os: OsKind) -> bool {
+    let facts = inspect_path(
+        Path::new(path),
+        Path::new(scopes.first().copied().unwrap_or(path)),
+    )
+    .unwrap_or_else(|_| {
+        let mut blocked = FsFacts::same_disk();
+        blocked.same_filesystem = false;
+        blocked
+    });
+    review_path(&PathReview {
+        os,
+        home,
+        scopes,
+        exclusions,
+        path,
+        facts: &facts,
+    })
+    .allowed()
+}
+
+fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
+    Candidate {
+        id: candidate_id(&rule.id, tool),
+        rule: rule.id.clone(),
+        risk: rule.risk.clone(),
+        disposal: Disposal::Native,
+        restorable: false,
+        suggested: false,
+        path: None,
+        tool: Some(tool.to_string()),
+        identity: None,
+        bytes: 0,
+        modified: None,
+    }
+}
+
+fn suggested(rule: &Rule) -> bool {
+    rule.preselected
+        && rule.risk == "regenerable"
+        && rule.evidence.status == "verified"
+        && matches!(rule.action, Action::Trash)
+}
+
+fn old_enough(modified: SystemTime, now: SystemTime, min_age_days: u32) -> bool {
+    let age = Duration::from_secs(u64::from(min_age_days).saturating_mul(24 * 60 * 60));
+    let need = if age > FRESH { age } else { FRESH };
+    now.duration_since(modified)
+        .is_ok_and(|elapsed| elapsed >= need)
+}
+
+fn entries(directory: &str) -> Vec<PathBuf> {
+    let Ok(read) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    read.filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect()
+}
+
+fn link_or_cloud(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return true;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    crate::safety::inspect_path(path, path)
+        .is_ok_and(|facts| facts.cloud_placeholder || facts.symlink)
+}
+
+fn join_parts(root: &str, parts: &[String]) -> String {
+    let mut path = PathBuf::from(root);
+    for part in parts {
+        path.push(part);
+    }
+    path.to_string_lossy().into_owned()
+}
+
+fn split_name(name: &str) -> Vec<String> {
+    name.split(['/', '\\'])
+        .filter(|part| !part.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn names_equal(left: &str, right: &str) -> bool {
+    match host_os() {
+        OsKind::Linux => left == right,
+        OsKind::Macos | OsKind::Windows => left.eq_ignore_ascii_case(right),
+    }
+}
+
+fn name_ends(name: &str, suffix: &str) -> bool {
+    match host_os() {
+        OsKind::Linux => name.ends_with(suffix),
+        OsKind::Macos | OsKind::Windows => {
+            name.len() >= suffix.len()
+                && name.as_bytes()[name.len() - suffix.len()..]
+                    .eq_ignore_ascii_case(suffix.as_bytes())
+        }
+    }
+}
+
+fn platform_name(os: OsKind) -> &'static str {
+    match os {
+        OsKind::Macos => "darwin",
+        OsKind::Linux => "linux",
+        OsKind::Windows => "win32",
+    }
+}

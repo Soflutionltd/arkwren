@@ -1,7 +1,9 @@
+mod plan;
 mod product;
 mod rules;
 mod safety;
 
+pub use plan::{Candidate, Disposal, FileIdentity, Plan, ScanError, TokenError, scan_rules};
 pub use product::PRODUCT;
 pub use product::ProductIdentity;
 pub use rules::{

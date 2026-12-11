@@ -1,0 +1,193 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// How a candidate would be removed. The scan only proposes trash or a native
+/// tool. Vault and permanent deletion are chosen later, by an explicit gesture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Disposal {
+    Trash,
+    Vault,
+    Permanent,
+    Native,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileIdentity {
+    pub device: u64,
+    pub index: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub id: String,
+    pub rule: String,
+    pub risk: String,
+    pub disposal: Disposal,
+    pub restorable: bool,
+    /// True only for a verified regenerable trash rule that the rule file
+    /// itself marks as preselected. The scan never turns a candidate on.
+    pub suggested: bool,
+    pub path: Option<String>,
+    pub tool: Option<String>,
+    pub identity: Option<FileIdentity>,
+    pub bytes: u64,
+    pub modified: Option<SystemTime>,
+}
+
+#[derive(Debug)]
+pub struct Plan {
+    pub id: String,
+    pub created_at: SystemTime,
+    pub expires_at: SystemTime,
+    pub candidates: Vec<Candidate>,
+    pub digest: [u8; 32],
+    key: [u8; 32],
+    consumed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenError {
+    EmptySelection,
+    DuplicateCandidate,
+    UnknownCandidate,
+    Expired,
+    Reused,
+    NotAuthentic,
+}
+
+impl Plan {
+    pub(crate) fn new(
+        created_at: SystemTime,
+        expires_at: SystemTime,
+        mut candidates: Vec<Candidate>,
+        key: [u8; 32],
+    ) -> Self {
+        candidates.sort_by(|left, right| left.id.cmp(&right.id));
+        let digest = digest_of(&candidates);
+        let id = blake3::hash(&digest).to_hex().as_str().to_string();
+        Self {
+            id,
+            created_at,
+            expires_at,
+            candidates,
+            digest,
+            key,
+            consumed: false,
+        }
+    }
+
+    /// Opaque token for this exact set of candidate ids. The interface does
+    /// not have the key, so it cannot mint a token for a different selection.
+    pub fn issue_token(&self, selection: &[String]) -> Result<String, TokenError> {
+        let selection = normalize_selection(self, selection)?;
+        let mac = blake3::keyed_hash(
+            &self.key,
+            &payload(&self.digest, &selection, self.expires_at),
+        );
+        Ok(mac.to_hex().as_str().to_string())
+    }
+
+    /// Checks expiry, single use, and that the token was issued for this plan
+    /// and this selection. A token from another plan, or for other ids, is
+    /// rejected. The second successful call is rejected as well.
+    pub fn consume(
+        &mut self,
+        token: &str,
+        selection: &[String],
+        now: SystemTime,
+    ) -> Result<(), TokenError> {
+        let selection = normalize_selection(self, selection)?;
+        if now >= self.expires_at {
+            return Err(TokenError::Expired);
+        }
+        if self.consumed {
+            return Err(TokenError::Reused);
+        }
+        let expected = blake3::keyed_hash(
+            &self.key,
+            &payload(&self.digest, &selection, self.expires_at),
+        );
+        let provided = blake3::Hash::from_hex(token).map_err(|_| TokenError::NotAuthentic)?;
+        if provided != expected {
+            return Err(TokenError::NotAuthentic);
+        }
+        self.consumed = true;
+        Ok(())
+    }
+}
+
+fn normalize_selection(plan: &Plan, selection: &[String]) -> Result<Vec<String>, TokenError> {
+    if selection.is_empty() {
+        return Err(TokenError::EmptySelection);
+    }
+    let mut ids = selection.to_vec();
+    ids.sort();
+    if ids.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(TokenError::DuplicateCandidate);
+    }
+    for id in &ids {
+        if !plan.candidates.iter().any(|candidate| candidate.id == *id) {
+            return Err(TokenError::UnknownCandidate);
+        }
+    }
+    Ok(ids)
+}
+
+fn payload(digest: &[u8; 32], selection: &[String], expires_at: SystemTime) -> Vec<u8> {
+    let mut bytes = digest.to_vec();
+    for id in selection {
+        bytes.push(0);
+        bytes.extend(id.as_bytes());
+    }
+    let secs = expires_at
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    bytes.extend(secs.to_le_bytes());
+    bytes
+}
+
+fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
+    let mut encoded = Vec::new();
+    for candidate in candidates {
+        let modified = candidate
+            .modified
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        let identity = match candidate.identity {
+            Some(identity) => format!("{}:{}", identity.device, identity.index),
+            None => String::new(),
+        };
+        let line = format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            candidate.id,
+            candidate.rule,
+            candidate.risk,
+            disposal_name(candidate.disposal),
+            candidate.path.as_deref().unwrap_or(""),
+            candidate.tool.as_deref().unwrap_or(""),
+            identity,
+            candidate.bytes,
+            modified,
+        );
+        encoded.extend(line.as_bytes());
+    }
+    *blake3::hash(&encoded).as_bytes()
+}
+
+fn disposal_name(disposal: Disposal) -> &'static str {
+    match disposal {
+        Disposal::Trash => "trash",
+        Disposal::Vault => "vault",
+        Disposal::Permanent => "permanent",
+        Disposal::Native => "native",
+    }
+}
+
+pub(crate) fn candidate_id(rule: &str, target: &str) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(rule.as_bytes());
+    hasher.update(&[0]);
+    hasher.update(target.as_bytes());
+    hasher.finalize().to_hex()[..32].to_string()
+}

@@ -3,7 +3,7 @@ mod check;
 mod exclusions;
 mod expand;
 mod inspect;
-mod logical;
+pub(crate) mod logical;
 mod policy;
 
 pub use bugs::{

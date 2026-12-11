@@ -22,6 +22,8 @@
 | 2.1 Contrôles de chemin | `cb617c3` | run vert `48702720641` |
 | 2.1 Essai `check-deletions` | `9ea748a`, revert `208e74c` | run rouge `48703524230`, puis run vert `48704392150` |
 | 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
+| 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
+| 2.3 Plan et jeton | ce commit | vérifications locales, CI à lancer |
 
 ## CI
 
@@ -70,9 +72,17 @@ Limites assumées :
 
 Une règle invalide empêche `cargo build -p xtask` et `cargo test`. Le schéma JSON est vérifié par `cargo xtask check-rules`, ajouté à la CI. Les règles sont embarquées dans le binaire. Run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48707505026
 
+## 2.3
+
+Le scan construit un plan. Une variable vide, un fichier récent, un lien, un fichier hors périmètre ou un dossier protégé par une règle plus précise ne deviennent pas des candidats. Une règle `Mono` ne prend pas le moteur d'un jeu. Les bases ne produisent rien. Un outil natif est listé, désélectionné, non restaurable, sans chemin.
+
+L'empreinte change si le fichier change. Le jeton est lié au plan et à la sélection exacte. Il expire, ne sert qu'une fois, et un jeton d'un autre plan est refusé. L'interface n'a pas la clé : elle n'envoie que des identifiants.
+
+Le scan ne supprime rien. La corbeille, le coffre et la restauration sont l'étape 2.4.
+
 ## Prochaine action
 
-2.3, construction du plan. Pas d'étape 3.
+Attendre le run vert de 2.3, puis 2.4. Pas d'étape 3.
 
 ## Vérifier
 

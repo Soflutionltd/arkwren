@@ -39,6 +39,10 @@ SOFTWARE.
 - jsonschema 0.65.0, license MIT. Used by `xtask` to check rule files against
   `rules/schema/rule.schema.json`. Default features are off, so it does not
   fetch schemas over the network.
+- blake3 1.8.9, license CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception.
+  Plan digest and confirmation token.
+- getrandom 0.4.4, license MIT OR Apache-2.0. Random key for a confirmation
+  token. The interface never receives that key.
 
 Other dependencies are downloaded from their registry and checked by
 `cargo deny`. Mac Sai and YARA-X notices will be added only when their code
