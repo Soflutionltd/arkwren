@@ -846,7 +846,9 @@ fn volume_lock() -> &'static std::sync::Mutex<()> {
 }
 
 fn other_volume(jail: &Jail) -> OtherVolume {
-    let held = volume_lock().lock().expect("volume lock");
+    let held = volume_lock()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     #[cfg(target_os = "linux")]
     {
         let _ = jail;

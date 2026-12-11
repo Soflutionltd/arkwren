@@ -125,21 +125,122 @@ pub fn rename_opened_no_replace(
     }
 }
 
+macro_rules! read_access_entries {
+    ($path:expr, $entries:expr) => {{
+        use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, GetLastError};
+        use windows_sys::Win32::Security::{
+            ACL, DACL_SECURITY_INFORMATION, GetAce, GetFileSecurityW, GetSecurityDescriptorDacl,
+        };
+        let entries: &mut Vec<Vec<u8>> = $entries;
+        let mut needed = 0u32;
+        let first = GetFileSecurityW(
+            $path,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        );
+        if first == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER {
+            let code = GetLastError();
+            Err(io::Error::from_raw_os_error(
+                i32::try_from(code).unwrap_or(0),
+            ))
+        } else if needed == 0 {
+            Ok(None)
+        } else {
+            let mut buffer = vec![0u8; usize::try_from(needed).unwrap_or(0)];
+            if buffer.is_empty() {
+                Err(io::Error::other("security descriptor size is empty"))
+            } else {
+                let written = GetFileSecurityW(
+                    $path,
+                    DACL_SECURITY_INFORMATION,
+                    buffer.as_mut_ptr().cast(),
+                    needed,
+                    &mut needed,
+                );
+                if written == 0 {
+                    let code = GetLastError();
+                    Err(io::Error::from_raw_os_error(
+                        i32::try_from(code).unwrap_or(0),
+                    ))
+                } else {
+                    let mut present = 0i32;
+                    let mut dacl: *mut ACL = std::ptr::null_mut();
+                    let mut defaulted = 0i32;
+                    if GetSecurityDescriptorDacl(
+                        buffer.as_mut_ptr().cast(),
+                        &mut present,
+                        &mut dacl,
+                        &mut defaulted,
+                    ) == 0
+                    {
+                        let code = GetLastError();
+                        Err(io::Error::from_raw_os_error(
+                            i32::try_from(code).unwrap_or(0),
+                        ))
+                    } else if present == 0 {
+                        Ok(None)
+                    } else if dacl.is_null() {
+                        Ok(Some("acl"))
+                    } else {
+                        let count = (*dacl).AceCount;
+                        if u32::from(count) > 4096 {
+                            Err(io::Error::other("access list is unexpectedly large"))
+                        } else {
+                            let mut failed = None;
+                            for index in 0..u32::from(count) {
+                                let mut ace: *mut std::ffi::c_void = std::ptr::null_mut();
+                                if GetAce(dacl.cast(), index, &mut ace) == 0 || ace.is_null() {
+                                    let code = GetLastError();
+                                    failed = Some(io::Error::from_raw_os_error(
+                                        i32::try_from(code).unwrap_or(0),
+                                    ));
+                                    break;
+                                }
+                                let size = usize::try_from(
+                                    (*ace.cast::<windows_sys::Win32::Security::ACE_HEADER>())
+                                        .AceSize,
+                                )
+                                .unwrap_or(0);
+                                let start = ace as usize;
+                                let base = dacl as usize;
+                                let list = usize::try_from((*dacl).AclSize).unwrap_or(0);
+                                if start < base
+                                    || size < 4
+                                    || start - base > list
+                                    || size > list - (start - base)
+                                {
+                                    failed =
+                                        Some(io::Error::other("access entry is outside the list"));
+                                    break;
+                                }
+                                let bytes = std::slice::from_raw_parts(ace.cast::<u8>(), size);
+                                entries.push(bytes.to_vec());
+                            }
+                            match failed {
+                                Some(error) => Err(error),
+                                None => Ok(None),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }};
+}
+
 /// Why a cross-volume copy would not be a faithful copy.
 ///
-/// `None` means the file has only the default stream and inherited access
-/// entries. A named stream or an access entry that was set on this file is
-/// not reproduced by a byte copy, so the caller keeps the original.
-pub fn copy_refusal(path: &Path) -> io::Result<Option<&'static str>> {
+/// `None` means the file has only the default stream and the same access
+/// list as `sibling`, a file or directory just created beside it. A named
+/// stream, or an access list that differs from that new sibling, is not
+/// reproduced by a byte copy, so the caller keeps the original.
+pub fn copy_refusal(path: &Path, sibling: &Path) -> io::Result<Option<&'static str>> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{
-        ERROR_HANDLE_EOF, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_FUNCTION,
-        ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, ERROR_NOT_SUPPORTED, GetLastError,
-        INVALID_HANDLE_VALUE,
-    };
-    use windows_sys::Win32::Security::{
-        ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, GetAce, GetFileSecurityW,
-        GetSecurityDescriptorDacl, INHERITED_ACE,
+        ERROR_HANDLE_EOF, ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES,
+        ERROR_NOT_SUPPORTED, GetLastError, INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard,
@@ -148,6 +249,10 @@ pub fn copy_refusal(path: &Path) -> io::Result<Option<&'static str>> {
 
     let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
     wide.push(0);
+    let mut sibling_wide: Vec<u16> = sibling.as_os_str().encode_wide().collect();
+    sibling_wide.push(0);
+    let mut file_entries = Vec::new();
+    let mut sibling_entries = Vec::new();
 
     // SAFETY: `wide` is a null-terminated path owned by this function.
     // FindFirstStreamW writes one WIN32_FIND_STREAM_DATA that we own. The
@@ -202,77 +307,16 @@ pub fn copy_refusal(path: &Path) -> io::Result<Option<&'static str>> {
             }
         }
 
-        let mut needed = 0u32;
-        let first = GetFileSecurityW(
-            wide.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            0,
-            &mut needed,
-        );
-        if first == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER {
-            let code = GetLastError();
-            return Err(io::Error::from_raw_os_error(
-                i32::try_from(code).unwrap_or(0),
-            ));
+        if let Some(reason) = read_access_entries!(wide.as_ptr(), &mut file_entries)? {
+            return Ok(Some(reason));
         }
-        if needed == 0 {
-            return Ok(None);
+        if let Some(reason) = read_access_entries!(sibling_wide.as_ptr(), &mut sibling_entries)? {
+            return Ok(Some(reason));
         }
-        let mut buffer = vec![0u8; usize::try_from(needed).unwrap_or(0)];
-        if buffer.is_empty() {
-            return Err(io::Error::other("security descriptor size is empty"));
-        }
-        let written = GetFileSecurityW(
-            wide.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            buffer.as_mut_ptr().cast(),
-            needed,
-            &mut needed,
-        );
-        if written == 0 {
-            let code = GetLastError();
-            return Err(io::Error::from_raw_os_error(
-                i32::try_from(code).unwrap_or(0),
-            ));
-        }
-        let mut present = 0i32;
-        let mut dacl: *mut ACL = std::ptr::null_mut();
-        let mut defaulted = 0i32;
-        if GetSecurityDescriptorDacl(
-            buffer.as_mut_ptr().cast(),
-            &mut present,
-            &mut dacl,
-            &mut defaulted,
-        ) == 0
-        {
-            let code = GetLastError();
-            return Err(io::Error::from_raw_os_error(
-                i32::try_from(code).unwrap_or(0),
-            ));
-        }
-        if present == 0 {
-            return Ok(None);
-        }
-        if dacl.is_null() {
+        file_entries.sort();
+        sibling_entries.sort();
+        if file_entries != sibling_entries {
             return Ok(Some("acl"));
-        }
-        let count = (*dacl).AceCount;
-        if u32::from(count) > 4096 {
-            return Err(io::Error::other("access list is unexpectedly large"));
-        }
-        for index in 0..u32::from(count) {
-            let mut ace: *mut std::ffi::c_void = std::ptr::null_mut();
-            if GetAce(dacl.cast(), index, &mut ace) == 0 || ace.is_null() {
-                let code = GetLastError();
-                return Err(io::Error::from_raw_os_error(
-                    i32::try_from(code).unwrap_or(0),
-                ));
-            }
-            let flags = (*ace.cast::<ACE_HEADER>()).AceFlags;
-            if flags & u8::try_from(INHERITED_ACE).unwrap_or(0) == 0 {
-                return Ok(Some("acl"));
-            }
         }
         Ok(None)
     }

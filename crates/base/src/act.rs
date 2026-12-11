@@ -1701,7 +1701,7 @@ fn refusal(path: &Path) -> io::Result<Option<&'static str>> {
         return Ok(Some("hard-link"));
     }
     #[cfg(windows)]
-    if let Some(reason) = platform::copy_refusal(path)? {
+    if let Some(reason) = windows_refusal(path, &meta)? {
         return Ok(Some(reason));
     }
     if meta.is_dir() {
@@ -1719,6 +1719,32 @@ fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
     let _ = path;
     Ok(meta.is_file() && meta.nlink() > 1)
+}
+
+#[cfg(windows)]
+fn windows_refusal(path: &Path, meta: &fs::Metadata) -> io::Result<Option<&'static str>> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TICK: AtomicU64 = AtomicU64::new(0);
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("file has no parent"))?;
+    let probe = parent.join(format!(
+        ".arkwren-probe-{}-{}",
+        std::process::id(),
+        TICK.fetch_add(1, Ordering::Relaxed)
+    ));
+    if meta.is_dir() {
+        fs::create_dir(&probe)?;
+    } else {
+        File::create(&probe)?;
+    }
+    let found = platform::copy_refusal(path, &probe);
+    let removed = delete_tree(&probe);
+    match (found, removed) {
+        (Ok(reason), Ok(())) => Ok(reason),
+        (Err(error), _) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
+    }
 }
 
 #[cfg(windows)]
