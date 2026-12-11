@@ -78,7 +78,10 @@ pub(crate) fn rewrite_atomically(path: &Path, text: &str) -> io::Result<()> {
         let _ = fs::remove_file(&temporary);
         return Err(error);
     }
-    if let Err(error) = replace_with(&temporary, path) {
+    // `std::fs::rename` replaces an existing file, including on Windows
+    // (`MoveFileExW`). A detour through a side file would leave a moment
+    // with no journal.
+    if let Err(error) = fs::rename(&temporary, path) {
         let _ = fs::remove_file(&temporary);
         return Err(error);
     }
@@ -92,31 +95,6 @@ fn temporary_sibling(path: &Path) -> std::path::PathBuf {
         .unwrap_or_default();
     name.push(format!(".{}.tmp", std::process::id()));
     path.with_file_name(name)
-}
-
-fn replace_with(temporary: &Path, path: &Path) -> io::Result<()> {
-    if fs::symlink_metadata(path).is_err() {
-        return fs::rename(temporary, path);
-    }
-    #[cfg(unix)]
-    {
-        fs::rename(temporary, path)
-    }
-    #[cfg(windows)]
-    {
-        // Windows does not replace the destination of a rename. Move the
-        // current file aside first, and put it back if the new name fails.
-        let aside = temporary_sibling(path).with_extension("aside");
-        if fs::symlink_metadata(&aside).is_ok() {
-            fs::remove_file(&aside)?;
-        }
-        fs::rename(path, &aside)?;
-        if let Err(error) = fs::rename(temporary, path) {
-            let _ = fs::rename(&aside, path);
-            return Err(error);
-        }
-        fs::remove_file(&aside)
-    }
 }
 
 /// Keep one older copy when the journal grows past `max_bytes`.
