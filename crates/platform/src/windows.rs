@@ -5,6 +5,7 @@ use std::io;
 use std::mem::{align_of, offset_of, size_of};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use std::ptr;
 
 use windows_sys::Wdk::Storage::FileSystem::{
@@ -109,7 +110,10 @@ pub fn rename_opened_no_replace(
                     io::ErrorKind::AlreadyExists,
                     format!("destination exists ({text})"),
                 ),
-                STATUS_NOT_SAME_DEVICE => io::Error::other(format!("different volume ({text})")),
+                STATUS_NOT_SAME_DEVICE => io::Error::new(
+                    io::ErrorKind::CrossesDevices,
+                    format!("different volume ({text})"),
+                ),
                 _ => io::Error::other(text),
             })
         };
@@ -119,6 +123,174 @@ pub fn rename_opened_no_replace(
             None => Ok(()),
         }
     }
+}
+
+/// Why a cross-volume copy would not be a faithful copy.
+///
+/// `None` means the file has only the default stream and inherited access
+/// entries. A named stream or an access entry that was set on this file is
+/// not reproduced by a byte copy, so the caller keeps the original.
+pub fn copy_refusal(path: &Path) -> io::Result<Option<&'static str>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{
+        ERROR_HANDLE_EOF, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_FUNCTION,
+        ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, ERROR_NOT_SUPPORTED, GetLastError,
+        INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::Security::{
+        ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, GetAce, GetFileSecurityW,
+        GetSecurityDescriptorDacl, INHERITED_ACE,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard,
+        WIN32_FIND_STREAM_DATA,
+    };
+
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    wide.push(0);
+
+    // SAFETY: `wide` is a null-terminated path owned by this function.
+    // FindFirstStreamW writes one WIN32_FIND_STREAM_DATA that we own. The
+    // returned find handle is closed before this block returns, including
+    // when a named stream is found. Stream names are read only up to the
+    // first zero inside the fixed 296-unit array.
+    // GetFileSecurityW is called once to learn the buffer size, then once
+    // into a buffer of that size. GetSecurityDescriptorDacl and GetAce only
+    // read that buffer. The access entries are not freed separately.
+    unsafe {
+        let mut data = WIN32_FIND_STREAM_DATA {
+            StreamSize: 0,
+            cStreamName: [0; 296],
+        };
+        let handle = FindFirstStreamW(
+            wide.as_ptr(),
+            FindStreamInfoStandard,
+            (&mut data as *mut WIN32_FIND_STREAM_DATA).cast(),
+            0,
+        );
+        if handle == INVALID_HANDLE_VALUE {
+            let code = GetLastError();
+            if code != ERROR_INVALID_FUNCTION
+                && code != ERROR_INVALID_PARAMETER
+                && code != ERROR_NOT_SUPPORTED
+            {
+                return Err(io::Error::from_raw_os_error(
+                    i32::try_from(code).unwrap_or(0),
+                ));
+            }
+        } else {
+            loop {
+                let name = stream_name(&data.cStreamName);
+                if !default_stream(&name) {
+                    FindClose(handle);
+                    return Ok(Some("alternate-stream"));
+                }
+                data = WIN32_FIND_STREAM_DATA {
+                    StreamSize: 0,
+                    cStreamName: [0; 296],
+                };
+                if FindNextStreamW(handle, (&mut data as *mut WIN32_FIND_STREAM_DATA).cast()) == 0 {
+                    let code = GetLastError();
+                    FindClose(handle);
+                    if code != ERROR_HANDLE_EOF && code != ERROR_NO_MORE_FILES {
+                        return Err(io::Error::from_raw_os_error(
+                            i32::try_from(code).unwrap_or(0),
+                        ));
+                    }
+                    break;
+                }
+            }
+        }
+
+        let mut needed = 0u32;
+        let first = GetFileSecurityW(
+            wide.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        );
+        if first == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER {
+            let code = GetLastError();
+            return Err(io::Error::from_raw_os_error(
+                i32::try_from(code).unwrap_or(0),
+            ));
+        }
+        if needed == 0 {
+            return Ok(None);
+        }
+        let mut buffer = vec![0u8; usize::try_from(needed).unwrap_or(0)];
+        if buffer.is_empty() {
+            return Err(io::Error::other("security descriptor size is empty"));
+        }
+        let written = GetFileSecurityW(
+            wide.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            buffer.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        );
+        if written == 0 {
+            let code = GetLastError();
+            return Err(io::Error::from_raw_os_error(
+                i32::try_from(code).unwrap_or(0),
+            ));
+        }
+        let mut present = 0i32;
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut defaulted = 0i32;
+        if GetSecurityDescriptorDacl(
+            buffer.as_mut_ptr().cast(),
+            &mut present,
+            &mut dacl,
+            &mut defaulted,
+        ) == 0
+        {
+            let code = GetLastError();
+            return Err(io::Error::from_raw_os_error(
+                i32::try_from(code).unwrap_or(0),
+            ));
+        }
+        if present == 0 {
+            return Ok(None);
+        }
+        if dacl.is_null() {
+            return Ok(Some("acl"));
+        }
+        let count = (*dacl).AceCount;
+        if u32::from(count) > 4096 {
+            return Err(io::Error::other("access list is unexpectedly large"));
+        }
+        for index in 0..u32::from(count) {
+            let mut ace: *mut std::ffi::c_void = std::ptr::null_mut();
+            if GetAce(dacl.cast(), index, &mut ace) == 0 || ace.is_null() {
+                let code = GetLastError();
+                return Err(io::Error::from_raw_os_error(
+                    i32::try_from(code).unwrap_or(0),
+                ));
+            }
+            let flags = (*ace.cast::<ACE_HEADER>()).AceFlags;
+            if flags & u8::try_from(INHERITED_ACE).unwrap_or(0) == 0 {
+                return Ok(Some("acl"));
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn stream_name(units: &[u16]) -> String {
+    let end = units
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(units.len());
+    String::from_utf16_lossy(&units[..end])
+}
+
+fn default_stream(name: &str) -> bool {
+    matches!(
+        name,
+        "::$DATA" | ":$I30:$INDEX_ALLOCATION" | "::$INDEX_ALLOCATION"
+    )
 }
 
 fn wide_name(name: &OsStr) -> io::Result<Vec<u16>> {

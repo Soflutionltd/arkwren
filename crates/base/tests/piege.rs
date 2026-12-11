@@ -668,6 +668,351 @@ fn p10_modif_pendant_le_controle() {
 }
 
 #[test]
+fn p11_autre_volume() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&fixture.file, fs::Permissions::from_mode(0o751)).expect("mode");
+        make_old(&fixture.file);
+    }
+    let modified = fs::metadata(&fixture.file)
+        .expect("meta")
+        .modified()
+        .expect("mtime");
+    let bytes = fs::read(&fixture.file).expect("bytes");
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    assert!(
+        !same_volume(&fixture.file, &fixture.trash),
+        "the second folder is on the same volume"
+    );
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = PathBuf::from(report.entries[0].destination.clone().expect("destination"));
+    assert_eq!(fs::read(&destination).expect("copied"), bytes);
+    assert_eq!(
+        fs::metadata(&destination)
+            .expect("meta")
+            .modified()
+            .expect("mtime"),
+        modified
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&destination)
+                .expect("meta")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o751
+        );
+    }
+    let restored = restore(&fixture.journal, &id);
+    assert!(restored.is_ok(), "{restored:?}");
+    assert_eq!(fs::read(&fixture.file).expect("restored bytes"), bytes);
+    assert_eq!(
+        fs::metadata(&fixture.file)
+            .expect("meta")
+            .modified()
+            .expect("mtime"),
+        modified
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&fixture.file)
+                .expect("meta")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o751
+        );
+    }
+}
+
+#[test]
+fn un_lien_physique_reste_sur_place() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    let link = fixture.file.with_file_name("a-link.txt");
+    fs::hard_link(&fixture.file, &link).expect("hard link");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(report.entries[0].result, "kept", "{report:?}");
+    assert!(
+        report.entries[0]
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("hard-link")),
+        "{:?}",
+        report.entries[0].reason
+    );
+    assert!(fixture.file.exists());
+    assert!(link.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn un_attribut_etendu_est_copie() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    #[cfg(target_os = "linux")]
+    let name = "user.arkwren";
+    #[cfg(target_os = "macos")]
+    let name = "com.example.arkwren";
+    rustix::fs::lsetxattr(
+        &fixture.file,
+        name,
+        b"keep",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("set xattr");
+    make_old(&fixture.file);
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = PathBuf::from(report.entries[0].destination.clone().expect("destination"));
+    let mut value = [0u8; 4];
+    rustix::fs::lgetxattr(&destination, name, &mut value[..]).expect("read xattr");
+    assert_eq!(&value, b"keep");
+}
+
+#[cfg(windows)]
+#[test]
+fn un_flux_ntfs_reste_sur_place() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    let stream = format!("{}:arkextra", fixture.file.display());
+    fs::write(&stream, b"hidden").expect("stream");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(report.entries[0].result, "kept", "{report:?}");
+    assert!(
+        report.entries[0]
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("alternate-stream")),
+        "{:?}",
+        report.entries[0].reason
+    );
+    assert!(fixture.file.exists());
+}
+
+struct OtherVolume {
+    root: PathBuf,
+    _held: std::sync::MutexGuard<'static, ()>,
+    cleanup: Option<Box<dyn FnOnce()>>,
+}
+
+impl Drop for OtherVolume {
+    fn drop(&mut self) {
+        if let Some(cleanup) = self.cleanup.take() {
+            cleanup();
+        }
+    }
+}
+
+fn volume_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    &LOCK
+}
+
+fn other_volume(jail: &Jail) -> OtherVolume {
+    let held = volume_lock().lock().expect("volume lock");
+    #[cfg(target_os = "linux")]
+    {
+        let _ = jail;
+        let root = PathBuf::from(format!(
+            "/dev/shm/arkwren-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        fs::create_dir(&root)
+            .unwrap_or_else(|error| panic!("cannot create {root:?} on the other volume: {error}"));
+        let remove = root.clone();
+        OtherVolume {
+            root,
+            _held: held,
+            cleanup: Some(Box::new(move || {
+                let _ = fs::remove_dir_all(remove);
+            })),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let image = jail.place("volume.dmg").expect("image path");
+        let name = format!(
+            "ark{}{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        );
+        tool(
+            "/usr/bin/hdiutil",
+            &[
+                "create",
+                "-size",
+                "32m",
+                "-fs",
+                "APFS",
+                "-volname",
+                &name,
+                "-nospotlight",
+                image.to_str().expect("image path"),
+            ],
+        );
+        let attached = tool(
+            "/usr/bin/hdiutil",
+            &[
+                "attach",
+                "-nobrowse",
+                "-noverify",
+                "-noautoopen",
+                image.to_str().expect("image path"),
+            ],
+        );
+        let text = String::from_utf8_lossy(&attached.stdout);
+        let mount = text
+            .split_whitespace()
+            .find(|word| word.starts_with("/Volumes/"))
+            .unwrap_or_else(|| panic!("hdiutil did not print a mount point:\n{text}"))
+            .to_string();
+        let detach = mount.clone();
+        let image_path = image.clone();
+        OtherVolume {
+            root: PathBuf::from(mount),
+            _held: held,
+            cleanup: Some(Box::new(move || {
+                let _ = std::process::Command::new("/usr/bin/hdiutil")
+                    .args(["detach", &detach])
+                    .output();
+                let _ = fs::remove_file(image_path);
+            })),
+        }
+    }
+    #[cfg(windows)]
+    {
+        let letter = ('D'..='Z')
+            .rev()
+            .find(|letter| !Path::new(&format!("{letter}:\\")).exists())
+            .expect("no free drive letter");
+        let image = jail.place("volume.vhd").expect("image path");
+        let script = jail.place("diskpart-create.txt").expect("script");
+        let image_text = image.display().to_string();
+        let body = format!(
+            "create vdisk file=\"{image_text}\" maximum=64 type=expandable\r\nselect vdisk file=\"{image_text}\"\r\nattach vdisk\r\ncreate partition primary\r\nformat fs=ntfs quick\r\nassign letter={letter}\r\n"
+        );
+        fs::write(&script, body).expect("script");
+        tool(
+            r"C:\Windows\System32\diskpart.exe",
+            &["/s", script.to_str().expect("script path")],
+        );
+        let root = PathBuf::from(format!("{letter}:\\arkwren"));
+        fs::create_dir(&root)
+            .unwrap_or_else(|error| panic!("mounted volume is not usable: {error}"));
+        let detach_script = jail.place("diskpart-detach.txt").expect("detach script");
+        let detach_image = image_text.clone();
+        OtherVolume {
+            root,
+            _held: held,
+            cleanup: Some(Box::new(move || {
+                let body = format!("select vdisk file=\"{detach_image}\"\r\ndetach vdisk\r\n");
+                let _ = fs::write(&detach_script, body);
+                if let Some(path) = detach_script.to_str() {
+                    let _ = std::process::Command::new(r"C:\Windows\System32\diskpart.exe")
+                        .args(["/s", path])
+                        .output();
+                }
+                let _ = fs::remove_file(&image);
+            })),
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = (jail, held);
+        panic!("this system has no second-volume setup");
+    }
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn tool(program: &str, args: &[&str]) -> std::process::Output {
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|error| panic!("{program} did not start: {error}"));
+    let started = std::time::Instant::now();
+    loop {
+        if started.elapsed() > Duration::from_secs(60) {
+            let _ = child.kill();
+            panic!("{program} exceeded 60 seconds");
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(error) => panic!("{program} wait failed: {error}"),
+        }
+    }
+    let output = child
+        .wait_with_output()
+        .unwrap_or_else(|error| panic!("{program} output failed: {error}"));
+    if !output.status.success() {
+        panic!(
+            "{program} failed\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    output
+}
+
+fn same_volume(left: &Path, right: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(left).expect("left").dev() == fs::metadata(right).expect("right").dev()
+    }
+    #[cfg(windows)]
+    {
+        left.components().next() == right.components().next()
+    }
+}
+
+#[test]
 fn un_autre_numero_de_disque_se_restaure() {
     let fixture = prepare("a.txt");
     let (mut plan, id) = one(&fixture);

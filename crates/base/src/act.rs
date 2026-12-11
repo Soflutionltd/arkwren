@@ -178,7 +178,16 @@ pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreErr
         return Err(RestoreError::NotIdentical);
     }
     let expected = file_identity(&destination).map_err(RestoreError::Io)?;
-    move_tree(&destination, parent, name, expected).map_err(RestoreError::Io)?;
+    match move_tree(&destination, parent, name, expected) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            faithful_copy(&destination, &original).map_err(RestoreError::Io)?;
+            // The file is already back. A leftover copy in the trash is not a
+            // failed restore.
+            let _ = delete_tree(&destination);
+        }
+        Err(error) => return Err(RestoreError::Io(error)),
+    }
     if let Some(mode) = record.mode {
         set_mode(&original, mode).map_err(RestoreError::Io)?;
     }
@@ -539,17 +548,19 @@ fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) 
 }
 
 fn copy_then_remove(path: &Path, destination: &Path) -> Place {
-    if copy_tree(path, destination).is_err() {
+    if let Err(error) = faithful_copy(path, destination) {
         let _ = delete_tree(destination);
-        return Place::Kept("backup-failed".to_string());
+        return Place::Kept(if error.kind() == io::ErrorKind::InvalidData {
+            error.to_string()
+        } else {
+            format!("backup-failed: {error}")
+        });
     }
-    let saved = content_hash(destination)
-        .ok()
-        .flatten()
-        .zip(content_hash(path).ok().flatten())
-        .is_some_and(|(copied, original)| copied == original);
-    let verified = content_hash(path).ok().flatten();
-    if !action_allowed_after_backup(if saved {
+    let verified = content_hash(destination).ok().flatten();
+    let same = verified
+        .as_deref()
+        .is_some_and(|copied| content_hash(path).ok().flatten().as_deref() == Some(copied));
+    if !action_allowed_after_backup(if same {
         BackupOutcome::Saved
     } else {
         BackupOutcome::Failed
@@ -1582,7 +1593,8 @@ fn move_tree(
     const FILE_TRAVERSE: u32 = 0x20;
     const FILE_SHARE_READ: u32 = 0x1;
     const FILE_SHARE_WRITE: u32 = 0x2;
-    let tag = |step: &str, error: io::Error| io::Error::other(format!("{step}: {error}"));
+    let tag =
+        |step: &str, error: io::Error| io::Error::new(error.kind(), format!("{step}: {error}"));
     if reparse_ancestor(source).map_err(|error| tag("ancestor", error))?
         || reparse_ancestor(dest_dir).map_err(|error| tag("ancestor", error))?
     {
@@ -1668,6 +1680,64 @@ fn reparse_ancestor(path: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
+fn faithful_copy(source: &Path, destination: &Path) -> io::Result<()> {
+    if let Some(reason) = refusal(source)? {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
+    }
+    copy_tree(source, destination)?;
+    if content_hash(source)?.as_deref() != content_hash(destination)?.as_deref() {
+        let _ = delete_tree(destination);
+        return Err(io::Error::other("copied bytes differ"));
+    }
+    Ok(())
+}
+
+fn refusal(path: &Path) -> io::Result<Option<&'static str>> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Ok(Some("symlink"));
+    }
+    if extra_link(path, &meta)? {
+        return Ok(Some("hard-link"));
+    }
+    #[cfg(windows)]
+    if let Some(reason) = platform::copy_refusal(path)? {
+        return Ok(Some(reason));
+    }
+    if meta.is_dir() {
+        for entry in fs::read_dir(path)? {
+            if let Some(reason) = refusal(&entry?.path())? {
+                return Ok(Some(reason));
+            }
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(unix)]
+fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let _ = path;
+    Ok(meta.is_file() && meta.nlink() > 1)
+}
+
+#[cfg(windows)]
+fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
+    if !meta.is_file() {
+        return Ok(false);
+    }
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let file = File::options()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    let handle = winapi_util::Handle::from_file(file);
+    let info = winapi_util::file::information(&handle)?;
+    Ok(info.number_of_links() > 1)
+}
+
 fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
     let meta = fs::symlink_metadata(source)?;
     if meta.file_type().is_symlink() {
@@ -1677,17 +1747,129 @@ fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
         fs::create_dir(destination)?;
         for entry in fs::read_dir(source)? {
             let entry = entry?;
-            copy_tree(&entry.path(), &destination.join(entry.file_name()))?;
+            if let Err(error) = copy_tree(&entry.path(), &destination.join(entry.file_name())) {
+                let _ = delete_tree(destination);
+                return Err(error);
+            }
         }
-        Ok(())
     } else if meta.is_file() {
         let mut input = open_read(source)?;
         let mut output = File::create(destination)?;
         io::copy(&mut input, &mut output)?;
-        Ok(())
+        output.sync_all()?;
     } else {
-        Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"))
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
     }
+    if let Err(error) = copy_metadata(source, destination) {
+        let _ = delete_tree(destination);
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn copy_metadata(source: &Path, destination: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    copy_xattrs(source, destination)?;
+    if let Some(mode) = current_mode(source)? {
+        set_mode(destination, mode)?;
+    }
+    let meta = fs::symlink_metadata(source)?;
+    #[cfg(windows)]
+    set_readonly(destination, meta.permissions().readonly())?;
+    let modified = meta.modified()?;
+    let accessed = meta.accessed().unwrap_or(modified);
+    apply_times(destination, accessed, modified)
+}
+
+fn apply_times(path: &Path, accessed: SystemTime, modified: SystemTime) -> io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    let mut options = File::options();
+    if meta.is_dir() {
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+            const SYNCHRONIZE: u32 = 0x0010_0000;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            options
+                .access_mode(FILE_WRITE_ATTRIBUTES | SYNCHRONIZE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
+    } else {
+        options.write(true);
+    }
+    let file = options.open(path)?;
+    file.set_times(
+        FileTimes::new()
+            .set_accessed(accessed)
+            .set_modified(modified),
+    )?;
+    file.sync_all()
+}
+
+#[cfg(unix)]
+fn copy_xattrs(source: &Path, destination: &Path) -> io::Result<()> {
+    use rustix::buffer::spare_capacity;
+    use rustix::fs::{
+        XattrFlags, lgetxattr, lgetxattr_query, llistxattr, llistxattr_query, lsetxattr,
+    };
+    let size = match llistxattr_query(source) {
+        Ok(size) => size,
+        Err(error) if xattr_absent(&error) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    if size == 0 {
+        return Ok(());
+    }
+    let mut listed = Vec::with_capacity(size);
+    llistxattr(source, spare_capacity(&mut listed)).map_err(io::Error::from)?;
+    let names: Vec<Vec<u8>> = listed
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| name.to_vec())
+        .collect();
+    for name in names {
+        let value_len = match lgetxattr_query(source, &name) {
+            Ok(len) => len,
+            Err(error) if xattr_absent(&error) => continue,
+            Err(error) => return Err(error.into()),
+        };
+        let mut value = vec![0u8; value_len];
+        if value_len > 0 {
+            lgetxattr(source, &name, &mut value[..]).map_err(io::Error::from)?;
+        }
+        if let Err(error) = lsetxattr(destination, &name, &value, XattrFlags::empty()) {
+            let already = xattr_value(destination, &name).is_some_and(|found| found == value);
+            if !already {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("xattr: {}", String::from_utf8_lossy(&name)),
+                ));
+            }
+            let _ = error;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn xattr_value(path: &Path, name: &[u8]) -> Option<Vec<u8>> {
+    use rustix::fs::{lgetxattr, lgetxattr_query};
+    let len = lgetxattr_query(path, name).ok()?;
+    let mut value = vec![0u8; len];
+    if len > 0 {
+        lgetxattr(path, name, &mut value[..]).ok()?;
+    }
+    Some(value)
+}
+
+#[cfg(unix)]
+fn xattr_absent(error: &rustix::io::Errno) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::Unsupported | io::ErrorKind::NotFound
+    )
 }
 
 fn delete_tree(path: &Path) -> io::Result<()> {

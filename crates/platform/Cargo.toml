@@ -8,7 +8,7 @@ authors.workspace = true
 rust-version.workspace = true
 
 # This crate does not opt into the workspace `unsafe_code = "forbid"` lint.
-# It is the only crate allowed to contain an unsafe block. Do not add
+# It is the only crate allowed to contain unsafe code. Do not add
 # `[lints] workspace = true` here, and do not write `#[allow(...)]`.
 
 [target.'cfg(windows)'.dependencies]
@@ -16,6 +16,8 @@ windows-sys = { version = "=0.101.0", features = [
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
     "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_IO",
 ] }
 
