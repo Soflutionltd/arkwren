@@ -24,7 +24,7 @@
 | 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
 | 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
 | 2.3 Plan et jeton | `ce68416`, correctif `59630eb` | run `48710080098` rouge, puis run vert `48710849072` |
-| 2.4 Exécution | ce commit | CI pas encore lancée |
+| 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a` | macOS et Linux verts, Windows arrêté (erreur 87) |
 
 ## CI
 
@@ -92,13 +92,13 @@ Limites assumées :
 - Les tests n'appellent ni la corbeille macOS ni la corbeille Windows. `system_trash` est faux dans les tests : le fichier est renommé dans un dossier du bac à sable. L'accès complet au disque n'est pas vérifié.
 - Sur macOS, l'appel système prend un chemin. L'identité est revérifiée juste avant, et la destination est revérifiée à l'arrivée. Il reste une fenêtre entre les deux. Un écart à l'arrivée arrête tout le plan.
 - Sur Windows, la corbeille prend un chemin, pas le descripteur. Le renommage par descripteur sert au coffre et à la restauration. Même fenêtre, même arrêt si l'arrivée ne correspond pas.
-- Le run `48715217594` est vert sur macOS et Linux, rouge sur Windows. Le run `48716776103` aussi : le message est « paramètre incorrect » (erreur 87), pas un lien. L'ouverture du dossier de destination ne porte plus le drapeau « ne pas suivre », et le reçu nomme l'étape qui échoue.
+- Trois runs Windows sont rouges sur le même déplacement : `48715217594`, `48716776103`, `48718009076`. macOS et Linux sont verts, y compris le contrôle du bloc unique. Le reçu du dernier run dit `rename: paramètre incorrect (erreur 87)`. L'ouverture du fichier, la lecture d'identité et l'ouverture du dossier réussissent. L'appel lui-même est refusé. Cause mesurée ailleurs : `SetFileInformationByHandle` avec un descripteur de dossier et un nom relatif renvoie 87 (bug Windows, le descripteur n'est pas honoré). On n'essaie pas une quatrième variante. La suite attend un choix : chemin complet et descripteur de dossier vide, ou l'appel NT qui honore le descripteur.
 - Aucune sonde de processus en production. Si l'état d'une application est inconnu, le fichier est gardé. Les tests injectent l'état.
 - Un vrai point de montage imbriqué n'est pas créé dans la CI (droits manquants). Le moteur appelle le contrôle sur les numéros de volume lus sans suivre les liens. Un lien apparu dans le dossier après le plan fait garder le dossier.
 
 ## Prochaine action
 
-Attendre le run vert de 2.4 sur les trois systèmes, puis 2.5. Pas d'étape 3.
+Arrêt sur le renommage Windows. Pas de 2.5, pas d'étape 3, tant que le choix d'appel n'est pas fait.
 
 ## Vérifier
 
