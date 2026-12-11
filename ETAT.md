@@ -21,12 +21,12 @@
 | CI frontend | `22318b7` | run vert `48700581649` |
 | 2.1 Contrôles de chemin | `cb617c3` | run vert `48702720641` |
 | 2.1 Essai `check-deletions` | `9ea748a`, revert `208e74c` | run rouge `48703524230`, puis run vert `48704392150` |
-| 2.2 Règles et import Kudu | ce commit | vérifications locales, CI à lancer |
+| 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48704392150 (retrait de la sonde, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48707505026 (règles, trois systèmes)
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
@@ -68,11 +68,11 @@ Limites assumées :
 
 `childDirSuffix` et `skipIfChildExists` sont des champs du format. La seule règle Kudu qui les portait visait tout `LOCALAPPDATA` : elle est écartée, pas élargie.
 
-Une règle invalide empêche `cargo build -p xtask` et `cargo test`. Le schéma JSON est vérifié par `cargo xtask check-rules`, ajouté à la CI. Les règles sont embarquées dans le binaire.
+Une règle invalide empêche `cargo build -p xtask` et `cargo test`. Le schéma JSON est vérifié par `cargo xtask check-rules`, ajouté à la CI. Les règles sont embarquées dans le binaire. Run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48707505026
 
 ## Prochaine action
 
-Attendre le run vert de 2.2, puis 2.3. Pas d'étape 3.
+2.3, construction du plan. Pas d'étape 3.
 
 ## Vérifier
 
