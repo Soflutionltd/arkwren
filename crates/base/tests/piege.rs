@@ -11,7 +11,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base::{
     Action, AppState, Disposal, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind,
-    Rule, TokenError, execute, host_os, reconcile_journal, restore, scan_rules, user_environment,
+    RestoreError, Rule, TokenError, execute, host_os, reconcile_journal, reseal_journal, restore,
+    restore_acknowledged, scan_rules, user_environment,
 };
 
 struct Jail {
@@ -1028,6 +1029,73 @@ fn same_volume(left: &Path, right: &Path) -> bool {
 }
 
 #[test]
+fn p09_restaurer_verifie_avant_de_poser() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let destination = report.entries[0].destination.clone().expect("destination");
+    fs::write(destination, b"contenu remplace").unwrap();
+    let refused = restore(&fixture.journal, &id);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(!fixture.file.exists());
+}
+
+#[test]
+fn p15_journal_modifie_redirige_la_restauration() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let ailleurs = fixture.jail.place("ailleurs.txt").unwrap();
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    let shifted = text.replace(&report.entries[0].path, ailleurs.to_str().unwrap());
+    assert_ne!(shifted, text);
+    fs::write(&fixture.journal, shifted).unwrap();
+    let refused = restore(&fixture.journal, &id);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(!ailleurs.exists());
+    assert!(!fixture.file.exists());
+}
+
+#[test]
+fn une_cle_absente_exige_une_confirmation() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let origin = report.entries[0].path.clone();
+    let destination = report.entries[0].destination.clone().expect("destination");
+    fs::remove_file(key_file(&fixture.journal)).unwrap();
+    let missing = restore(&fixture.journal, &id);
+    assert!(matches!(missing, Err(RestoreError::Unsealed)));
+    assert!(!fixture.file.exists());
+    let wrong = restore_acknowledged(&fixture.journal, &id, &origin, "pas-la");
+    assert!(wrong.is_err(), "{wrong:?}");
+    assert!(!fixture.file.exists());
+    let restored = restore_acknowledged(&fixture.journal, &id, &origin, &destination).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+#[cfg(unix)]
+#[test]
+fn la_cle_nest_lisible_que_par_l_utilisateur() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let mode = fs::metadata(key_file(&fixture.journal))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600);
+}
+
+fn key_file(journal: &Path) -> PathBuf {
+    let name = journal.file_name().expect("name").to_string_lossy();
+    journal.with_file_name(format!("{name}.key"))
+}
+
+#[test]
 fn p05_un_changement_de_mode_apres_le_jeton_laisse_le_fichier() {
     let fixture = prepare("precieux.txt");
     let mut plan = scan_plan(&fixture);
@@ -1057,6 +1125,7 @@ fn un_autre_numero_de_disque_se_restaure() {
     );
     assert_ne!(shifted, text);
     fs::write(&fixture.journal, shifted).unwrap();
+    reseal_journal(&fixture.journal).expect("reseal");
     let restored = restore(&fixture.journal, &id).unwrap();
     assert_eq!(restored.result, "restored");
     assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");

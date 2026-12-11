@@ -14,7 +14,7 @@
 //! plan stops and the receipt says why.
 
 use std::fs::{self, File, FileTimes};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -93,6 +93,13 @@ pub enum RestoreError {
     Missing,
     WouldOverwrite,
     NotIdentical,
+    /// The key is present and the receipt does not match it.
+    Altered,
+    /// The key file is gone. Restoration needs a separate confirmation.
+    Unsealed,
+    /// The path is outside the scope that was accepted, or the confirmation
+    /// does not repeat the origin and the destination.
+    Refused,
     Io(io::Error),
 }
 
@@ -102,6 +109,9 @@ impl std::fmt::Display for RestoreError {
             Self::Missing => write!(formatter, "nothing to restore"),
             Self::WouldOverwrite => write!(formatter, "a file is already at the original path"),
             Self::NotIdentical => write!(formatter, "restored file does not match the receipt"),
+            Self::Altered => write!(formatter, "the receipt was altered"),
+            Self::Unsealed => write!(formatter, "the receipt key is missing"),
+            Self::Refused => write!(formatter, "the original path is not allowed"),
             Self::Io(error) => write!(formatter, "{error}"),
         }
     }
@@ -160,12 +170,79 @@ pub fn execute(
 
 pub fn erase_journal(path: &Path) -> io::Result<()> {
     internal_files::erase(path)?;
-    internal_files::erase(&receipts_path(path))
+    internal_files::erase(&receipts_path(path))?;
+    internal_files::erase_one(&key_path(path))
 }
 
 pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreError> {
+    finish_restore(journal_path, id, None)
+}
+
+/// Restore when the key file is gone. `origin` and `destination` must be the
+/// paths shown to the person. A present key is still checked: this does not
+/// accept an altered receipt. The seal shows that a line changed. It does not
+/// stop a program running as the same user, because that program can read the key.
+pub fn restore_acknowledged(
+    journal_path: &Path,
+    id: &str,
+    origin: &str,
+    destination: &str,
+) -> Result<ReceiptEntry, RestoreError> {
+    finish_restore(journal_path, id, Some((origin, destination)))
+}
+
+/// Sign every line again with the key already on disk.
+/// Anyone who can read the key can do this. The seal detects a change.
+pub fn reseal_journal(path: &Path) -> io::Result<()> {
+    let key = match read_key(path)? {
+        KeyFile::Present(key) => key,
+        KeyFile::Absent => {
+            return Err(io::Error::other("receipt key is missing"));
+        }
+    };
+    let text = internal_files::read_text(path)?;
+    let mut sealed = String::new();
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let parsed: JournalLine = serde_json::from_str(line).map_err(io::Error::other)?;
+        sealed.push_str(&sealed_text(&parsed, &key)?);
+        sealed.push('\n');
+    }
+    internal_files::rewrite_atomically(path, &sealed)
+}
+
+fn finish_restore(
+    journal_path: &Path,
+    id: &str,
+    shown: Option<(&str, &str)>,
+) -> Result<ReceiptEntry, RestoreError> {
     reconcile_journal(journal_path).map_err(RestoreError::Io)?;
     let record = latest_moved(journal_path, id)?.ok_or(RestoreError::Missing)?;
+    match read_key(journal_path).map_err(RestoreError::Io)? {
+        KeyFile::Present(key) => {
+            if !mac_matches(&record, &key).map_err(RestoreError::Io)? {
+                return Err(RestoreError::Altered);
+            }
+        }
+        KeyFile::Absent => {
+            let Some((origin, destination)) = shown else {
+                return Err(RestoreError::Unsealed);
+            };
+            if origin != record.path || record.destination.as_deref() != Some(destination) {
+                return Err(RestoreError::Refused);
+            }
+        }
+    }
+    if let Some((origin, destination)) = shown
+        && (origin != record.path || record.destination.as_deref() != Some(destination))
+    {
+        return Err(RestoreError::Refused);
+    }
+    if !origin_allowed(&record) {
+        return Err(RestoreError::Refused);
+    }
     let destination = PathBuf::from(record.destination.clone().unwrap_or_default());
     let original = PathBuf::from(&record.path);
     if fs::symlink_metadata(&original).is_ok() {
@@ -755,6 +832,9 @@ fn record_intention(
         identity_index: Some(snapshot.index),
         length: Some(snapshot.length),
         directory: snapshot.directory,
+        scope: candidate.scope.clone(),
+        home: Some(options.home.to_string()),
+        mac: None,
     };
     append_journal_line(options, &line)
 }
@@ -1202,6 +1282,9 @@ fn append_entry(
         identity_index: original_index,
         length: meta.as_ref().map(std::fs::Metadata::len),
         directory: meta.as_ref().is_some_and(std::fs::Metadata::is_dir),
+        scope: candidate.scope.clone(),
+        home: Some(options.home.to_string()),
+        mac: None,
     };
     append_journal_line(options, &line)
 }
@@ -1219,11 +1302,209 @@ fn append_journal_line(
 }
 
 fn write_journal_line(path: &Path, line: &JournalLine) -> io::Result<()> {
-    let text = serde_json::to_string(line).map_err(io::Error::other)?;
+    let key = match read_key(path)? {
+        KeyFile::Present(key) => key,
+        KeyFile::Absent => {
+            // A missing key is not replaced while a journal already exists:
+            // a new key would make the old files unrestorable. The line stays
+            // unsigned, and bringing the file back needs a separate confirmation.
+            if history_started(path)? {
+                let mut unsigned = line.clone();
+                unsigned.mac = None;
+                let text = serde_json::to_string(&unsigned).map_err(io::Error::other)?;
+                if text.contains('\n') || text.contains('\r') {
+                    return Err(io::Error::other("journal line contains a raw break"));
+                }
+                return internal_files::append_line(path, &text);
+            }
+            create_key(path)?
+        }
+    };
+    let text = sealed_text(line, &key)?;
     if text.contains('\n') || text.contains('\r') {
         return Err(io::Error::other("journal line contains a raw break"));
     }
     internal_files::append_line(path, &text)
+}
+
+enum KeyFile {
+    Present([u8; 32]),
+    Absent,
+}
+
+fn key_owner(path: &Path) -> PathBuf {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return path.to_path_buf();
+    };
+    if let Some(stripped) = name.strip_suffix(".receipts") {
+        return path.with_file_name(stripped);
+    }
+    if let Some(stripped) = name.strip_suffix(".1") {
+        return path.with_file_name(stripped);
+    }
+    path.to_path_buf()
+}
+
+fn key_path(path: &Path) -> PathBuf {
+    let owner = key_owner(path);
+    let mut name = owner
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_default();
+    name.push(".key");
+    owner.with_file_name(name)
+}
+
+fn read_key(path: &Path) -> io::Result<KeyFile> {
+    match fs::read(key_path(path)) {
+        Ok(bytes) if bytes.len() == 32 => {
+            let mut key = [0u8; 32];
+            key.copy_from_slice(&bytes);
+            Ok(KeyFile::Present(key))
+        }
+        Ok(_) => Err(io::Error::other("receipt key has the wrong length")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(KeyFile::Absent),
+        Err(error) => Err(error),
+    }
+}
+
+fn history_started(path: &Path) -> io::Result<bool> {
+    let journal = key_owner(path);
+    let files = [
+        journal.clone(),
+        internal_files::rotated_path(&journal),
+        receipts_path(&journal),
+    ];
+    for file in files {
+        if fs::symlink_metadata(&file).is_err() {
+            continue;
+        }
+        let text = internal_files::read_text(&file)?;
+        if text.lines().any(|line| !line.is_empty()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn create_key(path: &Path) -> io::Result<[u8; 32]> {
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| io::Error::other(error.to_string()))?;
+    write_key_file(&key_path(path), &key)?;
+    Ok(key)
+}
+
+#[cfg(unix)]
+fn write_key_file(path: &Path, key: &[u8]) -> io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut file = File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(key)?;
+    file.sync_all()?;
+    let mode = file.metadata()?.permissions().mode();
+    if mode & 0o077 != 0 {
+        internal_files::erase_one(path)?;
+        return Err(io::Error::other("receipt key is readable by others"));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn write_key_file(path: &Path, key: &[u8]) -> io::Result<()> {
+    let mut file = File::options().write(true).create_new(true).open(path)?;
+    file.write_all(key)?;
+    file.sync_all()?;
+    drop(file);
+    if let Err(error) = restrict_key(path) {
+        let _ = internal_files::erase_one(path);
+        return Err(error);
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn restrict_key(path: &Path) -> io::Result<()> {
+    let user = std::env::var("USERNAME").map_err(|_| io::Error::other("user name is missing"))?;
+    let text = path.to_string_lossy();
+    let plain = text.trim_start_matches(r"\\?\");
+    let mut child = std::process::Command::new(r"C:\Windows\System32\icacls.exe")
+        .arg(plain)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg(format!("{user}:(R,W)"))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let started = std::time::Instant::now();
+    loop {
+        if started.elapsed() > std::time::Duration::from_secs(10) {
+            let _ = child.kill();
+            return Err(io::Error::other("icacls exceeded 10 seconds"));
+        }
+        match child.try_wait()? {
+            Some(status) if status.success() => return Ok(()),
+            Some(_) => {
+                let output = child.wait_with_output()?;
+                let note = String::from_utf8_lossy(&output.stderr);
+                let note: String = note.chars().take(200).collect();
+                return Err(io::Error::other(format!("icacls refused the key: {note}")));
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    }
+}
+
+fn sealed_text(line: &JournalLine, key: &[u8; 32]) -> io::Result<String> {
+    let mut unsigned = line.clone();
+    unsigned.mac = None;
+    let canonical = serde_json::to_string(&unsigned).map_err(io::Error::other)?;
+    let mac = blake3::keyed_hash(key, canonical.as_bytes())
+        .to_hex()
+        .to_string();
+    unsigned.mac = Some(mac);
+    serde_json::to_string(&unsigned).map_err(io::Error::other)
+}
+
+fn mac_matches(line: &JournalLine, key: &[u8; 32]) -> io::Result<bool> {
+    let Some(provided) = line.mac.as_deref() else {
+        return Ok(false);
+    };
+    let mut unsigned = line.clone();
+    unsigned.mac = None;
+    let canonical = serde_json::to_string(&unsigned).map_err(io::Error::other)?;
+    let expected = blake3::keyed_hash(key, canonical.as_bytes()).to_hex();
+    Ok(provided == expected.as_str())
+}
+
+fn origin_allowed(record: &JournalLine) -> bool {
+    let Some(scope) = record.scope.as_deref() else {
+        return false;
+    };
+    let path = crate::safety::logical::parse(host_os(), &record.path);
+    let root = crate::safety::logical::parse(host_os(), scope);
+    if !crate::safety::logical::strictly_inside(&root, &path) {
+        return false;
+    }
+    ancestors_are_plain(Path::new(&record.path))
+}
+
+fn ancestors_are_plain(path: &Path) -> bool {
+    let mut cursor = path.to_path_buf();
+    while cursor.pop() {
+        if cursor.as_os_str().is_empty() {
+            break;
+        }
+        match fs::symlink_metadata(&cursor) {
+            Ok(meta) if meta.file_type().is_symlink() => return false,
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return false,
+        }
+    }
+    true
 }
 
 fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
@@ -1288,6 +1569,12 @@ struct JournalLine {
     length: Option<u64>,
     #[serde(default)]
     directory: bool,
+    #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
+    home: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mac: Option<String>,
 }
 
 fn content_hash(path: &Path) -> io::Result<Option<String>> {

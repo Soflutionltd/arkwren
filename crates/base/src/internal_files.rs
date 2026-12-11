@@ -139,6 +139,10 @@ pub(crate) fn erase(path: &Path) -> io::Result<()> {
     remove_if_present(&rotated_path(path))
 }
 
+pub(crate) fn erase_one(path: &Path) -> io::Result<()> {
+    remove_if_present(path)
+}
+
 fn remove_if_present(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),

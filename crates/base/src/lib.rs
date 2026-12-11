@@ -7,7 +7,7 @@ mod safety;
 
 pub use act::{
     AppState, ExecuteError, ExecuteOptions, ReceiptEntry, Report, RestoreError, erase_journal,
-    execute, reconcile_journal, restore,
+    execute, reconcile_journal, reseal_journal, restore, restore_acknowledged,
 };
 
 pub use plan::{

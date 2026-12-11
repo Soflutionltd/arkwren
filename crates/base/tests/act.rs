@@ -6,7 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base::{
     Action, AppState, Disposal, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind,
-    RestoreError, Rule, TokenError, execute, host_os, restore, scan_rules, user_environment,
+    RestoreError, Rule, TokenError, execute, host_os, reseal_journal, restore, scan_rules,
+    user_environment,
 };
 
 struct Jail {
@@ -370,6 +371,7 @@ fn a_wrong_index_without_a_hash_is_not_restored() {
     );
     assert_ne!(shifted, text);
     fs::write(&journal, shifted).expect("rewrite");
+    reseal_journal(&journal).expect("reseal");
     assert!(matches!(
         restore(&journal, &id),
         Err(RestoreError::NotIdentical)
