@@ -344,6 +344,65 @@ fn p01_journal_non_inscriptible_ne_doit_rien_deplacer() {
 }
 
 #[test]
+fn p02_rotation_du_journal_garde_la_restauration() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let line = fs::read_to_string(&fixture.journal)
+        .unwrap()
+        .trim()
+        .replace(&id, "autre")
+        + "\n";
+    println!(
+        "octets par ligne {}, lignes avant rotation {}",
+        line.len(),
+        1024 * 1024 / line.len()
+    );
+    let mut journal = File::options().append(true).open(&fixture.journal).unwrap();
+    for _ in 0..(1024 * 1024 / line.len() + 2) {
+        journal.write_all(line.as_bytes()).unwrap();
+    }
+    drop(journal);
+    fs::write(&fixture.file, b"new").unwrap();
+    make_old(&fixture.file);
+    let (mut plan, id2) = one(&fixture);
+    go(&fixture, &mut plan, &id2, SystemTime::now(), true).unwrap();
+    fs::remove_file(&fixture.file).unwrap();
+    let restored = restore(&fixture.journal, &id);
+    println!("{restored:?}");
+    assert!(restored.is_ok());
+}
+
+#[test]
+fn a_second_rotation_still_restores() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    inflate(&fixture.journal, &id);
+    fs::write(&fixture.file, b"new").unwrap();
+    make_old(&fixture.file);
+    let (mut plan, id2) = one(&fixture);
+    go(&fixture, &mut plan, &id2, SystemTime::now(), true).unwrap();
+    inflate(&fixture.journal, &id2);
+    let (mut plan, id3) = one(&fixture);
+    go(&fixture, &mut plan, &id3, SystemTime::now(), true).unwrap();
+    fs::remove_file(&fixture.file).unwrap();
+    assert!(restore(&fixture.journal, &id).is_ok());
+}
+
+fn inflate(journal: &Path, id: &str) {
+    let line = fs::read_to_string(journal)
+        .unwrap()
+        .trim()
+        .replace(id, "autre")
+        + "\n";
+    let mut file = File::options().append(true).open(journal).unwrap();
+    for _ in 0..(1024 * 1024 / line.len() + 2) {
+        file.write_all(line.as_bytes()).unwrap();
+    }
+}
+
+#[test]
 fn une_intention_sans_deplacement_laisse_le_fichier() {
     let fixture = prepare("a.txt");
     let (plan, id) = one(&fixture);

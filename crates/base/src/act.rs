@@ -146,18 +146,13 @@ pub fn execute(
 }
 
 pub fn erase_journal(path: &Path) -> io::Result<()> {
-    internal_files::erase(path)
+    internal_files::erase(path)?;
+    internal_files::erase(&receipts_path(path))
 }
 
 pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreError> {
     reconcile_journal(journal_path).map_err(RestoreError::Io)?;
-    let text = internal_files::read_text(journal_path).map_err(RestoreError::Io)?;
-    let record = text
-        .lines()
-        .rev()
-        .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
-        .find(|line| line.id == id && line.result == "moved" && line.destination.is_some())
-        .ok_or(RestoreError::Missing)?;
+    let record = latest_moved(journal_path, id)?.ok_or(RestoreError::Missing)?;
     let destination = PathBuf::from(record.destination.clone().unwrap_or_default());
     let original = PathBuf::from(&record.path);
     if fs::symlink_metadata(&original).is_ok() {
@@ -810,11 +805,70 @@ fn disposal_label(disposal: Disposal) -> &'static str {
 }
 
 fn prepare_journal(path: &Path) -> io::Result<()> {
+    reconcile_journal(path)?;
+    archive_receipts(path)?;
     internal_files::rotate_if_larger(path, JOURNAL_ROTATE_AT)?;
     if fs::symlink_metadata(path).is_err() {
         internal_files::append_line(path, "")?;
     }
     Ok(())
+}
+
+fn receipts_path(journal: &Path) -> PathBuf {
+    let mut name = journal
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_default();
+    name.push(".receipts");
+    journal.with_file_name(name)
+}
+
+/// History may be rotated away. A completed move is also stored beside the
+/// journal, and that file is not rotated.
+fn archive_receipts(journal: &Path) -> io::Result<()> {
+    let receipts = receipts_path(journal);
+    let mut stored = std::collections::HashSet::<String>::new();
+    let existing = internal_files::read_text(&receipts)?;
+    for line in existing.lines() {
+        if let Ok(parsed) = serde_json::from_str::<JournalLine>(line)
+            && parsed.result == "moved"
+        {
+            stored.insert(parsed.id);
+        }
+    }
+    let mut pending = std::collections::HashMap::<String, JournalLine>::new();
+    for source in [journal, &internal_files::rotated_path(journal)] {
+        let text = internal_files::read_text(source)?;
+        for line in text.lines() {
+            if let Ok(parsed) = serde_json::from_str::<JournalLine>(line)
+                && parsed.result == "moved"
+                && !stored.contains(&parsed.id)
+            {
+                pending.insert(parsed.id.clone(), parsed);
+            }
+        }
+    }
+    for line in pending.into_values() {
+        write_journal_line(&receipts, &line)?;
+    }
+    Ok(())
+}
+
+fn latest_moved(journal: &Path, id: &str) -> Result<Option<JournalLine>, RestoreError> {
+    let receipts = receipts_path(journal);
+    let rotated = internal_files::rotated_path(journal);
+    for path in [journal, &rotated, &receipts] {
+        let text = internal_files::read_text(path).map_err(RestoreError::Io)?;
+        if let Some(line) = text
+            .lines()
+            .rev()
+            .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
+            .find(|line| line.id == id && line.result == "moved" && line.destination.is_some())
+        {
+            return Ok(Some(line));
+        }
+    }
+    Ok(None)
 }
 
 fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<(), ExecuteError> {
@@ -870,7 +924,12 @@ fn append_journal_line(
     options: &ExecuteOptions<'_>,
     line: &JournalLine,
 ) -> Result<(), ExecuteError> {
-    write_journal_line(options.journal_path, line).map_err(ExecuteError::Journal)
+    write_journal_line(options.journal_path, line).map_err(ExecuteError::Journal)?;
+    if line.result == "moved" {
+        write_journal_line(&receipts_path(options.journal_path), line)
+            .map_err(ExecuteError::Journal)?;
+    }
+    Ok(())
 }
 
 fn write_journal_line(path: &Path, line: &JournalLine) -> io::Result<()> {

@@ -85,7 +85,7 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
-fn rotated_path(path: &Path) -> std::path::PathBuf {
+pub(crate) fn rotated_path(path: &Path) -> std::path::PathBuf {
     let mut name = path
         .file_name()
         .map(|name| name.to_os_string())
