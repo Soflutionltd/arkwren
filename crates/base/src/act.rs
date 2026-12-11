@@ -1637,7 +1637,7 @@ fn current_user_sid() -> io::Result<String> {
         &["/user", "/fo", "csv", "/nh"],
     )?;
     let text = String::from_utf8_lossy(&output.stdout);
-    text.split(|symbol: char| symbol == '"' || symbol == ',' || symbol == '\n' || symbol == '\r')
+    text.split(['"', ',', '\n', '\r'])
         .map(str::trim)
         .find(|token| is_sid(token))
         .map(str::to_string)
