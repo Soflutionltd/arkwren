@@ -1256,10 +1256,20 @@ fn other_volume(jail: &Jail) -> OtherVolume {
 
 #[cfg(any(target_os = "macos", windows))]
 fn tool(program: &str, args: &[&str]) -> std::process::Output {
-    let mut child = std::process::Command::new(program)
+    run_tool(program, args, &[])
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn run_tool(program: &str, args: &[&str], removed: &[&str]) -> std::process::Output {
+    let mut command = std::process::Command::new(program);
+    command
         .args(args)
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    for name in removed {
+        command.env_remove(name);
+    }
+    let mut child = command
         .spawn()
         .unwrap_or_else(|error| panic!("{program} did not start: {error}"));
     let started = std::time::Instant::now();
@@ -1502,9 +1512,11 @@ fn powershell(args: &[&str]) -> String {
         "Bypass",
     ];
     command.extend_from_slice(args);
-    let output = tool(
+    // PowerShell 7's module path makes Windows PowerShell fail to load Get-Acl.
+    let output = run_tool(
         r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
         &command,
+        &["PSModulePath"],
     );
     String::from_utf8_lossy(&output.stdout).to_string()
 }
