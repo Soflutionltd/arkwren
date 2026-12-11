@@ -964,12 +964,20 @@ fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
             kept.push('\n');
             continue;
         };
-        if record.at >= oldest {
+        if record.at >= oldest || destination_still_there(&record) {
             kept.push_str(line);
             kept.push('\n');
         }
     }
-    internal_files::write_text(options.journal_path, &kept)
+    internal_files::rewrite_atomically(options.journal_path, &kept)
+}
+
+fn destination_still_there(record: &JournalLine) -> bool {
+    record.result == "moved"
+        && record
+            .destination
+            .as_deref()
+            .is_some_and(|path| fs::symlink_metadata(path).is_ok())
 }
 
 fn unix_seconds(time: SystemTime) -> u64 {

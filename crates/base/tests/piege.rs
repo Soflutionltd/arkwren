@@ -374,6 +374,34 @@ fn p02_rotation_du_journal_garde_la_restauration() {
 }
 
 #[test]
+fn p03_retention_garde_les_recus_des_fichiers_encore_la() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    fs::write(&fixture.file, b"new").unwrap();
+    make_old(&fixture.file);
+    let (env, template, _) = cache_layout(&fixture.home);
+    let later = SystemTime::now() + Duration::from_secs(31 * 86400);
+    let mut plan = scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &fixture.jail.place("no").unwrap(),
+        later,
+    )
+    .unwrap();
+    let id2 = plan.candidates[0].id.clone();
+    go(&fixture, &mut plan, &id2, later, true).unwrap();
+    fs::remove_file(&fixture.file).unwrap();
+    println!(
+        "fichiers en corbeille {}",
+        fs::read_dir(&fixture.trash).unwrap().count()
+    );
+    let restored = restore(&fixture.journal, &id);
+    println!("{restored:?}");
+    assert!(restored.is_ok());
+}
+
+#[test]
 fn a_second_rotation_still_restores() {
     let fixture = prepare("a.txt");
     let (mut plan, id) = one(&fixture);

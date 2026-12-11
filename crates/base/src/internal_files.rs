@@ -48,11 +48,67 @@ pub(crate) fn read_text(path: &Path) -> io::Result<String> {
     }
 }
 
-pub(crate) fn write_text(path: &Path, text: &str) -> io::Result<()> {
+/// Replace `path` by writing a temporary file in the same directory, syncing
+/// it, then renaming. The previous file is not removed until the new one is
+/// in place. The receipt file is never passed here.
+pub(crate) fn rewrite_atomically(path: &Path, text: &str) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, text)
+    let temporary = temporary_sibling(path);
+    let wrote = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&temporary)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = wrote {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    if let Err(error) = replace_with(&temporary, path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    sync_parent(path)
+}
+
+fn temporary_sibling(path: &Path) -> std::path::PathBuf {
+    let mut name = path
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_default();
+    name.push(format!(".{}.tmp", std::process::id()));
+    path.with_file_name(name)
+}
+
+fn replace_with(temporary: &Path, path: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(path).is_err() {
+        return fs::rename(temporary, path);
+    }
+    #[cfg(unix)]
+    {
+        fs::rename(temporary, path)
+    }
+    #[cfg(windows)]
+    {
+        // Windows does not replace the destination of a rename. Move the
+        // current file aside first, and put it back if the new name fails.
+        let aside = temporary_sibling(path).with_extension("aside");
+        if fs::symlink_metadata(&aside).is_ok() {
+            fs::remove_file(&aside)?;
+        }
+        fs::rename(path, &aside)?;
+        if let Err(error) = fs::rename(temporary, path) {
+            let _ = fs::rename(&aside, path);
+            return Err(error);
+        }
+        fs::remove_file(&aside)
+    }
 }
 
 /// Keep one older copy when the journal grows past `max_bytes`.
