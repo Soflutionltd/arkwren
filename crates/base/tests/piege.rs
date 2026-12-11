@@ -828,7 +828,7 @@ fn une_entree_posee_sur_le_fichier_laisse_loriginal() {
     let plain = text.trim_start_matches(r"\\?\").to_string();
     tool(
         r"C:\Windows\System32\icacls.exe",
-        &[&plain, "/deny", "*S-1-1-0:(W)"],
+        &[&plain, "/deny", "*S-1-1-0:(X)"],
     );
     make_old(&fixture.file);
     let bytes = fs::read(&fixture.file).expect("bytes");
