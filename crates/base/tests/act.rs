@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs::{self, File, FileTimes};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -164,6 +164,21 @@ fn make_old(path: &Path) {
         .expect("open")
         .set_modified(when)
         .expect("mtime");
+}
+
+fn set_directory_time(path: &Path, when: SystemTime) {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0200_0000);
+    }
+    options
+        .open(path)
+        .expect("open directory")
+        .set_times(FileTimes::new().set_modified(when).set_accessed(when))
+        .expect("directory mtime");
 }
 
 fn link_to(target: &Path, link: &Path) {
@@ -452,6 +467,59 @@ fn a_failed_backup_leaves_the_source() {
     .expect("blocked");
     assert_eq!(report.entries[0].reason.as_deref(), Some("backup-failed"));
     assert_eq!(fs::read(&fixture.file).expect("source"), b"cache-bytes");
+}
+
+#[test]
+fn a_restored_directory_keeps_its_modified_time() {
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let folder = format!("{relative}/dated");
+    jail.write(&format!("{folder}/old.txt"), b"inside")
+        .expect("inside");
+    make_old(&jail.place(&format!("{folder}/old.txt")).expect("old"));
+    let exclusions = jail.place("no-exclusions").expect("place");
+    let mut plan = scan_rules(
+        &[rule("host.app.dated", template, Action::Trash)],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    assert_eq!(plan.candidates.len(), 1);
+    assert!(plan.candidates[0].directory);
+    let folder_path = jail.place(&folder).expect("folder");
+    let when = SystemTime::now() - Duration::from_secs(3 * 24 * 60 * 60);
+    set_directory_time(&folder_path, when);
+    let before = fs::metadata(&folder_path)
+        .and_then(|meta| meta.modified())
+        .expect("mtime before");
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let fixture = finish(jail, home, relative.to_string(), PathBuf::new());
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("directory");
+    assert_eq!(
+        report.entries[0].result,
+        "moved",
+        "{}",
+        report.entries[0].reason.as_deref().unwrap_or("no reason")
+    );
+    restore(&fixture.journal, &id).expect("restore");
+    let after = fs::metadata(&folder_path)
+        .and_then(|meta| meta.modified())
+        .expect("mtime after");
+    assert_eq!(before, after);
+    assert_eq!(
+        fs::read(folder_path.join("old.txt")).expect("bytes"),
+        b"inside"
+    );
 }
 
 #[test]

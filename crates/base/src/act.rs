@@ -892,7 +892,22 @@ fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
 
 fn set_modified_ns(path: &Path, modified_ns: u64) -> io::Result<()> {
     let modified = UNIX_EPOCH + std::time::Duration::from_nanos(modified_ns);
-    let file = File::options().write(true).open(path)?;
+    let meta = fs::symlink_metadata(path)?;
+    // A directory cannot be opened for writing: macOS returns "is a directory".
+    // Reading it is enough to set its times. Windows still needs the backup flag.
+    let mut options = File::options();
+    if meta.is_dir() {
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
+    } else {
+        options.write(true);
+    }
+    let file = options.open(path)?;
     file.set_times(
         FileTimes::new()
             .set_modified(modified)
