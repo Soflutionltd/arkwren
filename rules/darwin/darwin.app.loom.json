@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.loom",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APP_SUPPORT}/Loom/Cache/Cache_Data",
+    "${APP_SUPPORT}/Loom/Code Cache",
+    "${APP_SUPPORT}/Loom/GPUCache"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Loom screen recorder Electron app cache, compiled code cache, and GPU cache",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

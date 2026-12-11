@@ -1,0 +1,28 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.system.2",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "system",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${LIBRARY}/Logs"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Per-user application and system log files",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

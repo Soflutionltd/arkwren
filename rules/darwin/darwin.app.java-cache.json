@@ -1,0 +1,29 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.java-cache",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APP_SUPPORT}/Oracle/Java/Deployment/cache",
+    "${CACHES}/Java"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Java Web Start and applet download cache (deprecated technology; safe to remove)",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

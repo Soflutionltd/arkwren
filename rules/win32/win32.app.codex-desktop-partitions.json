@@ -1,0 +1,51 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "win32.app.codex-desktop-partitions",
+  "revision": 1,
+  "platform": "win32",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${LOCALAPPDATA}/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Roaming/Codex/web/Codex/Default/Partitions"
+  ],
+  "match": {
+    "kind": "recursive",
+    "anchor": "Partitions",
+    "targets": [
+      "Cache",
+      "Code Cache",
+      "GPUCache",
+      "DawnCache",
+      "DawnGraphiteCache",
+      "DawnWebGPUCache"
+    ],
+    "excludedAncestors": [
+      "File System",
+      "IndexedDB",
+      "Local Storage",
+      "Network",
+      "Service Worker",
+      "Session Storage",
+      "Sessions",
+      "Sync Data",
+      "WebStorage",
+      "blob_storage",
+      "databases"
+    ],
+    "maxDepth": 8,
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Codex controlled-browser partition caches only; preserves browser extensions, history, downloads, logins, sessions, local storage, service-worker data, and offline content",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "win32.app.codex-desktop-crash-reports",
+  "revision": 1,
+  "platform": "win32",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APPDATA}/Codex/Crashpad/reports",
+    "${LOCALAPPDATA}/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Roaming/Codex/Crashpad/reports",
+    "${LOCALAPPDATA}/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Roaming/Codex/web/Codex/Crashpad/reports"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 7
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Codex Desktop crash reports older than one week",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

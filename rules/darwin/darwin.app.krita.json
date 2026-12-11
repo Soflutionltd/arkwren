@@ -1,0 +1,28 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.krita",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${CACHES}/krita"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Krita resource and rendering cache",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

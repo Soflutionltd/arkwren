@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.github-desktop",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APP_SUPPORT}/GitHub Desktop/Cache/Cache_Data",
+    "${APP_SUPPORT}/GitHub Desktop/Code Cache",
+    "${APP_SUPPORT}/GitHub Desktop/GPUCache"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. GitHub Desktop Electron app cache, compiled code cache, and GPU cache",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.gaming.epic",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "gaming",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APP_SUPPORT}/Epic/EpicGamesLauncher/Saved/webcache",
+    "${LIBRARY}/Logs/EpicGamesLauncher"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Epic Games Launcher web cache and log files",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

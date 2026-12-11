@@ -1,0 +1,28 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "win32.app.github-copilot-logs",
+  "revision": 1,
+  "platform": "win32",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${HOME}/.copilot/logs"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 7
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. GitHub Copilot diagnostic logs older than one week; chat sessions, edit sessions, credentials, and IDE data are preserved",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.app.cargo",
+  "revision": 1,
+  "platform": "linux",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${HOME}/.cargo/registry/cache",
+    "${HOME}/.cargo/registry/src",
+    "${HOME}/.cargo/git/checkouts"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Cargo downloaded crate archives, extracted source files, and git dependency checkouts (re-created from the git database on demand)",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

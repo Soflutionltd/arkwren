@@ -1,0 +1,33 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.vscode",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APP_SUPPORT}/Code/Cache/Cache_Data",
+    "${APP_SUPPORT}/Code/Code Cache",
+    "${APP_SUPPORT}/Code/GPUCache",
+    "${APP_SUPPORT}/Code/logs",
+    "${APP_SUPPORT}/Code/CachedExtensionVSIXs",
+    "${APP_SUPPORT}/Code/CachedData"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. VS Code web, compiled code, GPU, and extension caches, downloaded extension packages, and logs",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

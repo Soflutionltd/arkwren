@@ -1,0 +1,27 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.database.discord",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "database",
+  "risk": "userData",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APP_SUPPORT}/discord"
+  ],
+  "match": {
+    "kind": "hold"
+  },
+  "action": {
+    "kind": "hold"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Discord network cookies database",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

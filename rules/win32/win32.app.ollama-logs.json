@@ -1,0 +1,38 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "win32.app.ollama-logs",
+  "revision": 1,
+  "platform": "win32",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${LOCALAPPDATA}/Ollama"
+  ],
+  "match": {
+    "kind": "files",
+    "names": [
+      "server.log",
+      "app.log",
+      "upgrade.log",
+      "server-1.log",
+      "server-2.log",
+      "server-3.log",
+      "server-4.log",
+      "server-5.log"
+    ],
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Known Ollama server, app, upgrade, and rotated server logs older than one day; preserves models, manifests, keys, and unrelated files",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.system.11",
+  "revision": 1,
+  "platform": "linux",
+  "category": "system",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${HOME}/.var/app"
+  ],
+  "match": {
+    "kind": "childSubdir",
+    "path": [
+      "cache"
+    ],
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Per-app cache directories for installed Flatpak applications",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

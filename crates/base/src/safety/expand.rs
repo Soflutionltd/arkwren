@@ -102,6 +102,31 @@ pub fn user_environment(os: OsKind, raw: &EnvMap) -> EnvMap {
     out
 }
 
+/// A rule root is either `${VAR}/child/...` or a bare `${VAR}` other than `HOME`.
+/// `HOME` alone would make the whole profile a cleaning scope.
+pub fn rule_root_template(template: &str) -> Result<(), ExpandError> {
+    if let Some(name) = bare_variable(template) {
+        if !KNOWN.contains(&name) {
+            return Err(ExpandError::UnknownVariable(name.to_string()));
+        }
+        if name == "HOME" {
+            return Err(ExpandError::UngrantableScope);
+        }
+        return Ok(());
+    }
+    let (name, _) = split_template(template)?;
+    if !KNOWN.contains(&name) {
+        return Err(ExpandError::UnknownVariable(name.to_string()));
+    }
+    Ok(())
+}
+
+fn bare_variable(template: &str) -> Option<&str> {
+    let rest = template.strip_prefix("${")?;
+    let name = rest.strip_suffix('}')?;
+    if valid_name(name) { Some(name) } else { None }
+}
+
 pub fn expand_scope(template: &str, env: &EnvMap, os: OsKind) -> Result<String, ExpandError> {
     let (name, segments) = split_template(template)?;
     let root = lookup(env, name)?;

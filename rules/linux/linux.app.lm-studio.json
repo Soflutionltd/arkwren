@@ -1,0 +1,29 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.app.lm-studio",
+  "revision": 1,
+  "platform": "linux",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${HOME}/.cache/lm-studio/server-logs",
+    "${HOME}/.lmstudio/server-logs"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. LM Studio server diagnostic logs; preserves downloaded models, conversations, configuration, and application state",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

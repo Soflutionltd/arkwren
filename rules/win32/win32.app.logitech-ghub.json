@@ -1,0 +1,31 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "win32.app.logitech-ghub",
+  "revision": 1,
+  "platform": "win32",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${APPDATA}/G HUB/Cache/Cache_Data",
+    "${APPDATA}/G HUB/Code Cache",
+    "${APPDATA}/G HUB/GPUCache",
+    "${PROGRAMDATA}/LGHUB/cache"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 7
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Logitech G HUB Electron caches and downloaded content-addressed packages; files used in the last week are preserved",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

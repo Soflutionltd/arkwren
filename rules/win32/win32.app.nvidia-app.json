@@ -1,0 +1,36 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "win32.app.nvidia-app",
+  "revision": 1,
+  "platform": "win32",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/Cache/Cache_Data",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/Code Cache",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/GPUCache",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/component_crx_cache",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/extensions_crx_cache",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/GraphiteDawnCache",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/GrShaderCache",
+    "${LOCALAPPDATA}/NVIDIA Corporation/NVIDIA app/CefCache/ShaderCache",
+    "${PROGRAMDATA}/NVIDIA Corporation/NVIDIA app/Logs"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. NVIDIA App embedded-browser caches and settled logs; preserves account, assets, settings, and driver state",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

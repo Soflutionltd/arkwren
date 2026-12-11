@@ -1,0 +1,654 @@
+{
+  "commit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00",
+  "kept": 488,
+  "skipped": [
+    {
+      "detail": "${APP_SUPPORT}/Bitwarden/Cache/Cache_Data: expanded scope is denied or sensitive",
+      "id": "darwin.app.bitwarden"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Bitwarden/Code Cache: expanded scope is denied or sensitive",
+      "id": "darwin.app.bitwarden"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Bitwarden/GPUCache: expanded scope is denied or sensitive",
+      "id": "darwin.app.bitwarden"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.app.bitwarden"
+    },
+    {
+      "detail": "${APP_SUPPORT}/1Password/Cache/Cache_Data: expanded scope is denied or sensitive",
+      "id": "darwin.app.1password"
+    },
+    {
+      "detail": "${APP_SUPPORT}/1Password/Code Cache: expanded scope is denied or sensitive",
+      "id": "darwin.app.1password"
+    },
+    {
+      "detail": "${APP_SUPPORT}/1Password/GPUCache: expanded scope is denied or sensitive",
+      "id": "darwin.app.1password"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.app.1password"
+    },
+    {
+      "detail": "${HOME}/.aws/cli/cache: expanded scope is denied or sensitive",
+      "id": "darwin.app.aws-cli"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.app.aws-cli"
+    },
+    {
+      "detail": "${HOME}/.config/gcloud/logs: expanded scope is denied or sensitive",
+      "id": "darwin.app.gcloud"
+    },
+    {
+      "detail": "${HOME}/.config/gcloud/cache: expanded scope is denied or sensitive",
+      "id": "darwin.app.gcloud"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.app.gcloud"
+    },
+    {
+      "detail": "${TMPDIR}: scope must name a child of the variable",
+      "id": "darwin.system.0"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.system.0"
+    },
+    {
+      "detail": "absolute path not imported: /private/tmp",
+      "id": "darwin.system.1"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.system.1"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "darwin.system.3"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "darwin.system.6"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "darwin.system.10"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "darwin.system.11"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "darwin.system.13"
+    },
+    {
+      "detail": "${LIBRARY}/Safari: expanded scope is denied or sensitive",
+      "id": "darwin.database.safari"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.safari"
+    },
+    {
+      "detail": "trash path and event-log names are not deletion rules",
+      "id": "darwin"
+    },
+    {
+      "detail": "${CONFIG}/Bitwarden/Cache/Cache_Data: expanded scope is denied or sensitive",
+      "id": "linux.app.bitwarden"
+    },
+    {
+      "detail": "${CONFIG}/Bitwarden/Code Cache: expanded scope is denied or sensitive",
+      "id": "linux.app.bitwarden"
+    },
+    {
+      "detail": "${CONFIG}/Bitwarden/GPUCache: expanded scope is denied or sensitive",
+      "id": "linux.app.bitwarden"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.app.bitwarden"
+    },
+    {
+      "detail": "${HOME}/.aws/cli/cache: expanded scope is denied or sensitive",
+      "id": "linux.app.aws-cli"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.app.aws-cli"
+    },
+    {
+      "detail": "${CONFIG}/gcloud/logs: expanded scope is denied or sensitive",
+      "id": "linux.app.gcloud"
+    },
+    {
+      "detail": "${CONFIG}/gcloud/cache: expanded scope is denied or sensitive",
+      "id": "linux.app.gcloud"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.app.gcloud"
+    },
+    {
+      "detail": "${TMPDIR}: scope must name a child of the variable",
+      "id": "linux.system.0"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.system.0"
+    },
+    {
+      "detail": "absolute path not imported: /tmp",
+      "id": "linux.system.1"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.system.1"
+    },
+    {
+      "detail": "absolute path not imported: /var/tmp",
+      "id": "linux.system.2"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.system.2"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.4"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.5"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.6"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.7"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.8"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.9"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.12"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.13"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.14"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.16"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.17"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.18"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "linux.system.19"
+    },
+    {
+      "detail": "${CONFIG}/google-chrome: expanded scope is denied or sensitive",
+      "id": "linux.database.google-chrome"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.google-chrome"
+    },
+    {
+      "detail": "${CONFIG}/microsoft-edge: expanded scope is denied or sensitive",
+      "id": "linux.database.microsoft-edge"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.microsoft-edge"
+    },
+    {
+      "detail": "${CONFIG}/BraveSoftware/Brave-Browser: expanded scope is denied or sensitive",
+      "id": "linux.database.brave"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.brave"
+    },
+    {
+      "detail": "${CONFIG}/chromium: expanded scope is denied or sensitive",
+      "id": "linux.database.chromium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.chromium"
+    },
+    {
+      "detail": "${HOME}/.mozilla/firefox: expanded scope is denied or sensitive",
+      "id": "linux.database.firefox"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.firefox"
+    },
+    {
+      "detail": "${HOME}/.thunderbird: expanded scope is denied or sensitive",
+      "id": "linux.database.thunderbird"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.thunderbird"
+    },
+    {
+      "detail": "trash path and event-log names are not deletion rules",
+      "id": "linux"
+    },
+    {
+      "detail": "${HOME}/.aws/cli/cache: expanded scope is denied or sensitive",
+      "id": "win32.app.aws-cli"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.app.aws-cli"
+    },
+    {
+      "detail": "SYSTEMDRIVE is not a controlled variable",
+      "id": "win32.app.amd-installer-files"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.app.amd-installer-files"
+    },
+    {
+      "detail": "${APPDATA}/Mozilla/Firefox/Crash Reports/submitted: expanded scope is denied or sensitive",
+      "id": "win32.app.firefox-crash-history"
+    },
+    {
+      "detail": "${APPDATA}/Mozilla/Firefox/Crash Reports/events: expanded scope is denied or sensitive",
+      "id": "win32.app.firefox-crash-history"
+    },
+    {
+      "detail": "${APPDATA}/Mozilla/Firefox/Crash Reports/glean: expanded scope is denied or sensitive",
+      "id": "win32.app.firefox-crash-history"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.app.firefox-crash-history"
+    },
+    {
+      "detail": "${APPDATA}/Mozilla/Firefox/Crash Reports/pending: expanded scope is denied or sensitive",
+      "id": "win32.app.firefox-pending-crashes"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.app.firefox-pending-crashes"
+    },
+    {
+      "detail": "${LOCALAPPDATA}: scope must name a child of the variable",
+      "id": "win32.app.electron-updater-artifacts"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.app.electron-updater-artifacts"
+    },
+    {
+      "detail": "${LOCALAPPDATA}: scope must name a child of the variable",
+      "id": "win32.app.webview2"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.app.webview2"
+    },
+    {
+      "detail": "${PROGRAMFILES_X86}/Steam/logs: expanded scope is denied or sensitive",
+      "id": "win32.gaming.steam"
+    },
+    {
+      "detail": "${PROGRAMFILES_X86}/Steam/dumps: expanded scope is denied or sensitive",
+      "id": "win32.gaming.steam"
+    },
+    {
+      "detail": "${PROGRAMFILES_X86}/Steam/appcache/httpcache: expanded scope is denied or sensitive",
+      "id": "win32.gaming.steam"
+    },
+    {
+      "detail": "${PROGRAMFILES_X86}/Steam/steamapps/shadercache: expanded scope is denied or sensitive",
+      "id": "win32.gaming.steam-shader-cache"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.gaming.steam-shader-cache"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.1"
+    },
+    {
+      "detail": "${WINDIR}/Temp: expanded scope is denied or sensitive",
+      "id": "win32.system.2"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.system.2"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.3"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.4"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.5"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.7"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.10"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.11"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.12"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.14"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.16"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.17"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.18"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.19"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.20"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.24"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.25"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.27"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.28"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.29"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.30"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.31"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.32"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.33"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.34"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.35"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.36"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.37"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.38"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.39"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.40"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.41"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.42"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.43"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.44"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.45"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.46"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.47"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.48"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.49"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.50"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.52"
+    },
+    {
+      "detail": "needs admin rights",
+      "id": "win32.system.53"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.chrome"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.edge"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.brave"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.opera"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.operagx"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.vivaldi"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.arc"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.chromium"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.thorium"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.supermium"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.helium"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.cromite"
+    },
+    {
+      "detail": "no cache root",
+      "id": "win32.browser.catsxp"
+    },
+    {
+      "detail": "${APPDATA}/Mozilla/Firefox/Profiles: expanded scope is denied or sensitive",
+      "id": "win32.database.firefox"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.firefox"
+    },
+    {
+      "detail": "${APPDATA}/Thunderbird/Profiles: expanded scope is denied or sensitive",
+      "id": "win32.database.thunderbird"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.thunderbird"
+    },
+    {
+      "detail": "${PROGRAMFILES_X86}/Steam: expanded scope is denied or sensitive",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "${PROGRAMFILES}/Steam: expanded scope is denied or sensitive",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "absolute path not imported: D:/SteamLibrary",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "absolute path not imported: E:/SteamLibrary",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "absolute path not imported: F:/SteamLibrary",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "Mono pattern dropped",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "no usable library or pattern",
+      "id": "win32.steam.redist"
+    },
+    {
+      "detail": "trash path and event-log names are not deletion rules",
+      "id": "win32"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "darwin.browser.zen"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "darwin.gpu.unity-cache"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "linux.browser.zen"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "linux.gpu.unity-cache"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "win32.app.jetbrains-logs"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "win32.app.t3-code-partitions-performance-cache"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "win32.browser.zen"
+    },
+    {
+      "detail": "root already claimed by an earlier rule",
+      "id": "win32.gpu.unity-cache"
+    }
+  ]
+}

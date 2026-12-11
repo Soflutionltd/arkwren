@@ -1,0 +1,44 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.browser.catsxp",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "browser",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${CACHES}/ArcSoft/CatsXP"
+  ],
+  "match": {
+    "kind": "namedChildren",
+    "names": [
+      "Cache",
+      "Code Cache",
+      "GPUCache",
+      "Shared Dictionary/cache",
+      "Service Worker/CacheStorage",
+      "DawnWebGPUCache",
+      "DawnGraphiteCache",
+      "component_crx_cache",
+      "extensions_crx_cache",
+      "GrShaderCache",
+      "ShaderCache",
+      "GraphiteDawnCache",
+      "GPUPersistentCache",
+      "PnaclTranslationCache"
+    ],
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. catsxp cache",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

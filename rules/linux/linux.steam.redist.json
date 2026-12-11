@@ -1,0 +1,38 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.steam.redist",
+  "revision": 1,
+  "platform": "linux",
+  "category": "steam",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${HOME}/.steam/steam/steamapps",
+    "${LOCAL_SHARE}/Steam/steamapps"
+  ],
+  "match": {
+    "kind": "redist",
+    "names": [
+      "_CommonRedist",
+      "DirectX",
+      "dotNetFx",
+      "vcredist",
+      "DXSETUP",
+      "UE4PrereqSetup",
+      "Redist"
+    ],
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Steam redistributables. Mono and Unity engine folders are not included.",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

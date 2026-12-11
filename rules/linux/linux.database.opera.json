@@ -1,0 +1,27 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.database.opera",
+  "revision": 1,
+  "platform": "linux",
+  "category": "database",
+  "risk": "userData",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${CONFIG}/opera"
+  ],
+  "match": {
+    "kind": "hold"
+  },
+  "action": {
+    "kind": "hold"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Opera browsing history, cookies, favicons, autofill, and shortcut databases",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

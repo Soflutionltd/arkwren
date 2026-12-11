@@ -1,0 +1,1954 @@
+{
+  "darwin.app.adobe": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Adobe Creative Cloud"
+  },
+  "darwin.app.adobe-cameraraw": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Adobe Camera Raw Cache"
+  },
+  "darwin.app.adobe-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Adobe Application Logs"
+  },
+  "darwin.app.android-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Android Studio"
+  },
+  "darwin.app.antigravity": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Antigravity"
+  },
+  "darwin.app.blender": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Blender"
+  },
+  "darwin.app.bun": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Bun Cache"
+  },
+  "darwin.app.capcut": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CapCut Desktop"
+  },
+  "darwin.app.cargo": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cargo/Rust Cache"
+  },
+  "darwin.app.ccache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ccache"
+  },
+  "darwin.app.claude": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Desktop Caches"
+  },
+  "darwin.app.claude-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Logs"
+  },
+  "darwin.app.cocoapods": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CocoaPods Cache"
+  },
+  "darwin.app.codex-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Cache"
+  },
+  "darwin.app.codex-temp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Temporary Files"
+  },
+  "darwin.app.composer": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Composer Cache"
+  },
+  "darwin.app.conda": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Conda Package Cache"
+  },
+  "darwin.app.cursor": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE"
+  },
+  "darwin.app.davinci-resolve": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "DaVinci Resolve"
+  },
+  "darwin.app.deno": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Deno Cache"
+  },
+  "darwin.app.discord": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord"
+  },
+  "darwin.app.discord-canary": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord Canary"
+  },
+  "darwin.app.discord-ptb": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord PTB"
+  },
+  "darwin.app.docker": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Docker Desktop"
+  },
+  "darwin.app.docker-build-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Docker Build Cache"
+  },
+  "darwin.app.electron": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Electron Runtime Cache"
+  },
+  "darwin.app.electron-builder": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "electron-builder Cache"
+  },
+  "darwin.app.figma": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Figma"
+  },
+  "darwin.app.filezilla": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "FileZilla"
+  },
+  "darwin.app.gimp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GIMP"
+  },
+  "darwin.app.github-desktop": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GitHub Desktop"
+  },
+  "darwin.app.go": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Go Module Cache"
+  },
+  "darwin.app.go-build": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Go Build Cache"
+  },
+  "darwin.app.google-earth": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Earth"
+  },
+  "darwin.app.gradle": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Gradle Cache"
+  },
+  "darwin.app.handbrake": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "HandBrake"
+  },
+  "darwin.app.homebrew": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Homebrew Cache"
+  },
+  "darwin.app.huggingface": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hugging Face Xet Cache"
+  },
+  "darwin.app.hyper": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hyper Terminal"
+  },
+  "darwin.app.inkscape": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Inkscape"
+  },
+  "darwin.app.insomnia": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Insomnia"
+  },
+  "darwin.app.java-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Java Runtime Cache"
+  },
+  "darwin.app.jetbrains": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "JetBrains IDEs"
+  },
+  "darwin.app.kodi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Kodi"
+  },
+  "darwin.app.krita": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Krita"
+  },
+  "darwin.app.ledger-live": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ledger Live"
+  },
+  "darwin.app.libreoffice": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "LibreOffice"
+  },
+  "darwin.app.linear": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Linear"
+  },
+  "darwin.app.lm-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "LM Studio"
+  },
+  "darwin.app.loom": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Loom"
+  },
+  "darwin.app.maven": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Maven Cache"
+  },
+  "darwin.app.node-gyp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "node-gyp Cache"
+  },
+  "darwin.app.notion": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Notion"
+  },
+  "darwin.app.npm": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "npm Cache"
+  },
+  "darwin.app.obs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "OBS Studio"
+  },
+  "darwin.app.obsidian": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Obsidian"
+  },
+  "darwin.app.ollama-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ollama Logs"
+  },
+  "darwin.app.pip": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "pip Cache"
+  },
+  "darwin.app.pipenv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pipenv Cache"
+  },
+  "darwin.app.pnpm": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "pnpm Unused Packages"
+  },
+  "darwin.app.poetry": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Poetry Cache"
+  },
+  "darwin.app.postman": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Postman"
+  },
+  "darwin.app.qbittorrent": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "qBittorrent"
+  },
+  "darwin.app.ruby-gems": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ruby Gem Cache"
+  },
+  "darwin.app.sccache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "sccache"
+  },
+  "darwin.app.signal": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Signal Desktop"
+  },
+  "darwin.app.slack": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Slack"
+  },
+  "darwin.app.spotify": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Spotify"
+  },
+  "darwin.app.sublime-text": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Sublime Text"
+  },
+  "darwin.app.teams": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Teams"
+  },
+  "darwin.app.teamviewer": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "TeamViewer"
+  },
+  "darwin.app.telegram": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Telegram"
+  },
+  "darwin.app.termius": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Termius"
+  },
+  "darwin.app.thunderbird": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thunderbird"
+  },
+  "darwin.app.todoist": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Todoist"
+  },
+  "darwin.app.transmission": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Transmission"
+  },
+  "darwin.app.typescript-typings": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "TypeScript Typings Cache"
+  },
+  "darwin.app.unity": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Unity Editor"
+  },
+  "darwin.app.uv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "uv Unused Packages"
+  },
+  "darwin.app.vlc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VLC"
+  },
+  "darwin.app.vscode": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code"
+  },
+  "darwin.app.vscode-cpptools": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code C/C++ IntelliSense Cache"
+  },
+  "darwin.app.vscode-insiders": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code Insiders"
+  },
+  "darwin.app.vscodium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VSCodium"
+  },
+  "darwin.app.whatsapp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "WhatsApp Desktop"
+  },
+  "darwin.app.windsurf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Windsurf IDE"
+  },
+  "darwin.app.yarn": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Yarn Cache"
+  },
+  "darwin.app.zed": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zed Editor"
+  },
+  "darwin.app.zen-browser": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zen Browser"
+  },
+  "darwin.app.zoom": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zoom"
+  },
+  "darwin.browser.arc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "arc"
+  },
+  "darwin.browser.brave": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "brave"
+  },
+  "darwin.browser.catsxp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "catsxp"
+  },
+  "darwin.browser.chrome": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "chrome"
+  },
+  "darwin.browser.chromium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "chromium"
+  },
+  "darwin.browser.cromite": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "cromite"
+  },
+  "darwin.browser.edge": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "edge"
+  },
+  "darwin.browser.firefox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "firefox"
+  },
+  "darwin.browser.floorp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "floorp"
+  },
+  "darwin.browser.helium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "helium"
+  },
+  "darwin.browser.librewolf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "librewolf"
+  },
+  "darwin.browser.opera": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "opera"
+  },
+  "darwin.browser.operagx": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "operaGX"
+  },
+  "darwin.browser.safari": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Safari"
+  },
+  "darwin.browser.supermium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "supermium"
+  },
+  "darwin.browser.thorium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "thorium"
+  },
+  "darwin.browser.vivaldi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "vivaldi"
+  },
+  "darwin.browser.waterfox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "waterfox"
+  },
+  "darwin.database.arc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Arc"
+  },
+  "darwin.database.brave": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Brave"
+  },
+  "darwin.database.chromium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Chromium"
+  },
+  "darwin.database.cromite": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cromite"
+  },
+  "darwin.database.cursor-ide": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE"
+  },
+  "darwin.database.discord": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord"
+  },
+  "darwin.database.figma": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Figma"
+  },
+  "darwin.database.firefox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Firefox"
+  },
+  "darwin.database.google-chrome": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Chrome"
+  },
+  "darwin.database.helium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Helium"
+  },
+  "darwin.database.microsoft-edge": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Edge"
+  },
+  "darwin.database.microsoft-teams": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Teams"
+  },
+  "darwin.database.opera": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Opera"
+  },
+  "darwin.database.opera-gx": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Opera GX"
+  },
+  "darwin.database.slack": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Slack"
+  },
+  "darwin.database.supermium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Supermium"
+  },
+  "darwin.database.thorium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thorium"
+  },
+  "darwin.database.thunderbird": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thunderbird"
+  },
+  "darwin.database.vivaldi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Vivaldi"
+  },
+  "darwin.database.vs-code": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code"
+  },
+  "darwin.gaming.epic": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Epic Games Launcher"
+  },
+  "darwin.gaming.epic-webcache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Epic Games Launcher Web Cache"
+  },
+  "darwin.gaming.heroic": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Heroic Games Launcher"
+  },
+  "darwin.gaming.itch": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "itch.io"
+  },
+  "darwin.gaming.minecraft": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Minecraft Java Edition"
+  },
+  "darwin.gaming.roblox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Roblox"
+  },
+  "darwin.gaming.steam": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam"
+  },
+  "darwin.gaming.steam-shader-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam Shader Pre-Cache"
+  },
+  "darwin.gpu.metal-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Metal Shader Cache"
+  },
+  "darwin.steam.redist": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam redistributables"
+  },
+  "darwin.system.12": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Font Registry Cache"
+  },
+  "darwin.system.14": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Diagnostics Cache"
+  },
+  "darwin.system.15": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "URL Session Cache"
+  },
+  "darwin.system.16": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cache Delete Logs"
+  },
+  "darwin.system.17": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Sandboxed App Caches"
+  },
+  "darwin.system.18": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xcode iOS Device Support"
+  },
+  "darwin.system.19": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xcode watchOS Device Support"
+  },
+  "darwin.system.2": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "User Logs"
+  },
+  "darwin.system.20": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xcode tvOS Device Support"
+  },
+  "darwin.system.21": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "iPhone Software Updates"
+  },
+  "darwin.system.22": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "iPad Software Updates"
+  },
+  "darwin.system.23": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xcode Device Logs"
+  },
+  "darwin.system.24": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xcode Download Cache"
+  },
+  "darwin.system.25": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Swift Package Manager Cache"
+  },
+  "darwin.system.26": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Developer Tools Cache"
+  },
+  "darwin.system.4": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Crash Reports"
+  },
+  "darwin.system.5": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thumbnail Cache"
+  },
+  "darwin.system.7": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Saved Application State"
+  },
+  "darwin.system.8": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xcode DerivedData"
+  },
+  "darwin.system.9": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CoreSimulator Caches"
+  },
+  "linux.app.1password": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "1Password"
+  },
+  "linux.app.android-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Android Studio"
+  },
+  "linux.app.antigravity": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Antigravity"
+  },
+  "linux.app.audacious": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Audacious"
+  },
+  "linux.app.blender": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Blender"
+  },
+  "linux.app.bun": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Bun Cache"
+  },
+  "linux.app.cargo": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cargo/Rust Cache"
+  },
+  "linux.app.ccache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ccache"
+  },
+  "linux.app.claude": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Desktop Caches"
+  },
+  "linux.app.claude-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Logs"
+  },
+  "linux.app.codex-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Cache"
+  },
+  "linux.app.codex-temp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Temporary Files"
+  },
+  "linux.app.composer": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Composer Cache"
+  },
+  "linux.app.conda": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Conda Package Cache"
+  },
+  "linux.app.cursor": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE"
+  },
+  "linux.app.davinci-resolve": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "DaVinci Resolve"
+  },
+  "linux.app.deno": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Deno Cache"
+  },
+  "linux.app.discord": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord"
+  },
+  "linux.app.discord-canary": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord Canary"
+  },
+  "linux.app.discord-ptb": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord PTB"
+  },
+  "linux.app.docker-build-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Docker Build Cache"
+  },
+  "linux.app.electron": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Electron Runtime Cache"
+  },
+  "linux.app.electron-builder": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "electron-builder Cache"
+  },
+  "linux.app.figma": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Figma"
+  },
+  "linux.app.filezilla": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "FileZilla"
+  },
+  "linux.app.gimp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GIMP"
+  },
+  "linux.app.go": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Go Module Cache"
+  },
+  "linux.app.go-build": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Go Build Cache"
+  },
+  "linux.app.gradle": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Gradle Cache"
+  },
+  "linux.app.handbrake": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "HandBrake"
+  },
+  "linux.app.homebrew": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Homebrew Cache"
+  },
+  "linux.app.huggingface": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hugging Face Xet Cache"
+  },
+  "linux.app.hyper": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hyper Terminal"
+  },
+  "linux.app.inkscape": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Inkscape"
+  },
+  "linux.app.insomnia": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Insomnia"
+  },
+  "linux.app.java-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Java Runtime Cache"
+  },
+  "linux.app.jetbrains": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "JetBrains IDEs"
+  },
+  "linux.app.kodi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Kodi"
+  },
+  "linux.app.krita": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Krita"
+  },
+  "linux.app.ledger-live": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ledger Live"
+  },
+  "linux.app.libreoffice": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "LibreOffice"
+  },
+  "linux.app.linear": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Linear"
+  },
+  "linux.app.lm-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "LM Studio"
+  },
+  "linux.app.loom": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Loom"
+  },
+  "linux.app.maven": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Maven Cache"
+  },
+  "linux.app.node-gyp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "node-gyp Cache"
+  },
+  "linux.app.notion": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Notion"
+  },
+  "linux.app.npm": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "npm Cache"
+  },
+  "linux.app.obs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "OBS Studio"
+  },
+  "linux.app.obsidian": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Obsidian"
+  },
+  "linux.app.pidgin": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pidgin"
+  },
+  "linux.app.pip": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "pip Cache"
+  },
+  "linux.app.pipenv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pipenv Cache"
+  },
+  "linux.app.pnpm": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "pnpm Unused Packages"
+  },
+  "linux.app.poetry": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Poetry Cache"
+  },
+  "linux.app.postman": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Postman"
+  },
+  "linux.app.qbittorrent": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "qBittorrent"
+  },
+  "linux.app.rhythmbox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Rhythmbox"
+  },
+  "linux.app.ruby-gems": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ruby Gem Cache"
+  },
+  "linux.app.sccache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "sccache"
+  },
+  "linux.app.signal": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Signal Desktop"
+  },
+  "linux.app.slack": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Slack"
+  },
+  "linux.app.spotify": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Spotify"
+  },
+  "linux.app.sublime-text": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Sublime Text"
+  },
+  "linux.app.teams": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Teams"
+  },
+  "linux.app.teamviewer": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "TeamViewer"
+  },
+  "linux.app.telegram": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Telegram"
+  },
+  "linux.app.termius": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Termius"
+  },
+  "linux.app.thunderbird": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thunderbird"
+  },
+  "linux.app.todoist": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Todoist"
+  },
+  "linux.app.transmission": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Transmission"
+  },
+  "linux.app.typescript-typings": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "TypeScript Typings Cache"
+  },
+  "linux.app.unity": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Unity Editor"
+  },
+  "linux.app.uv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "uv Unused Packages"
+  },
+  "linux.app.vlc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VLC"
+  },
+  "linux.app.vscode": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code"
+  },
+  "linux.app.vscode-cpptools": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code C/C++ IntelliSense Cache"
+  },
+  "linux.app.vscode-insiders": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code Insiders"
+  },
+  "linux.app.vscodium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VSCodium"
+  },
+  "linux.app.whatsapp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "WhatsApp Desktop"
+  },
+  "linux.app.windsurf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Windsurf IDE"
+  },
+  "linux.app.wine": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Wine"
+  },
+  "linux.app.yarn": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Yarn Cache"
+  },
+  "linux.app.zed": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zed Editor"
+  },
+  "linux.app.zen-browser": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zen Browser"
+  },
+  "linux.app.zoom": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zoom"
+  },
+  "linux.browser.arc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "arc"
+  },
+  "linux.browser.brave": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "brave"
+  },
+  "linux.browser.catsxp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "catsxp"
+  },
+  "linux.browser.chrome": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "chrome"
+  },
+  "linux.browser.chromium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "chromium"
+  },
+  "linux.browser.cromite": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "cromite"
+  },
+  "linux.browser.edge": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "edge"
+  },
+  "linux.browser.firefox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "firefox"
+  },
+  "linux.browser.floorp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "floorp"
+  },
+  "linux.browser.helium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "helium"
+  },
+  "linux.browser.librewolf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "librewolf"
+  },
+  "linux.browser.opera": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "opera"
+  },
+  "linux.browser.operagx": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "operaGX"
+  },
+  "linux.browser.supermium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "supermium"
+  },
+  "linux.browser.thorium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "thorium"
+  },
+  "linux.browser.vivaldi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "vivaldi"
+  },
+  "linux.browser.waterfox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "waterfox"
+  },
+  "linux.database.cromite": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cromite"
+  },
+  "linux.database.cursor-ide": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE"
+  },
+  "linux.database.discord": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord"
+  },
+  "linux.database.helium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Helium"
+  },
+  "linux.database.microsoft-teams": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Teams"
+  },
+  "linux.database.opera": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Opera"
+  },
+  "linux.database.slack": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Slack"
+  },
+  "linux.database.supermium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Supermium"
+  },
+  "linux.database.thorium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thorium"
+  },
+  "linux.database.vivaldi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Vivaldi"
+  },
+  "linux.database.vs-code": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code"
+  },
+  "linux.gaming.heroic": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Heroic Games Launcher"
+  },
+  "linux.gaming.itch": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "itch.io"
+  },
+  "linux.gaming.lutris": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Lutris"
+  },
+  "linux.gaming.minecraft": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Minecraft Java Edition"
+  },
+  "linux.gaming.steam": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam"
+  },
+  "linux.gaming.steam-shader-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam Shader Pre-Cache"
+  },
+  "linux.gpu.cuda-compute-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CUDA Compute Cache"
+  },
+  "linux.gpu.mesa-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Mesa Shader Cache"
+  },
+  "linux.gpu.nvidia-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "NVIDIA Shader Cache"
+  },
+  "linux.steam.redist": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam redistributables"
+  },
+  "linux.system.10": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Snap App Cache"
+  },
+  "linux.system.11": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Flatpak App Cache"
+  },
+  "linux.system.15": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Font Cache"
+  },
+  "linux.system.20": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GNOME Tracker Cache"
+  },
+  "linux.system.21": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GNOME Tracker Cache (Legacy)"
+  },
+  "linux.system.22": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GStreamer Cache"
+  },
+  "linux.system.3": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thumbnail Cache"
+  },
+  "win32.app.1password": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "1Password"
+  },
+  "win32.app.adobe": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Adobe Creative Cloud"
+  },
+  "win32.app.adobe-cameraraw": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Adobe Camera Raw Cache"
+  },
+  "win32.app.adobe-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Adobe Application Logs"
+  },
+  "win32.app.android-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Android Studio"
+  },
+  "win32.app.antigravity": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Antigravity"
+  },
+  "win32.app.bitwarden": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Bitwarden"
+  },
+  "win32.app.blender": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Blender"
+  },
+  "win32.app.bramblewatch": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Bramblewatch"
+  },
+  "win32.app.bun": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Bun Cache"
+  },
+  "win32.app.buzz-node-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Buzz Node Tools Cache"
+  },
+  "win32.app.capcut": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CapCut Desktop"
+  },
+  "win32.app.cargo": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cargo/Rust Cache"
+  },
+  "win32.app.chatgpt-desktop-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ChatGPT Desktop Caches"
+  },
+  "win32.app.chatgpt-desktop-crash-reports": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ChatGPT Desktop Crash Reports"
+  },
+  "win32.app.chatgpt-desktop-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ChatGPT Desktop Logs"
+  },
+  "win32.app.chatgpt-desktop-partitions": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ChatGPT Desktop Partition Caches"
+  },
+  "win32.app.chocolatey-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Chocolatey Logs"
+  },
+  "win32.app.claude": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Desktop Caches"
+  },
+  "win32.app.claude-code-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Code Cache"
+  },
+  "win32.app.claude-crash-reports": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Crash Reports"
+  },
+  "win32.app.claude-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Logs"
+  },
+  "win32.app.claude-partitions": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Claude Desktop Partition Caches"
+  },
+  "win32.app.codex-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Cache"
+  },
+  "win32.app.codex-desktop-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Desktop Caches"
+  },
+  "win32.app.codex-desktop-crash-reports": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Desktop Crash Reports"
+  },
+  "win32.app.codex-desktop-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Desktop Logs"
+  },
+  "win32.app.codex-desktop-partitions": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Desktop Partition Caches"
+  },
+  "win32.app.codex-temp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Codex Temporary Files"
+  },
+  "win32.app.composer": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Composer Cache"
+  },
+  "win32.app.conda": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Conda Package Cache"
+  },
+  "win32.app.curseforge": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CurseForge"
+  },
+  "win32.app.cursor": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE"
+  },
+  "win32.app.cursor-partitions": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE Partitions"
+  },
+  "win32.app.davinci-resolve": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "DaVinci Resolve"
+  },
+  "win32.app.deno": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Deno Cache"
+  },
+  "win32.app.discord": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord"
+  },
+  "win32.app.discord-canary": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord Canary"
+  },
+  "win32.app.discord-ptb": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord PTB"
+  },
+  "win32.app.docker": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Docker Desktop"
+  },
+  "win32.app.docker-build-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Docker Build Cache"
+  },
+  "win32.app.ea-desktop-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "EA Desktop Logs"
+  },
+  "win32.app.edge-update-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Edge Update Logs"
+  },
+  "win32.app.electron": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Electron Runtime Cache"
+  },
+  "win32.app.electron-builder": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "electron-builder Cache"
+  },
+  "win32.app.ffmpeg-static": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ffmpeg-static Cache"
+  },
+  "win32.app.figma": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Figma"
+  },
+  "win32.app.filezilla": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "FileZilla"
+  },
+  "win32.app.fontconfig": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "fontconfig"
+  },
+  "win32.app.gcloud": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Cloud CLI Cache"
+  },
+  "win32.app.gimp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GIMP"
+  },
+  "win32.app.git-project-updater": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Git Project Updater"
+  },
+  "win32.app.github-copilot-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GitHub Copilot Logs"
+  },
+  "win32.app.github-desktop": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GitHub Desktop"
+  },
+  "win32.app.go": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Go Module Cache"
+  },
+  "win32.app.go-build": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Go Build Cache"
+  },
+  "win32.app.google-drive": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Drive"
+  },
+  "win32.app.google-earth": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Earth"
+  },
+  "win32.app.gradle": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Gradle Cache"
+  },
+  "win32.app.granola": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Granola"
+  },
+  "win32.app.granola-performance-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Granola Performance Caches"
+  },
+  "win32.app.handbrake": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "HandBrake"
+  },
+  "win32.app.hearthglen": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hearthglen"
+  },
+  "win32.app.huggingface": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hugging Face Xet Cache"
+  },
+  "win32.app.hyper": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Hyper Terminal"
+  },
+  "win32.app.inkscape": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Inkscape"
+  },
+  "win32.app.insomnia": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Insomnia"
+  },
+  "win32.app.java-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Java Runtime Cache"
+  },
+  "win32.app.jetbrains": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "JetBrains IDEs"
+  },
+  "win32.app.kodi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Kodi"
+  },
+  "win32.app.krita": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Krita"
+  },
+  "win32.app.kudu": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Kudu"
+  },
+  "win32.app.ledger-live": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ledger Live"
+  },
+  "win32.app.libreoffice": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "LibreOffice"
+  },
+  "win32.app.linear": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Linear"
+  },
+  "win32.app.lm-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "LM Studio"
+  },
+  "win32.app.logitech-ghub": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Logitech G HUB"
+  },
+  "win32.app.loom": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Loom"
+  },
+  "win32.app.maven": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Maven Cache"
+  },
+  "win32.app.modern-mtr": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Modern MTR"
+  },
+  "win32.app.node-gyp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "node-gyp Cache"
+  },
+  "win32.app.notion": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Notion"
+  },
+  "win32.app.npm": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "npm Cache"
+  },
+  "win32.app.nuget": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "NuGet Cache"
+  },
+  "win32.app.nvidia-app": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "NVIDIA App"
+  },
+  "win32.app.nvidia-driver-downloads": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "NVIDIA Driver Downloads"
+  },
+  "win32.app.obs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "OBS Studio"
+  },
+  "win32.app.obsidian": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Obsidian"
+  },
+  "win32.app.ollama-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ollama Logs"
+  },
+  "win32.app.onedrive-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "OneDrive Logs"
+  },
+  "win32.app.pidgin": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pidgin"
+  },
+  "win32.app.pinokio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pinokio"
+  },
+  "win32.app.pinokio-performance-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pinokio Performance Caches"
+  },
+  "win32.app.pip": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "pip Cache"
+  },
+  "win32.app.pipenv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Pipenv Cache"
+  },
+  "win32.app.pnpm": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "pnpm Unused Packages"
+  },
+  "win32.app.poetry": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Poetry Cache"
+  },
+  "win32.app.polyscope": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Polyscope"
+  },
+  "win32.app.postman": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Postman"
+  },
+  "win32.app.qbittorrent": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "qBittorrent"
+  },
+  "win32.app.ruby-gems": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ruby Gem Cache"
+  },
+  "win32.app.sccache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "sccache"
+  },
+  "win32.app.scoop": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Scoop Cache"
+  },
+  "win32.app.shure-plus-motiv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ShurePlus MOTIV"
+  },
+  "win32.app.signal": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Signal Desktop"
+  },
+  "win32.app.slack": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Slack"
+  },
+  "win32.app.spark-desktop-performance-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Spark Desktop Performance Caches"
+  },
+  "win32.app.spotify": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Spotify"
+  },
+  "win32.app.spotify-store-browser": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Spotify Store Browser Cache"
+  },
+  "win32.app.spotify-store-shared": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Spotify Store Shared Caches"
+  },
+  "win32.app.sublime-text": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Sublime Text"
+  },
+  "win32.app.t3-code": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "T3 Code"
+  },
+  "win32.app.t3-code-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "T3 Code Logs"
+  },
+  "win32.app.t3-code-partitions": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "T3 Code Partitions"
+  },
+  "win32.app.t3-code-performance-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "T3 Code Performance Caches"
+  },
+  "win32.app.teams": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Teams"
+  },
+  "win32.app.teamviewer": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "TeamViewer"
+  },
+  "win32.app.telegram": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Telegram"
+  },
+  "win32.app.termius": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Termius"
+  },
+  "win32.app.termius-beta": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Termius Beta"
+  },
+  "win32.app.thunderbird": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thunderbird"
+  },
+  "win32.app.todesktop-builder": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "ToDesktop Builder"
+  },
+  "win32.app.todoist": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Todoist"
+  },
+  "win32.app.transmission": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Transmission"
+  },
+  "win32.app.typescript-typings": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "TypeScript Typings Cache"
+  },
+  "win32.app.unity": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Unity Editor"
+  },
+  "win32.app.unreal-ddc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Unreal Engine Derived Data Cache"
+  },
+  "win32.app.upscayl": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Upscayl"
+  },
+  "win32.app.uv": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "uv Unused Packages"
+  },
+  "win32.app.visual-studio": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Visual Studio"
+  },
+  "win32.app.vlc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VLC"
+  },
+  "win32.app.vscode": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code"
+  },
+  "win32.app.vscode-cpptools": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code C/C++ IntelliSense Cache"
+  },
+  "win32.app.vscode-insiders": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code Insiders"
+  },
+  "win32.app.vscodium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VSCodium"
+  },
+  "win32.app.whatsapp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "WhatsApp Desktop"
+  },
+  "win32.app.windsurf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Windsurf IDE"
+  },
+  "win32.app.winget-logs": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Windows Package Manager Logs"
+  },
+  "win32.app.wsl-cleaner": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "WSL Cleaner"
+  },
+  "win32.app.wsl-cleaner-performance-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "WSL Cleaner Performance Caches"
+  },
+  "win32.app.yarn": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Yarn Cache"
+  },
+  "win32.app.zed": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zed Editor"
+  },
+  "win32.app.zen-browser": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zen Browser"
+  },
+  "win32.app.zoom": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Zoom"
+  },
+  "win32.browser.firefox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "firefox"
+  },
+  "win32.browser.floorp": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "floorp"
+  },
+  "win32.browser.librewolf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "librewolf"
+  },
+  "win32.browser.waterfox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "waterfox"
+  },
+  "win32.database.arc": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Arc"
+  },
+  "win32.database.brave": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Brave"
+  },
+  "win32.database.chromium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Chromium"
+  },
+  "win32.database.cromite": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cromite"
+  },
+  "win32.database.cursor-ide": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Cursor IDE"
+  },
+  "win32.database.discord": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Discord"
+  },
+  "win32.database.figma": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Figma"
+  },
+  "win32.database.google-chrome": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Google Chrome"
+  },
+  "win32.database.helium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Helium"
+  },
+  "win32.database.microsoft-edge": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Edge"
+  },
+  "win32.database.microsoft-teams": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Microsoft Teams"
+  },
+  "win32.database.opera": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Opera"
+  },
+  "win32.database.opera-gx": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Opera GX"
+  },
+  "win32.database.postman": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Postman"
+  },
+  "win32.database.slack": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Slack"
+  },
+  "win32.database.supermium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Supermium"
+  },
+  "win32.database.thorium": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thorium"
+  },
+  "win32.database.vivaldi": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Vivaldi"
+  },
+  "win32.database.vs-code": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "VS Code"
+  },
+  "win32.gaming.amazon-games": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Amazon Games"
+  },
+  "win32.gaming.battlenet": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Battle.net"
+  },
+  "win32.gaming.ea": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "EA App"
+  },
+  "win32.gaming.epic": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Epic Games Launcher"
+  },
+  "win32.gaming.epic-webcache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Epic Games Launcher Web Cache"
+  },
+  "win32.gaming.fortnite": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Fortnite"
+  },
+  "win32.gaming.gog": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "GOG Galaxy"
+  },
+  "win32.gaming.itch": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "itch.io"
+  },
+  "win32.gaming.minecraft": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Minecraft Java Edition"
+  },
+  "win32.gaming.overwolf": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Overwolf / CurseForge"
+  },
+  "win32.gaming.riot": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Riot Games"
+  },
+  "win32.gaming.roblox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Roblox"
+  },
+  "win32.gaming.rockstar": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Rockstar Games Launcher"
+  },
+  "win32.gaming.steam": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Steam Launcher"
+  },
+  "win32.gaming.ubisoft": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Ubisoft Connect"
+  },
+  "win32.gaming.valorant": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Valorant"
+  },
+  "win32.gaming.xbox": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Xbox App"
+  },
+  "win32.gpu.amd": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "AMD Shader Cache"
+  },
+  "win32.gpu.cuda-compute-cache": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "CUDA Compute Cache"
+  },
+  "win32.gpu.intel": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Intel Shader Cache"
+  },
+  "win32.gpu.nvidia": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "NVIDIA Shader Cache"
+  },
+  "win32.system.0": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "User Temp Files"
+  },
+  "win32.system.13": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Error Reports"
+  },
+  "win32.system.15": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Crash Dumps"
+  },
+  "win32.system.21": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": ".NET Usage Logs"
+  },
+  "win32.system.22": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": ".NET Usage Logs (32-bit)"
+  },
+  "win32.system.23": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "RDP Bitmap Cache"
+  },
+  "win32.system.26": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Windows Caches"
+  },
+  "win32.system.51": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Elevated Diagnostics"
+  },
+  "win32.system.6": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Thumbnail & Icon Cache"
+  },
+  "win32.system.8": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "DirectX Shader Cache"
+  },
+  "win32.system.9": {
+    "description": "Imported, not verified. Nothing is preselected.",
+    "name": "Internet Cache"
+  }
+}

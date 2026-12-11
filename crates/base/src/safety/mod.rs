@@ -13,6 +13,6 @@ pub use bugs::{
 };
 pub use check::{FsFacts, PathReview, Refusal, Verdict, review_path};
 pub use exclusions::{ExclusionError, read_exclusions};
-pub use expand::{EnvMap, ExpandError, expand_scope, user_environment};
+pub use expand::{EnvMap, ExpandError, expand_scope, rule_root_template, user_environment};
 pub use inspect::{inspect_path, macos_dataless, windows_cloud_attributes};
 pub use logical::{OsKind, host_os, parse};

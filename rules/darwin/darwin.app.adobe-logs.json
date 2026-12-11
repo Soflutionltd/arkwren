@@ -1,0 +1,29 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.adobe-logs",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${LIBRARY}/Logs/Adobe",
+    "${APP_SUPPORT}/Adobe/CRLogs"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 7
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Adobe Creative Cloud, Photoshop, Illustrator, and After Effects diagnostic logs and crash reports older than one week; preserves project files, preferences, and presets",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

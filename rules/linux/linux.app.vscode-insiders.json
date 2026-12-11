@@ -1,0 +1,33 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.app.vscode-insiders",
+  "revision": 1,
+  "platform": "linux",
+  "category": "app",
+  "risk": "regenerable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${CONFIG}/Code - Insiders/Cache/Cache_Data",
+    "${CONFIG}/Code - Insiders/Code Cache",
+    "${CONFIG}/Code - Insiders/GPUCache",
+    "${CONFIG}/Code - Insiders/CachedData",
+    "${CONFIG}/Code - Insiders/CachedExtensionVSIXs",
+    "${CONFIG}/Code - Insiders/logs"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 1
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. VS Code Insiders cached web content, compiled code cache, GPU cache, downloaded extension packages, and logs; preserves settings, extensions, and workspace state",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}

@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arkwren:rule.schema",
+  "title": "Arkwren cleaning rule",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "id",
+    "revision",
+    "platform",
+    "category",
+    "risk",
+    "preselected",
+    "restorable",
+    "roots",
+    "match",
+    "action",
+    "evidence",
+    "origin"
+  ],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "platform": { "enum": ["darwin", "linux", "win32"] },
+    "category": { "type": "string", "minLength": 1 },
+    "risk": { "enum": ["regenerable", "recoverable", "userData"] },
+    "preselected": { "type": "boolean" },
+    "restorable": { "type": "boolean" },
+    "roots": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "match": { "$ref": "#/$defs/match" },
+    "action": { "$ref": "#/$defs/action" },
+    "evidence": { "$ref": "#/$defs/evidence" },
+    "origin": { "type": "string", "minLength": 1 },
+    "originCommit": { "type": "string", "minLength": 1 },
+    "requiresClosed": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "age": { "type": "integer", "minimum": 1, "maximum": 3650 },
+    "plain": { "type": "string", "minLength": 1, "pattern": "^[^\\\\/:\\u0000-\\u001F]+$" },
+    "match": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "minAgeDays"],
+          "properties": {
+            "kind": { "const": "children" },
+            "minAgeDays": { "$ref": "#/$defs/age" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "path", "minAgeDays"],
+          "properties": {
+            "kind": { "const": "childSubdir" },
+            "path": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/plain" } },
+            "minAgeDays": { "$ref": "#/$defs/age" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "names", "minAgeDays"],
+          "properties": {
+            "kind": { "const": "namedChildren" },
+            "names": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "minAgeDays": { "$ref": "#/$defs/age" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "names", "minAgeDays"],
+          "properties": {
+            "kind": { "const": "files" },
+            "names": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "childDirSuffix": { "$ref": "#/$defs/plain" },
+            "skipIfChildExists": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/plain" }
+            },
+            "minAgeDays": { "$ref": "#/$defs/age" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "anchor", "targets", "excludedAncestors", "maxDepth", "minAgeDays"],
+          "properties": {
+            "kind": { "const": "recursive" },
+            "anchor": { "$ref": "#/$defs/plain" },
+            "targets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/plain" } },
+            "excludedAncestors": { "type": "array", "items": { "$ref": "#/$defs/plain" } },
+            "maxDepth": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "minAgeDays": { "$ref": "#/$defs/age" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "names", "minAgeDays"],
+          "properties": {
+            "kind": { "const": "redist" },
+            "names": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/plain" } },
+            "minAgeDays": { "$ref": "#/$defs/age" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "hold" } }
+        }
+      ]
+    },
+    "action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "trash" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "tool"],
+          "properties": {
+            "kind": { "const": "native" },
+            "tool": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "hold" } }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "rationale", "references"],
+      "properties": {
+        "status": { "enum": ["candidate", "verified", "deprecated"] },
+        "rationale": { "type": "string", "minLength": 1 },
+        "references": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "action": { "properties": { "kind": { "const": "native" } } } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "preselected": { "const": false },
+          "restorable": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidence": { "properties": { "status": { "const": "candidate" } } } },
+        "required": ["evidence"]
+      },
+      "then": {
+        "properties": {
+          "preselected": { "const": false },
+          "evidence": { "properties": { "references": { "maxItems": 0 } } }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1954 @@
+{
+  "darwin.app.adobe": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Adobe Creative Cloud"
+  },
+  "darwin.app.adobe-cameraraw": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Adobe Camera Raw Cache"
+  },
+  "darwin.app.adobe-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Adobe Application Logs"
+  },
+  "darwin.app.android-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Android Studio"
+  },
+  "darwin.app.antigravity": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Antigravity"
+  },
+  "darwin.app.blender": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Blender"
+  },
+  "darwin.app.bun": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Bun Cache"
+  },
+  "darwin.app.capcut": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CapCut Desktop"
+  },
+  "darwin.app.cargo": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cargo/Rust Cache"
+  },
+  "darwin.app.ccache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ccache"
+  },
+  "darwin.app.claude": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Desktop Caches"
+  },
+  "darwin.app.claude-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Logs"
+  },
+  "darwin.app.cocoapods": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CocoaPods Cache"
+  },
+  "darwin.app.codex-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Cache"
+  },
+  "darwin.app.codex-temp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Temporary Files"
+  },
+  "darwin.app.composer": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Composer Cache"
+  },
+  "darwin.app.conda": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Conda Package Cache"
+  },
+  "darwin.app.cursor": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE"
+  },
+  "darwin.app.davinci-resolve": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "DaVinci Resolve"
+  },
+  "darwin.app.deno": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Deno Cache"
+  },
+  "darwin.app.discord": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord"
+  },
+  "darwin.app.discord-canary": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord Canary"
+  },
+  "darwin.app.discord-ptb": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord PTB"
+  },
+  "darwin.app.docker": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Docker Desktop"
+  },
+  "darwin.app.docker-build-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Docker Build Cache"
+  },
+  "darwin.app.electron": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Electron Runtime Cache"
+  },
+  "darwin.app.electron-builder": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "electron-builder Cache"
+  },
+  "darwin.app.figma": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Figma"
+  },
+  "darwin.app.filezilla": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "FileZilla"
+  },
+  "darwin.app.gimp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GIMP"
+  },
+  "darwin.app.github-desktop": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GitHub Desktop"
+  },
+  "darwin.app.go": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Go Module Cache"
+  },
+  "darwin.app.go-build": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Go Build Cache"
+  },
+  "darwin.app.google-earth": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Earth"
+  },
+  "darwin.app.gradle": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Gradle Cache"
+  },
+  "darwin.app.handbrake": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "HandBrake"
+  },
+  "darwin.app.homebrew": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Homebrew Cache"
+  },
+  "darwin.app.huggingface": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hugging Face Xet Cache"
+  },
+  "darwin.app.hyper": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hyper Terminal"
+  },
+  "darwin.app.inkscape": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Inkscape"
+  },
+  "darwin.app.insomnia": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Insomnia"
+  },
+  "darwin.app.java-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Java Runtime Cache"
+  },
+  "darwin.app.jetbrains": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "JetBrains IDEs"
+  },
+  "darwin.app.kodi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Kodi"
+  },
+  "darwin.app.krita": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Krita"
+  },
+  "darwin.app.ledger-live": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ledger Live"
+  },
+  "darwin.app.libreoffice": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "LibreOffice"
+  },
+  "darwin.app.linear": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Linear"
+  },
+  "darwin.app.lm-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "LM Studio"
+  },
+  "darwin.app.loom": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Loom"
+  },
+  "darwin.app.maven": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Maven Cache"
+  },
+  "darwin.app.node-gyp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "node-gyp Cache"
+  },
+  "darwin.app.notion": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Notion"
+  },
+  "darwin.app.npm": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "npm Cache"
+  },
+  "darwin.app.obs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "OBS Studio"
+  },
+  "darwin.app.obsidian": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Obsidian"
+  },
+  "darwin.app.ollama-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ollama Logs"
+  },
+  "darwin.app.pip": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "pip Cache"
+  },
+  "darwin.app.pipenv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pipenv Cache"
+  },
+  "darwin.app.pnpm": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "pnpm Unused Packages"
+  },
+  "darwin.app.poetry": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Poetry Cache"
+  },
+  "darwin.app.postman": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Postman"
+  },
+  "darwin.app.qbittorrent": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "qBittorrent"
+  },
+  "darwin.app.ruby-gems": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ruby Gem Cache"
+  },
+  "darwin.app.sccache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "sccache"
+  },
+  "darwin.app.signal": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Signal Desktop"
+  },
+  "darwin.app.slack": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Slack"
+  },
+  "darwin.app.spotify": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Spotify"
+  },
+  "darwin.app.sublime-text": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Sublime Text"
+  },
+  "darwin.app.teams": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Teams"
+  },
+  "darwin.app.teamviewer": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "TeamViewer"
+  },
+  "darwin.app.telegram": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Telegram"
+  },
+  "darwin.app.termius": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Termius"
+  },
+  "darwin.app.thunderbird": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thunderbird"
+  },
+  "darwin.app.todoist": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Todoist"
+  },
+  "darwin.app.transmission": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Transmission"
+  },
+  "darwin.app.typescript-typings": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "TypeScript Typings Cache"
+  },
+  "darwin.app.unity": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Unity Editor"
+  },
+  "darwin.app.uv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "uv Unused Packages"
+  },
+  "darwin.app.vlc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VLC"
+  },
+  "darwin.app.vscode": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code"
+  },
+  "darwin.app.vscode-cpptools": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code C/C++ IntelliSense Cache"
+  },
+  "darwin.app.vscode-insiders": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code Insiders"
+  },
+  "darwin.app.vscodium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VSCodium"
+  },
+  "darwin.app.whatsapp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "WhatsApp Desktop"
+  },
+  "darwin.app.windsurf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Windsurf IDE"
+  },
+  "darwin.app.yarn": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Yarn Cache"
+  },
+  "darwin.app.zed": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zed Editor"
+  },
+  "darwin.app.zen-browser": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zen Browser"
+  },
+  "darwin.app.zoom": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zoom"
+  },
+  "darwin.browser.arc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "arc"
+  },
+  "darwin.browser.brave": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "brave"
+  },
+  "darwin.browser.catsxp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "catsxp"
+  },
+  "darwin.browser.chrome": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "chrome"
+  },
+  "darwin.browser.chromium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "chromium"
+  },
+  "darwin.browser.cromite": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "cromite"
+  },
+  "darwin.browser.edge": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "edge"
+  },
+  "darwin.browser.firefox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "firefox"
+  },
+  "darwin.browser.floorp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "floorp"
+  },
+  "darwin.browser.helium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "helium"
+  },
+  "darwin.browser.librewolf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "librewolf"
+  },
+  "darwin.browser.opera": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "opera"
+  },
+  "darwin.browser.operagx": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "operaGX"
+  },
+  "darwin.browser.safari": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Safari"
+  },
+  "darwin.browser.supermium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "supermium"
+  },
+  "darwin.browser.thorium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "thorium"
+  },
+  "darwin.browser.vivaldi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "vivaldi"
+  },
+  "darwin.browser.waterfox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "waterfox"
+  },
+  "darwin.database.arc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Arc"
+  },
+  "darwin.database.brave": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Brave"
+  },
+  "darwin.database.chromium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Chromium"
+  },
+  "darwin.database.cromite": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cromite"
+  },
+  "darwin.database.cursor-ide": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE"
+  },
+  "darwin.database.discord": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord"
+  },
+  "darwin.database.figma": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Figma"
+  },
+  "darwin.database.firefox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Firefox"
+  },
+  "darwin.database.google-chrome": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Chrome"
+  },
+  "darwin.database.helium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Helium"
+  },
+  "darwin.database.microsoft-edge": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Edge"
+  },
+  "darwin.database.microsoft-teams": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Teams"
+  },
+  "darwin.database.opera": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Opera"
+  },
+  "darwin.database.opera-gx": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Opera GX"
+  },
+  "darwin.database.slack": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Slack"
+  },
+  "darwin.database.supermium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Supermium"
+  },
+  "darwin.database.thorium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thorium"
+  },
+  "darwin.database.thunderbird": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thunderbird"
+  },
+  "darwin.database.vivaldi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Vivaldi"
+  },
+  "darwin.database.vs-code": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code"
+  },
+  "darwin.gaming.epic": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Epic Games Launcher"
+  },
+  "darwin.gaming.epic-webcache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Epic Games Launcher Web Cache"
+  },
+  "darwin.gaming.heroic": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Heroic Games Launcher"
+  },
+  "darwin.gaming.itch": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "itch.io"
+  },
+  "darwin.gaming.minecraft": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Minecraft Java Edition"
+  },
+  "darwin.gaming.roblox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Roblox"
+  },
+  "darwin.gaming.steam": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam"
+  },
+  "darwin.gaming.steam-shader-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam Shader Pre-Cache"
+  },
+  "darwin.gpu.metal-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Metal Shader Cache"
+  },
+  "darwin.steam.redist": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam redistributables"
+  },
+  "darwin.system.12": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Font Registry Cache"
+  },
+  "darwin.system.14": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Diagnostics Cache"
+  },
+  "darwin.system.15": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "URL Session Cache"
+  },
+  "darwin.system.16": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cache Delete Logs"
+  },
+  "darwin.system.17": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Sandboxed App Caches"
+  },
+  "darwin.system.18": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xcode iOS Device Support"
+  },
+  "darwin.system.19": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xcode watchOS Device Support"
+  },
+  "darwin.system.2": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "User Logs"
+  },
+  "darwin.system.20": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xcode tvOS Device Support"
+  },
+  "darwin.system.21": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "iPhone Software Updates"
+  },
+  "darwin.system.22": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "iPad Software Updates"
+  },
+  "darwin.system.23": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xcode Device Logs"
+  },
+  "darwin.system.24": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xcode Download Cache"
+  },
+  "darwin.system.25": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Swift Package Manager Cache"
+  },
+  "darwin.system.26": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Developer Tools Cache"
+  },
+  "darwin.system.4": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Crash Reports"
+  },
+  "darwin.system.5": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thumbnail Cache"
+  },
+  "darwin.system.7": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Saved Application State"
+  },
+  "darwin.system.8": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xcode DerivedData"
+  },
+  "darwin.system.9": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CoreSimulator Caches"
+  },
+  "linux.app.1password": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "1Password"
+  },
+  "linux.app.android-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Android Studio"
+  },
+  "linux.app.antigravity": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Antigravity"
+  },
+  "linux.app.audacious": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Audacious"
+  },
+  "linux.app.blender": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Blender"
+  },
+  "linux.app.bun": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Bun Cache"
+  },
+  "linux.app.cargo": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cargo/Rust Cache"
+  },
+  "linux.app.ccache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ccache"
+  },
+  "linux.app.claude": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Desktop Caches"
+  },
+  "linux.app.claude-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Logs"
+  },
+  "linux.app.codex-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Cache"
+  },
+  "linux.app.codex-temp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Temporary Files"
+  },
+  "linux.app.composer": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Composer Cache"
+  },
+  "linux.app.conda": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Conda Package Cache"
+  },
+  "linux.app.cursor": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE"
+  },
+  "linux.app.davinci-resolve": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "DaVinci Resolve"
+  },
+  "linux.app.deno": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Deno Cache"
+  },
+  "linux.app.discord": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord"
+  },
+  "linux.app.discord-canary": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord Canary"
+  },
+  "linux.app.discord-ptb": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord PTB"
+  },
+  "linux.app.docker-build-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Docker Build Cache"
+  },
+  "linux.app.electron": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Electron Runtime Cache"
+  },
+  "linux.app.electron-builder": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "electron-builder Cache"
+  },
+  "linux.app.figma": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Figma"
+  },
+  "linux.app.filezilla": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "FileZilla"
+  },
+  "linux.app.gimp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GIMP"
+  },
+  "linux.app.go": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Go Module Cache"
+  },
+  "linux.app.go-build": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Go Build Cache"
+  },
+  "linux.app.gradle": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Gradle Cache"
+  },
+  "linux.app.handbrake": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "HandBrake"
+  },
+  "linux.app.homebrew": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Homebrew Cache"
+  },
+  "linux.app.huggingface": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hugging Face Xet Cache"
+  },
+  "linux.app.hyper": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hyper Terminal"
+  },
+  "linux.app.inkscape": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Inkscape"
+  },
+  "linux.app.insomnia": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Insomnia"
+  },
+  "linux.app.java-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Java Runtime Cache"
+  },
+  "linux.app.jetbrains": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "JetBrains IDEs"
+  },
+  "linux.app.kodi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Kodi"
+  },
+  "linux.app.krita": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Krita"
+  },
+  "linux.app.ledger-live": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ledger Live"
+  },
+  "linux.app.libreoffice": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "LibreOffice"
+  },
+  "linux.app.linear": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Linear"
+  },
+  "linux.app.lm-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "LM Studio"
+  },
+  "linux.app.loom": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Loom"
+  },
+  "linux.app.maven": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Maven Cache"
+  },
+  "linux.app.node-gyp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "node-gyp Cache"
+  },
+  "linux.app.notion": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Notion"
+  },
+  "linux.app.npm": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "npm Cache"
+  },
+  "linux.app.obs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "OBS Studio"
+  },
+  "linux.app.obsidian": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Obsidian"
+  },
+  "linux.app.pidgin": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pidgin"
+  },
+  "linux.app.pip": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "pip Cache"
+  },
+  "linux.app.pipenv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pipenv Cache"
+  },
+  "linux.app.pnpm": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "pnpm Unused Packages"
+  },
+  "linux.app.poetry": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Poetry Cache"
+  },
+  "linux.app.postman": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Postman"
+  },
+  "linux.app.qbittorrent": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "qBittorrent"
+  },
+  "linux.app.rhythmbox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Rhythmbox"
+  },
+  "linux.app.ruby-gems": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ruby Gem Cache"
+  },
+  "linux.app.sccache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "sccache"
+  },
+  "linux.app.signal": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Signal Desktop"
+  },
+  "linux.app.slack": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Slack"
+  },
+  "linux.app.spotify": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Spotify"
+  },
+  "linux.app.sublime-text": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Sublime Text"
+  },
+  "linux.app.teams": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Teams"
+  },
+  "linux.app.teamviewer": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "TeamViewer"
+  },
+  "linux.app.telegram": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Telegram"
+  },
+  "linux.app.termius": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Termius"
+  },
+  "linux.app.thunderbird": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thunderbird"
+  },
+  "linux.app.todoist": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Todoist"
+  },
+  "linux.app.transmission": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Transmission"
+  },
+  "linux.app.typescript-typings": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "TypeScript Typings Cache"
+  },
+  "linux.app.unity": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Unity Editor"
+  },
+  "linux.app.uv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "uv Unused Packages"
+  },
+  "linux.app.vlc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VLC"
+  },
+  "linux.app.vscode": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code"
+  },
+  "linux.app.vscode-cpptools": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code C/C++ IntelliSense Cache"
+  },
+  "linux.app.vscode-insiders": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code Insiders"
+  },
+  "linux.app.vscodium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VSCodium"
+  },
+  "linux.app.whatsapp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "WhatsApp Desktop"
+  },
+  "linux.app.windsurf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Windsurf IDE"
+  },
+  "linux.app.wine": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Wine"
+  },
+  "linux.app.yarn": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Yarn Cache"
+  },
+  "linux.app.zed": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zed Editor"
+  },
+  "linux.app.zen-browser": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zen Browser"
+  },
+  "linux.app.zoom": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zoom"
+  },
+  "linux.browser.arc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "arc"
+  },
+  "linux.browser.brave": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "brave"
+  },
+  "linux.browser.catsxp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "catsxp"
+  },
+  "linux.browser.chrome": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "chrome"
+  },
+  "linux.browser.chromium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "chromium"
+  },
+  "linux.browser.cromite": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "cromite"
+  },
+  "linux.browser.edge": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "edge"
+  },
+  "linux.browser.firefox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "firefox"
+  },
+  "linux.browser.floorp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "floorp"
+  },
+  "linux.browser.helium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "helium"
+  },
+  "linux.browser.librewolf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "librewolf"
+  },
+  "linux.browser.opera": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "opera"
+  },
+  "linux.browser.operagx": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "operaGX"
+  },
+  "linux.browser.supermium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "supermium"
+  },
+  "linux.browser.thorium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "thorium"
+  },
+  "linux.browser.vivaldi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "vivaldi"
+  },
+  "linux.browser.waterfox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "waterfox"
+  },
+  "linux.database.cromite": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cromite"
+  },
+  "linux.database.cursor-ide": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE"
+  },
+  "linux.database.discord": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord"
+  },
+  "linux.database.helium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Helium"
+  },
+  "linux.database.microsoft-teams": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Teams"
+  },
+  "linux.database.opera": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Opera"
+  },
+  "linux.database.slack": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Slack"
+  },
+  "linux.database.supermium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Supermium"
+  },
+  "linux.database.thorium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thorium"
+  },
+  "linux.database.vivaldi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Vivaldi"
+  },
+  "linux.database.vs-code": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code"
+  },
+  "linux.gaming.heroic": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Heroic Games Launcher"
+  },
+  "linux.gaming.itch": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "itch.io"
+  },
+  "linux.gaming.lutris": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Lutris"
+  },
+  "linux.gaming.minecraft": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Minecraft Java Edition"
+  },
+  "linux.gaming.steam": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam"
+  },
+  "linux.gaming.steam-shader-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam Shader Pre-Cache"
+  },
+  "linux.gpu.cuda-compute-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CUDA Compute Cache"
+  },
+  "linux.gpu.mesa-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Mesa Shader Cache"
+  },
+  "linux.gpu.nvidia-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "NVIDIA Shader Cache"
+  },
+  "linux.steam.redist": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam redistributables"
+  },
+  "linux.system.10": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Snap App Cache"
+  },
+  "linux.system.11": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Flatpak App Cache"
+  },
+  "linux.system.15": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Font Cache"
+  },
+  "linux.system.20": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GNOME Tracker Cache"
+  },
+  "linux.system.21": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GNOME Tracker Cache (Legacy)"
+  },
+  "linux.system.22": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GStreamer Cache"
+  },
+  "linux.system.3": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thumbnail Cache"
+  },
+  "win32.app.1password": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "1Password"
+  },
+  "win32.app.adobe": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Adobe Creative Cloud"
+  },
+  "win32.app.adobe-cameraraw": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Adobe Camera Raw Cache"
+  },
+  "win32.app.adobe-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Adobe Application Logs"
+  },
+  "win32.app.android-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Android Studio"
+  },
+  "win32.app.antigravity": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Antigravity"
+  },
+  "win32.app.bitwarden": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Bitwarden"
+  },
+  "win32.app.blender": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Blender"
+  },
+  "win32.app.bramblewatch": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Bramblewatch"
+  },
+  "win32.app.bun": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Bun Cache"
+  },
+  "win32.app.buzz-node-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Buzz Node Tools Cache"
+  },
+  "win32.app.capcut": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CapCut Desktop"
+  },
+  "win32.app.cargo": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cargo/Rust Cache"
+  },
+  "win32.app.chatgpt-desktop-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ChatGPT Desktop Caches"
+  },
+  "win32.app.chatgpt-desktop-crash-reports": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ChatGPT Desktop Crash Reports"
+  },
+  "win32.app.chatgpt-desktop-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ChatGPT Desktop Logs"
+  },
+  "win32.app.chatgpt-desktop-partitions": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ChatGPT Desktop Partition Caches"
+  },
+  "win32.app.chocolatey-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Chocolatey Logs"
+  },
+  "win32.app.claude": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Desktop Caches"
+  },
+  "win32.app.claude-code-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Code Cache"
+  },
+  "win32.app.claude-crash-reports": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Crash Reports"
+  },
+  "win32.app.claude-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Logs"
+  },
+  "win32.app.claude-partitions": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Claude Desktop Partition Caches"
+  },
+  "win32.app.codex-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Cache"
+  },
+  "win32.app.codex-desktop-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Desktop Caches"
+  },
+  "win32.app.codex-desktop-crash-reports": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Desktop Crash Reports"
+  },
+  "win32.app.codex-desktop-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Desktop Logs"
+  },
+  "win32.app.codex-desktop-partitions": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Desktop Partition Caches"
+  },
+  "win32.app.codex-temp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Codex Temporary Files"
+  },
+  "win32.app.composer": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Composer Cache"
+  },
+  "win32.app.conda": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Conda Package Cache"
+  },
+  "win32.app.curseforge": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CurseForge"
+  },
+  "win32.app.cursor": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE"
+  },
+  "win32.app.cursor-partitions": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE Partitions"
+  },
+  "win32.app.davinci-resolve": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "DaVinci Resolve"
+  },
+  "win32.app.deno": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Deno Cache"
+  },
+  "win32.app.discord": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord"
+  },
+  "win32.app.discord-canary": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord Canary"
+  },
+  "win32.app.discord-ptb": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord PTB"
+  },
+  "win32.app.docker": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Docker Desktop"
+  },
+  "win32.app.docker-build-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Docker Build Cache"
+  },
+  "win32.app.ea-desktop-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "EA Desktop Logs"
+  },
+  "win32.app.edge-update-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Edge Update Logs"
+  },
+  "win32.app.electron": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Electron Runtime Cache"
+  },
+  "win32.app.electron-builder": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "electron-builder Cache"
+  },
+  "win32.app.ffmpeg-static": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ffmpeg-static Cache"
+  },
+  "win32.app.figma": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Figma"
+  },
+  "win32.app.filezilla": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "FileZilla"
+  },
+  "win32.app.fontconfig": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "fontconfig"
+  },
+  "win32.app.gcloud": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Cloud CLI Cache"
+  },
+  "win32.app.gimp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GIMP"
+  },
+  "win32.app.git-project-updater": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Git Project Updater"
+  },
+  "win32.app.github-copilot-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GitHub Copilot Logs"
+  },
+  "win32.app.github-desktop": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GitHub Desktop"
+  },
+  "win32.app.go": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Go Module Cache"
+  },
+  "win32.app.go-build": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Go Build Cache"
+  },
+  "win32.app.google-drive": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Drive"
+  },
+  "win32.app.google-earth": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Earth"
+  },
+  "win32.app.gradle": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Gradle Cache"
+  },
+  "win32.app.granola": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Granola"
+  },
+  "win32.app.granola-performance-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Granola Performance Caches"
+  },
+  "win32.app.handbrake": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "HandBrake"
+  },
+  "win32.app.hearthglen": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hearthglen"
+  },
+  "win32.app.huggingface": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hugging Face Xet Cache"
+  },
+  "win32.app.hyper": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Hyper Terminal"
+  },
+  "win32.app.inkscape": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Inkscape"
+  },
+  "win32.app.insomnia": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Insomnia"
+  },
+  "win32.app.java-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Java Runtime Cache"
+  },
+  "win32.app.jetbrains": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "JetBrains IDEs"
+  },
+  "win32.app.kodi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Kodi"
+  },
+  "win32.app.krita": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Krita"
+  },
+  "win32.app.kudu": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Kudu"
+  },
+  "win32.app.ledger-live": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ledger Live"
+  },
+  "win32.app.libreoffice": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "LibreOffice"
+  },
+  "win32.app.linear": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Linear"
+  },
+  "win32.app.lm-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "LM Studio"
+  },
+  "win32.app.logitech-ghub": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Logitech G HUB"
+  },
+  "win32.app.loom": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Loom"
+  },
+  "win32.app.maven": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Maven Cache"
+  },
+  "win32.app.modern-mtr": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Modern MTR"
+  },
+  "win32.app.node-gyp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "node-gyp Cache"
+  },
+  "win32.app.notion": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Notion"
+  },
+  "win32.app.npm": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "npm Cache"
+  },
+  "win32.app.nuget": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "NuGet Cache"
+  },
+  "win32.app.nvidia-app": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "NVIDIA App"
+  },
+  "win32.app.nvidia-driver-downloads": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "NVIDIA Driver Downloads"
+  },
+  "win32.app.obs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "OBS Studio"
+  },
+  "win32.app.obsidian": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Obsidian"
+  },
+  "win32.app.ollama-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ollama Logs"
+  },
+  "win32.app.onedrive-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "OneDrive Logs"
+  },
+  "win32.app.pidgin": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pidgin"
+  },
+  "win32.app.pinokio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pinokio"
+  },
+  "win32.app.pinokio-performance-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pinokio Performance Caches"
+  },
+  "win32.app.pip": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "pip Cache"
+  },
+  "win32.app.pipenv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Pipenv Cache"
+  },
+  "win32.app.pnpm": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "pnpm Unused Packages"
+  },
+  "win32.app.poetry": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Poetry Cache"
+  },
+  "win32.app.polyscope": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Polyscope"
+  },
+  "win32.app.postman": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Postman"
+  },
+  "win32.app.qbittorrent": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "qBittorrent"
+  },
+  "win32.app.ruby-gems": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ruby Gem Cache"
+  },
+  "win32.app.sccache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "sccache"
+  },
+  "win32.app.scoop": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Scoop Cache"
+  },
+  "win32.app.shure-plus-motiv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ShurePlus MOTIV"
+  },
+  "win32.app.signal": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Signal Desktop"
+  },
+  "win32.app.slack": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Slack"
+  },
+  "win32.app.spark-desktop-performance-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Spark Desktop Performance Caches"
+  },
+  "win32.app.spotify": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Spotify"
+  },
+  "win32.app.spotify-store-browser": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Spotify Store Browser Cache"
+  },
+  "win32.app.spotify-store-shared": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Spotify Store Shared Caches"
+  },
+  "win32.app.sublime-text": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Sublime Text"
+  },
+  "win32.app.t3-code": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "T3 Code"
+  },
+  "win32.app.t3-code-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "T3 Code Logs"
+  },
+  "win32.app.t3-code-partitions": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "T3 Code Partitions"
+  },
+  "win32.app.t3-code-performance-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "T3 Code Performance Caches"
+  },
+  "win32.app.teams": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Teams"
+  },
+  "win32.app.teamviewer": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "TeamViewer"
+  },
+  "win32.app.telegram": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Telegram"
+  },
+  "win32.app.termius": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Termius"
+  },
+  "win32.app.termius-beta": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Termius Beta"
+  },
+  "win32.app.thunderbird": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thunderbird"
+  },
+  "win32.app.todesktop-builder": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "ToDesktop Builder"
+  },
+  "win32.app.todoist": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Todoist"
+  },
+  "win32.app.transmission": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Transmission"
+  },
+  "win32.app.typescript-typings": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "TypeScript Typings Cache"
+  },
+  "win32.app.unity": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Unity Editor"
+  },
+  "win32.app.unreal-ddc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Unreal Engine Derived Data Cache"
+  },
+  "win32.app.upscayl": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Upscayl"
+  },
+  "win32.app.uv": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "uv Unused Packages"
+  },
+  "win32.app.visual-studio": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Visual Studio"
+  },
+  "win32.app.vlc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VLC"
+  },
+  "win32.app.vscode": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code"
+  },
+  "win32.app.vscode-cpptools": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code C/C++ IntelliSense Cache"
+  },
+  "win32.app.vscode-insiders": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code Insiders"
+  },
+  "win32.app.vscodium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VSCodium"
+  },
+  "win32.app.whatsapp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "WhatsApp Desktop"
+  },
+  "win32.app.windsurf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Windsurf IDE"
+  },
+  "win32.app.winget-logs": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Windows Package Manager Logs"
+  },
+  "win32.app.wsl-cleaner": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "WSL Cleaner"
+  },
+  "win32.app.wsl-cleaner-performance-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "WSL Cleaner Performance Caches"
+  },
+  "win32.app.yarn": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Yarn Cache"
+  },
+  "win32.app.zed": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zed Editor"
+  },
+  "win32.app.zen-browser": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zen Browser"
+  },
+  "win32.app.zoom": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Zoom"
+  },
+  "win32.browser.firefox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "firefox"
+  },
+  "win32.browser.floorp": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "floorp"
+  },
+  "win32.browser.librewolf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "librewolf"
+  },
+  "win32.browser.waterfox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "waterfox"
+  },
+  "win32.database.arc": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Arc"
+  },
+  "win32.database.brave": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Brave"
+  },
+  "win32.database.chromium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Chromium"
+  },
+  "win32.database.cromite": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cromite"
+  },
+  "win32.database.cursor-ide": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Cursor IDE"
+  },
+  "win32.database.discord": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Discord"
+  },
+  "win32.database.figma": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Figma"
+  },
+  "win32.database.google-chrome": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Google Chrome"
+  },
+  "win32.database.helium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Helium"
+  },
+  "win32.database.microsoft-edge": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Edge"
+  },
+  "win32.database.microsoft-teams": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Microsoft Teams"
+  },
+  "win32.database.opera": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Opera"
+  },
+  "win32.database.opera-gx": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Opera GX"
+  },
+  "win32.database.postman": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Postman"
+  },
+  "win32.database.slack": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Slack"
+  },
+  "win32.database.supermium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Supermium"
+  },
+  "win32.database.thorium": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thorium"
+  },
+  "win32.database.vivaldi": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Vivaldi"
+  },
+  "win32.database.vs-code": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "VS Code"
+  },
+  "win32.gaming.amazon-games": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Amazon Games"
+  },
+  "win32.gaming.battlenet": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Battle.net"
+  },
+  "win32.gaming.ea": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "EA App"
+  },
+  "win32.gaming.epic": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Epic Games Launcher"
+  },
+  "win32.gaming.epic-webcache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Epic Games Launcher Web Cache"
+  },
+  "win32.gaming.fortnite": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Fortnite"
+  },
+  "win32.gaming.gog": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "GOG Galaxy"
+  },
+  "win32.gaming.itch": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "itch.io"
+  },
+  "win32.gaming.minecraft": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Minecraft Java Edition"
+  },
+  "win32.gaming.overwolf": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Overwolf / CurseForge"
+  },
+  "win32.gaming.riot": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Riot Games"
+  },
+  "win32.gaming.roblox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Roblox"
+  },
+  "win32.gaming.rockstar": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Rockstar Games Launcher"
+  },
+  "win32.gaming.steam": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Steam Launcher"
+  },
+  "win32.gaming.ubisoft": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Ubisoft Connect"
+  },
+  "win32.gaming.valorant": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Valorant"
+  },
+  "win32.gaming.xbox": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Xbox App"
+  },
+  "win32.gpu.amd": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "AMD Shader Cache"
+  },
+  "win32.gpu.cuda-compute-cache": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "CUDA Compute Cache"
+  },
+  "win32.gpu.intel": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Intel Shader Cache"
+  },
+  "win32.gpu.nvidia": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "NVIDIA Shader Cache"
+  },
+  "win32.system.0": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "User Temp Files"
+  },
+  "win32.system.13": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Error Reports"
+  },
+  "win32.system.15": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Crash Dumps"
+  },
+  "win32.system.21": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": ".NET Usage Logs"
+  },
+  "win32.system.22": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": ".NET Usage Logs (32-bit)"
+  },
+  "win32.system.23": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "RDP Bitmap Cache"
+  },
+  "win32.system.26": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Windows Caches"
+  },
+  "win32.system.51": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Elevated Diagnostics"
+  },
+  "win32.system.6": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Thumbnail & Icon Cache"
+  },
+  "win32.system.8": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "DirectX Shader Cache"
+  },
+  "win32.system.9": {
+    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
+    "name": "Internet Cache"
+  }
+}

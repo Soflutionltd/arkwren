@@ -1,0 +1,26 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "linux.app.uv",
+  "revision": 1,
+  "platform": "linux",
+  "category": "app",
+  "risk": "recoverable",
+  "preselected": false,
+  "restorable": false,
+  "roots": [],
+  "match": {
+    "kind": "hold"
+  },
+  "action": {
+    "kind": "native",
+    "tool": "uv-prune"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Imported from Kudu and not verified. Optional native uv cache prune using the configured cache location; preserves tool-managed cache integrity. Savings are not estimated.",
+    "references": []
+  },
+  "origin": "kudu",
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+}
