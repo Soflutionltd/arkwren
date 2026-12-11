@@ -25,12 +25,12 @@
 | 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
 | 2.3 Plan et jeton | `ce68416`, correctif `59630eb` | run `48710080098` rouge, puis run vert `48710849072` |
 | 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a`, `8e49621`, `0c21701`, `145f466` | run vert `48764291597` |
-| 2.5 Banc de règles | ce commit | CI pas encore lancée |
+| 2.5 Banc de règles | `654e096`, `d40c577` | run vert `48768137562` |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48764291597 (exécution, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48768137562 (banc de règles, trois systèmes)
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
@@ -106,7 +106,7 @@ Les outils natifs ne sont pas lancés. Une règle en attente ne produit aucun ca
 
 ## Prochaine action
 
-Attendre le run vert du banc sur les trois systèmes, puis s'arrêter. Pas d'étape 3.
+Étape 2 terminée. Pas d'étape 3 tant qu'elle n'a pas été relue.
 
 ## Vérifier
 
