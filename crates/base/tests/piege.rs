@@ -438,6 +438,28 @@ fn p04_meme_chemin_nettoye_trois_fois() {
 }
 
 #[test]
+fn q01_trois_versions_restaurables() {
+    let fixture = prepare("a.txt");
+    let mut ids = vec![];
+    for i in 0..3 {
+        fs::write(&fixture.file, format!("version{i}")).unwrap();
+        make_old(&fixture.file);
+        let (mut plan, id) = one(&fixture);
+        let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+        assert_eq!(report.entries[0].result, "moved");
+        ids.push(id);
+    }
+    for (i, id) in ids.iter().enumerate() {
+        restore(&fixture.journal, id).unwrap();
+        assert_eq!(
+            fs::read_to_string(&fixture.file).unwrap(),
+            format!("version{i}")
+        );
+        fs::remove_file(&fixture.file).unwrap();
+    }
+}
+
+#[test]
 fn a_second_rotation_still_restores() {
     let fixture = prepare("a.txt");
     let (mut plan, id) = one(&fixture);

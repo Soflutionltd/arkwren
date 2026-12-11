@@ -21,6 +21,11 @@ pub(crate) fn append_line(path: &Path, line: &str) -> io::Result<()> {
 
 /// The directory entry has to reach disk too, otherwise a crash can lose the
 /// line that was just synced inside the file.
+///
+/// On Windows, `FlushFileBuffers` rejects a handle that was not opened with
+/// `GENERIC_WRITE`. A directory also needs `FILE_FLAG_BACKUP_SEMANTICS`.
+/// The error is returned: a journal that cannot be flushed does not count as
+/// written.
 fn sync_parent(path: &Path) -> io::Result<()> {
     let Some(parent) = path
         .parent()
@@ -29,12 +34,15 @@ fn sync_parent(path: &Path) -> io::Result<()> {
         return Ok(());
     };
     let mut options = OpenOptions::new();
-    options.read(true);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-        options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        options.write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    {
+        options.read(true);
     }
     let directory = options.open(parent)?;
     directory.sync_all()
