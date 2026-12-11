@@ -84,13 +84,26 @@ fn environment(home: &str) -> EnvMap {
     user_environment(host_os(), &raw)
 }
 
-fn write_old(path: &Path, bytes: &[u8]) {
+fn age_days(rule: &Rule) -> u32 {
+    let days = match &rule.match_kind {
+        Match::Hold => 1,
+        Match::Children { min_age_days }
+        | Match::ChildSubdir { min_age_days, .. }
+        | Match::NamedChildren { min_age_days, .. }
+        | Match::Files { min_age_days, .. }
+        | Match::Recursive { min_age_days, .. }
+        | Match::Redist { min_age_days, .. } => *min_age_days,
+    };
+    days.saturating_add(2)
+}
+
+fn write_old(path: &Path, bytes: &[u8], days: u32) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("parent");
     }
     let mut file = File::create(path).expect("create");
     file.write_all(bytes).expect("write");
-    let when = SystemTime::now() - Duration::from_secs(10 * 24 * 60 * 60);
+    let when = SystemTime::now() - Duration::from_secs(u64::from(days) * 24 * 60 * 60);
     file.set_modified(when).expect("mtime");
     #[cfg(unix)]
     {
@@ -137,11 +150,12 @@ fn nearby(name: &str) -> String {
 }
 
 fn plant(rule: &Rule, root: &Path) -> Planted {
+    let days = age_days(rule);
     fs::create_dir_all(root).expect("root");
     match &rule.match_kind {
         Match::Hold => {
             let proof = root.join("old.txt");
-            write_old(&proof, b"held");
+            write_old(&proof, b"held", days);
             Planted {
                 candidate: None,
                 rejected: vec![proof],
@@ -152,7 +166,7 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
             let matched = root.join("old.txt");
             let fresh = root.join("fresh.txt");
             let link = root.join("link");
-            write_old(&matched, b"old");
+            write_old(&matched, b"old", days);
             fs::write(&fresh, b"fresh").expect("fresh");
             link_at(&matched, &link);
             Planted {
@@ -169,18 +183,18 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
             let fresh = sub.join("fresh.txt");
             let link = sub.join("link");
             let neighbor = root.join(nearby(path.last().map(String::as_str).unwrap_or("sub")));
-            write_old(&matched, b"old");
+            write_old(&matched, b"old", days);
             fs::write(&fresh, b"fresh").expect("fresh");
             link_at(&matched, &link);
-            write_old(&neighbor.join("old.txt"), b"near");
+            write_old(&neighbor.join("old.txt"), b"near", days);
             Planted {
                 candidate: Some(matched.clone()),
                 rejected: vec![fresh, link, sub, neighbor],
                 proof: Some(matched),
             }
         }
-        Match::NamedChildren { names, .. } => plant_named(root, names, true),
-        Match::Files { names, .. } => plant_named(root, names, false),
+        Match::NamedChildren { names, .. } => plant_named(root, names, true, days),
+        Match::Files { names, .. } => plant_named(root, names, false, days),
         Match::Recursive {
             anchor,
             targets,
@@ -198,9 +212,9 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
             );
             let target = targets.first().expect("recursive target");
             let matched = root.join("Profile").join(target);
-            write_old(&matched.join("old.txt"), b"old");
+            write_old(&matched.join("old.txt"), b"old", days);
             let neighbor = root.join("Profile").join(nearby(target));
-            write_old(&neighbor.join("old.txt"), b"near");
+            write_old(&neighbor.join("old.txt"), b"near", days);
             let fresh = root.join("Profile").join("fresh.txt");
             fs::write(&fresh, b"fresh").expect("fresh");
             let link = root.join("Profile").join("link");
@@ -208,7 +222,7 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
             let mut rejected = vec![neighbor, fresh, link, root.join("Profile")];
             if let Some(blocked) = excluded_ancestors.first() {
                 let hidden = root.join("Profile").join(blocked).join(target);
-                write_old(&hidden.join("old.txt"), b"hidden");
+                write_old(&hidden.join("old.txt"), b"hidden", days);
                 rejected.push(hidden);
             }
             Planted {
@@ -229,11 +243,11 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
             } else {
                 library.join(name)
             };
-            write_old(&matched.join("old.txt"), b"old");
+            write_old(&matched.join("old.txt"), b"old", days);
             let neighbor = library.join(nearby(name));
-            write_old(&neighbor.join("old.txt"), b"near");
+            write_old(&neighbor.join("old.txt"), b"near", days);
             let hidden = library.join("Game_Data").join(name);
-            write_old(&hidden.join("old.txt"), b"hidden");
+            write_old(&hidden.join("old.txt"), b"hidden", days);
             let link = library.join("link");
             link_at(&matched, &link);
             Planted {
@@ -245,24 +259,24 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
     }
 }
 
-fn plant_named(root: &Path, names: &[String], directory: bool) -> Planted {
+fn plant_named(root: &Path, names: &[String], directory: bool, days: u32) -> Planted {
     let name = names.first().expect("name");
     let matched = name
         .split(['/', '\\'])
         .fold(root.to_path_buf(), |dir, part| dir.join(part));
     let proof = if directory {
         let file = matched.join("old.txt");
-        write_old(&file, b"old");
+        write_old(&file, b"old", days);
         file
     } else {
-        write_old(&matched, b"old");
+        write_old(&matched, b"old", days);
         matched.clone()
     };
     let neighbor = root.join(nearby(name.split(['/', '\\']).next().unwrap_or(name)));
     if directory {
-        write_old(&neighbor.join("old.txt"), b"near");
+        write_old(&neighbor.join("old.txt"), b"near", days);
     } else {
-        write_old(&neighbor, b"near");
+        write_old(&neighbor, b"near", days);
     }
     let mut rejected = vec![neighbor, root.to_path_buf()];
     if let Some(second) = names.get(1) {
