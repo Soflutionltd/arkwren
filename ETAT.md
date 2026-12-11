@@ -16,13 +16,13 @@
 | 1.1 Workspace Cargo | `e254c84` | tests locaux |
 | 1.2 Renommage `base` | `ca94ebd`, `59657c6` | |
 | 1.3 Coquille Tauri + Svelte | `c356ef3`, `18205ae` (icône Windows) | `pnpm check`, build local |
-| 1.4 CI, deny, gitleaks | `405efa8` | run vert `48694917920` |
+| 1.4 CI, deny, gitleaks | `405efa8` | run vert `48696185773` |
 | 1.5 Essai échec CI | `9b71d2b`, revert `92cbad4` | run rouge `48695951671` (`cargo fmt`) |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48694917920
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48696185773
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
 ## Prochaine action
