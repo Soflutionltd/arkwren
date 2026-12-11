@@ -1,26 +1,33 @@
 # État
 
-Étape en cours : 1, squelette (presque terminée).
+Étape terminée : 1, squelette. Prochaine : 2 (sûreté, règles, plans), après « go ».
 
 ## Décisions
 
-- Nom de code : Arkwren, en interne seulement. Rien n'est réservé.
-- Systèmes : macOS 15 et suivants (arm64 et x86_64), Windows 11 (x86_64), Linux avec systemd en deb/rpm (x86_64).
-- Dépôt privé : `Soflutionltd/arkwren`, branche `wip/squelette`.
-- Rust épinglé à 1.100.1. Crate métier nommée `base` (conflit évité avec `::core` dans les macros Tauri). `PROMPT.md` dit encore `core` pour le même périmètre.
-- Node CI : 26.15.0. pnpm projet : 10.28.0. TypeScript : 6.0.3.
-- YARA-X : pas copié à l'étape 1.
+- Nom de code : Arkwren, en interne seulement.
+- Systèmes : macOS 15+ (arm64, x86_64), Windows 11 (x86_64), Linux systemd deb/rpm (x86_64).
+- Crate métier : `base` (évite le conflit `core` / Tauri). `PROMPT.md` dit encore `core` pour le même périmètre.
+- Dépôt privé : https://github.com/Soflutionltd/arkwren, branche `wip/squelette`.
 
-## Sous-étapes
+## Sous-étapes (commits)
 
-- 1.1 Espace Cargo : commit `e254c84` (`chore(workspace): scaffold the cargo workspace`).
-- 1.2 Renommage `core` → `base`, coquille Tauri 2 + Svelte 5 : commit à pousser (`refactor(workspace): rename core to base` puis `feat(app): add tauri and svelte shell`).
-- 1.3 `deny.toml`, gitleaks 8.30.1 (binaire + checksum), GitHub Actions : commit à pousser (`ci: add multi-platform checks`).
-- 1.4 Essai volontaire d'échec CI : en attente après le premier vert.
+| Sous-étape | Commit | Preuve |
+|---|---|---|
+| 1.1 Workspace Cargo | `e254c84` | tests locaux |
+| 1.2 Renommage `base` | `ca94ebd`, `59657c6` | |
+| 1.3 Coquille Tauri + Svelte | `c356ef3`, `18205ae` (icône Windows) | `pnpm check`, build local |
+| 1.4 CI, deny, gitleaks | `405efa8` | run vert `48694917920` |
+| 1.5 Essai échec CI | `9b71d2b` puis revert `à pousser` | run rouge `48695951671` (`cargo fmt`) |
+
+## CI
+
+- Workflow : `.github/workflows/ci.yml`
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48694917920
+- Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
 ## Prochaine action
 
-Pousser les commits, attendre un run CI vert, faire échouer `cargo fmt` volontairement, prouver, retirer, pousser. Puis « go » étape 2.
+Attendre le « go » d'Antoine pour l'étape 2. Relire `PROMPT.md` section 6 et notes `kudu.md` / `mole.md` (sections indiquées).
 
 ## Vérifier
 

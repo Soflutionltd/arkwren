@@ -3,7 +3,7 @@ fn about() -> &'static str {
     base::PRODUCT.name
 }
 
-fn main( ) {
+fn main() {
     println!("{}", about());
 }
 
