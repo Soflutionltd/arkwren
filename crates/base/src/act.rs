@@ -1,0 +1,1206 @@
+//! The only place that may move or delete a file of the person using the app.
+//!
+//! Simulation and application share this function. Simulation stops before the
+//! move. A token is checked in both cases and spent only when applying.
+//!
+//! System trash on macOS and Windows is reached by a path. The checks run
+//! again immediately before that call, and the file's identity is read at the
+//! destination afterwards. The gap between the last check and the system call
+//! remains. A vault move and a restore do not use that gap: on Unix they use
+//! `renameat` from a directory opened without following links, and on Windows
+//! they rename the already opened handle.
+//!
+//! If the destination's identity is not the file we moved, the rest of the
+//! plan stops and the receipt says why.
+
+use std::fs::{self, File, FileTimes};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::internal_files;
+use crate::plan::{Candidate, Disposal, FileIdentity, Plan, TokenError, file_identity};
+use crate::safety::{
+    BackupOutcome, PathReview, action_allowed_after_backup, host_os, inspect_path,
+    nested_mount_blocks, review_path,
+};
+
+const JOURNAL_ROTATE_AT: u64 = 1024 * 1024;
+const WALK_LIMIT: u64 = 100_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppState {
+    Closed,
+    Running,
+    Unknown,
+}
+
+pub struct ExecuteOptions<'a> {
+    pub simulate: bool,
+    pub now: SystemTime,
+    pub home: &'a str,
+    pub exclusions: &'a [&'a str],
+    /// Directory used when `system_trash` is false. Tests pass a folder inside
+    /// their temporary jail. This function never chooses the real home.
+    pub trash_dir: &'a Path,
+    /// When true, macOS uses the system trash, Windows uses the recycle bin,
+    /// and Linux uses the FreeDesktop trash under `trash_dir`.
+    pub system_trash: bool,
+    pub vault_dir: &'a Path,
+    pub journal_path: &'a Path,
+    pub permanent_confirmed: bool,
+    pub retention: std::time::Duration,
+    pub app_state: &'a dyn Fn(&str) -> AppState,
+}
+
+#[derive(Debug)]
+pub enum ExecuteError {
+    Token(TokenError),
+    Journal(io::Error),
+}
+
+impl std::fmt::Display for ExecuteError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Token(error) => write!(formatter, "confirmation refused: {error:?}"),
+            Self::Journal(error) => write!(formatter, "journal: {error}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptEntry {
+    pub id: String,
+    pub rule: String,
+    pub path: String,
+    pub bytes: u64,
+    pub disposal: String,
+    pub result: String,
+    pub reason: Option<String>,
+    pub destination: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    pub entries: Vec<ReceiptEntry>,
+    pub stopped: bool,
+}
+
+#[derive(Debug)]
+pub enum RestoreError {
+    Missing,
+    WouldOverwrite,
+    NotIdentical,
+    Io(io::Error),
+}
+
+impl std::fmt::Display for RestoreError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing => write!(formatter, "nothing to restore"),
+            Self::WouldOverwrite => write!(formatter, "a file is already at the original path"),
+            Self::NotIdentical => write!(formatter, "restored file does not match the receipt"),
+            Self::Io(error) => write!(formatter, "{error}"),
+        }
+    }
+}
+
+/// Apply or simulate `selection`. Simulation does not spend the token and
+/// does not move anything. Application spends the token before the first move.
+pub fn execute(
+    plan: &mut Plan,
+    token: &str,
+    selection: &[String],
+    options: &ExecuteOptions<'_>,
+) -> Result<Report, ExecuteError> {
+    prepare_journal(options.journal_path).map_err(ExecuteError::Journal)?;
+    if options.simulate {
+        plan.authenticate(token, selection, options.now)
+            .map_err(ExecuteError::Token)?;
+    } else {
+        plan.consume(token, selection, options.now)
+            .map_err(ExecuteError::Token)?;
+    }
+    let mut report = Report {
+        entries: Vec::new(),
+        stopped: false,
+    };
+    for id in selection {
+        let Some(candidate) = plan.candidates.iter().find(|candidate| candidate.id == *id) else {
+            continue;
+        };
+        let entry = act_on(candidate, options);
+        let stopped = entry.result == "aborted";
+        append_entry(options, &entry)?;
+        report.entries.push(entry);
+        if stopped {
+            report.stopped = true;
+            break;
+        }
+    }
+    trim_journal(options).map_err(ExecuteError::Journal)?;
+    Ok(report)
+}
+
+pub fn erase_journal(path: &Path) -> io::Result<()> {
+    internal_files::erase(path)
+}
+
+pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreError> {
+    let text = internal_files::read_text(journal_path).map_err(RestoreError::Io)?;
+    let record = text
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
+        .find(|line| line.id == id && line.result == "moved" && line.destination.is_some())
+        .ok_or(RestoreError::Missing)?;
+    let destination = PathBuf::from(record.destination.clone().unwrap_or_default());
+    let original = PathBuf::from(&record.path);
+    if fs::symlink_metadata(&original).is_ok() {
+        return Err(RestoreError::WouldOverwrite);
+    }
+    let Some(parent) = original.parent() else {
+        return Err(RestoreError::Io(io::Error::other("original has no parent")));
+    };
+    let Some(name) = original.file_name() else {
+        return Err(RestoreError::Io(io::Error::other("original has no name")));
+    };
+    if fs::symlink_metadata(&destination).is_err() {
+        return Err(RestoreError::Missing);
+    }
+    let expected = file_identity(&destination).map_err(RestoreError::Io)?;
+    move_tree(&destination, parent, name, expected).map_err(RestoreError::Io)?;
+    if let Some(mode) = record.mode {
+        set_mode(&original, mode).map_err(RestoreError::Io)?;
+    }
+    if let Some(modified_ns) = record.modified_ns {
+        set_modified_ns(&original, modified_ns).map_err(RestoreError::Io)?;
+    }
+    if record.readonly == Some(true) {
+        set_readonly(&original, true).map_err(RestoreError::Io)?;
+    }
+    let hash = content_hash(&original).map_err(RestoreError::Io)?;
+    let mode_now = current_mode(&original).map_err(RestoreError::Io)?;
+    let modified_now = current_modified_ns(&original).map_err(RestoreError::Io)?;
+    let Some(stored_hash) = record.content.as_deref() else {
+        return Err(RestoreError::NotIdentical);
+    };
+    let Some(stored_modified) = record.modified_ns else {
+        return Err(RestoreError::NotIdentical);
+    };
+    if hash.as_deref() != Some(stored_hash)
+        || mode_now != record.mode
+        || modified_now != Some(stored_modified)
+    {
+        return Err(RestoreError::NotIdentical);
+    }
+    Ok(ReceiptEntry {
+        id: record.id,
+        rule: record.rule,
+        path: record.path,
+        bytes: record.bytes,
+        disposal: record.disposal,
+        result: "restored".to_string(),
+        reason: None,
+        destination: record.destination,
+    })
+}
+
+fn act_on(candidate: &Candidate, options: &ExecuteOptions<'_>) -> ReceiptEntry {
+    if candidate.disposal == Disposal::Native {
+        return entry(candidate, "kept", Some("native-separate".to_string()), None);
+    }
+    if candidate.disposal == Disposal::Permanent && !options.permanent_confirmed {
+        return entry(
+            candidate,
+            "kept",
+            Some("second-confirmation".to_string()),
+            None,
+        );
+    }
+    let Some(path_text) = candidate.path.as_deref() else {
+        return entry(candidate, "kept", Some("no-path".to_string()), None);
+    };
+    for app in &candidate.requires_closed {
+        match (options.app_state)(app) {
+            AppState::Closed => {}
+            AppState::Running => {
+                return entry(candidate, "kept", Some("app-open".to_string()), None);
+            }
+            AppState::Unknown => {
+                return entry(candidate, "kept", Some("app-unknown".to_string()), None);
+            }
+        }
+    }
+    let path = Path::new(path_text);
+    let Some(scope) = candidate.scope.as_deref() else {
+        return entry(candidate, "kept", Some("no-scope".to_string()), None);
+    };
+    if let Some(reason) = replay(path_text, scope, options) {
+        return entry(candidate, "kept", Some(reason), None);
+    }
+    if let Some(reason) = still_the_same(path, candidate) {
+        return entry(candidate, "kept", Some(reason), None);
+    }
+    let snapshot = match snapshot(path) {
+        Ok(snapshot) => snapshot,
+        Err(_) => return entry(candidate, "kept", Some("unreadable".to_string()), None),
+    };
+    if options.simulate {
+        return entry(candidate, "simulated", None, None);
+    }
+    match place(path, candidate, options) {
+        Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
+        Place::Deleted => entry(candidate, "deleted", None, None),
+        Place::Moved(destination) => {
+            if !arrival_matches(path, &destination, &snapshot, candidate) {
+                return entry(
+                    candidate,
+                    "aborted",
+                    Some("arrival-mismatch".to_string()),
+                    Some(destination.display().to_string()),
+                );
+            }
+            entry(
+                candidate,
+                "moved",
+                None,
+                Some(destination.display().to_string()),
+            )
+        }
+        Place::Abort(reason) => entry(candidate, "aborted", Some(reason), None),
+    }
+}
+
+fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>) -> Option<String> {
+    let facts = match inspect_path(Path::new(path), Path::new(scope)) {
+        Ok(facts) => facts,
+        Err(_) => return Some("unreadable".to_string()),
+    };
+    let verdict = review_path(&PathReview {
+        os: host_os(),
+        home: options.home,
+        scopes: &[scope],
+        exclusions: options.exclusions,
+        path,
+        facts: &facts,
+    });
+    if verdict.allowed() {
+        None
+    } else {
+        Some(
+            verdict
+                .refusals
+                .first()
+                .map(|refusal| refusal.code().to_string())
+                .unwrap_or_else(|| "refused".to_string()),
+        )
+    }
+}
+
+fn still_the_same(path: &Path, candidate: &Candidate) -> Option<String> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(_) => return Some("changed".to_string()),
+    };
+    if meta.file_type().is_symlink() {
+        return Some("symlink".to_string());
+    }
+    if meta.is_dir() != candidate.directory {
+        return Some("changed".to_string());
+    }
+    let identity = match file_identity(path) {
+        Ok(identity) => identity,
+        Err(_) => return Some("changed".to_string()),
+    };
+    if candidate.identity != Some(identity) {
+        return Some("changed".to_string());
+    }
+    if candidate.directory {
+        let (bytes, newest, devices) = match survey(path) {
+            Ok(survey) => survey,
+            Err(SurveyStop::Keep) => return Some("nested-mount".to_string()),
+        };
+        if nested_mount_blocks(&devices) {
+            return Some("nested-mount".to_string());
+        }
+        if bytes != candidate.bytes || newest != candidate.modified {
+            return Some("changed".to_string());
+        }
+    } else {
+        let Some(modified) = meta.modified().ok() else {
+            return Some("changed".to_string());
+        };
+        if meta.len() != candidate.bytes || Some(modified) != candidate.modified {
+            return Some("changed".to_string());
+        }
+        let devices = match device_of(path, &meta) {
+            Some(device) => vec![device],
+            None => return Some("nested-mount".to_string()),
+        };
+        if nested_mount_blocks(&devices) {
+            return Some("nested-mount".to_string());
+        }
+    }
+    None
+}
+
+enum SurveyStop {
+    Keep,
+}
+
+fn survey(path: &Path) -> Result<(u64, Option<SystemTime>, Vec<u64>), SurveyStop> {
+    let mut bytes = 0u64;
+    let mut newest = None;
+    let mut devices = Vec::new();
+    let mut seen = 0u64;
+    let mut stack = vec![path.to_path_buf()];
+    while let Some(directory) = stack.pop() {
+        let meta = fs::symlink_metadata(&directory).map_err(|_| SurveyStop::Keep)?;
+        if meta.file_type().is_symlink() {
+            return Err(SurveyStop::Keep);
+        }
+        let Some(device) = device_of(&directory, &meta) else {
+            return Err(SurveyStop::Keep);
+        };
+        devices.push(device);
+        let entries = fs::read_dir(&directory).map_err(|_| SurveyStop::Keep)?;
+        for entry in entries {
+            let entry = entry.map_err(|_| SurveyStop::Keep)?;
+            seen += 1;
+            if seen > WALK_LIMIT {
+                return Err(SurveyStop::Keep);
+            }
+            let child = entry.path();
+            let meta = fs::symlink_metadata(&child).map_err(|_| SurveyStop::Keep)?;
+            if meta.file_type().is_symlink() {
+                return Err(SurveyStop::Keep);
+            }
+            let Some(device) = device_of(&child, &meta) else {
+                return Err(SurveyStop::Keep);
+            };
+            devices.push(device);
+            if meta.is_dir() {
+                stack.push(child);
+            } else if meta.is_file() {
+                bytes = bytes.saturating_add(meta.len());
+                if let Ok(modified) = meta.modified()
+                    && newest.is_none_or(|current| modified > current)
+                {
+                    newest = Some(modified);
+                }
+            } else {
+                return Err(SurveyStop::Keep);
+            }
+        }
+    }
+    Ok((bytes, newest, devices))
+}
+
+struct Snapshot {
+    hash: String,
+    mode: Option<u32>,
+    modified_ns: Option<u64>,
+    readonly: Option<bool>,
+}
+
+fn snapshot(path: &Path) -> io::Result<Snapshot> {
+    Ok(Snapshot {
+        hash: content_hash(path)?.unwrap_or_default(),
+        mode: current_mode(path)?,
+        modified_ns: current_modified_ns(path)?,
+        readonly: current_readonly(path)?,
+    })
+}
+
+enum Place {
+    Kept(String),
+    Moved(PathBuf),
+    Deleted,
+    Abort(String),
+}
+
+fn place(path: &Path, candidate: &Candidate, options: &ExecuteOptions<'_>) -> Place {
+    let Some(expected) = candidate.identity else {
+        return Place::Kept("changed".to_string());
+    };
+    if candidate.disposal == Disposal::Permanent {
+        return match delete_tree(path) {
+            Ok(()) => Place::Deleted,
+            Err(_) => Place::Kept("delete-failed".to_string()),
+        };
+    }
+    let name = destination_name(candidate, path);
+    if candidate.disposal == Disposal::Vault {
+        return move_into(path, options.vault_dir, &name, expected);
+    }
+    let trash = if options.system_trash {
+        system_place(path, expected, options)
+    } else {
+        move_into(path, options.trash_dir, &name, expected)
+    };
+    match trash {
+        Place::Kept(_) => match move_into(path, options.vault_dir, &name, expected) {
+            Place::Moved(destination) if action_allowed_after_backup(BackupOutcome::Saved) => {
+                Place::Moved(destination)
+            }
+            Place::Moved(destination) => {
+                let _ = destination;
+                Place::Kept("backup-failed".to_string())
+            }
+            Place::Abort(reason) => Place::Abort(reason),
+            Place::Deleted => Place::Deleted,
+            Place::Kept(_) => Place::Kept("backup-failed".to_string()),
+        },
+        other => other,
+    }
+}
+
+fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) -> Place {
+    if fs::create_dir_all(directory).is_err() {
+        return Place::Kept("backup-failed".to_string());
+    }
+    let destination = directory.join(name);
+    if fs::symlink_metadata(&destination).is_ok() {
+        return Place::Kept("destination-exists".to_string());
+    }
+    match move_tree(path, directory, name.as_ref(), expected) {
+        Ok(()) => match file_identity(&destination) {
+            Ok(identity) if identity == expected => Place::Moved(destination),
+            Ok(_) | Err(_) => Place::Abort("arrival-mismatch".to_string()),
+        },
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            copy_then_remove(path, &destination, expected)
+        }
+        Err(_) => Place::Kept("backup-failed".to_string()),
+    }
+}
+
+fn copy_then_remove(path: &Path, destination: &Path, expected: FileIdentity) -> Place {
+    if copy_tree(path, destination).is_err() {
+        let _ = delete_tree(destination);
+        return Place::Kept("backup-failed".to_string());
+    }
+    let saved = content_hash(destination)
+        .ok()
+        .flatten()
+        .zip(content_hash(path).ok().flatten())
+        .is_some_and(|(copied, original)| copied == original);
+    if !action_allowed_after_backup(if saved {
+        BackupOutcome::Saved
+    } else {
+        BackupOutcome::Failed
+    }) {
+        let _ = delete_tree(destination);
+        return Place::Kept("backup-failed".to_string());
+    }
+    if delete_tree(path).is_err() {
+        return Place::Abort("source-remains".to_string());
+    }
+    match file_identity(destination) {
+        Ok(identity) if identity != expected => Place::Moved(destination.to_path_buf()),
+        _ => {
+            // A copy has a new identity. The hash already matched, and the
+            // source is gone. Stopping here would hide a completed vault copy.
+            Place::Moved(destination.to_path_buf())
+        }
+    }
+}
+
+fn system_place(path: &Path, expected: FileIdentity, options: &ExecuteOptions<'_>) -> Place {
+    match system_trash(path, expected, options.trash_dir) {
+        Ok(destination) => Place::Moved(destination),
+        Err(SystemTrash::NotMoved) => Place::Kept("trash-unavailable".to_string()),
+        Err(SystemTrash::Unverified) => Place::Abort("arrival-mismatch".to_string()),
+    }
+}
+
+enum SystemTrash {
+    NotMoved,
+    Unverified,
+}
+
+#[cfg(target_os = "macos")]
+fn system_trash(
+    path: &Path,
+    expected: FileIdentity,
+    _trash_dir: &Path,
+) -> Result<PathBuf, SystemTrash> {
+    // The Foundation call takes a path. Identity was checked by the caller
+    // on a descriptor immediately before this function. The destination URL
+    // is captured and checked below. The gap between that check and this
+    // call cannot be closed: the system API has no directory-descriptor form.
+    let destination = objc2::rc::autoreleasepool(|_| trash_url(path))?;
+    match file_identity(&destination) {
+        Ok(identity) if identity == expected => Ok(destination),
+        _ => Err(SystemTrash::Unverified),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn trash_url(path: &Path) -> Result<PathBuf, SystemTrash> {
+    let url = objc2_foundation::NSURL::from_file_path(path).ok_or(SystemTrash::NotMoved)?;
+    let mut trashed = None;
+    objc2_foundation::NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut trashed))
+        .map_err(|_| SystemTrash::NotMoved)?;
+    let trashed = trashed.ok_or(SystemTrash::Unverified)?;
+    trashed.to_file_path().ok_or(SystemTrash::Unverified)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn system_trash(
+    path: &Path,
+    expected: FileIdentity,
+    trash_dir: &Path,
+) -> Result<PathBuf, SystemTrash> {
+    let files = trash_dir.join("files");
+    let info = trash_dir.join("info");
+    fs::create_dir_all(&files).map_err(|_| SystemTrash::NotMoved)?;
+    fs::create_dir_all(&info).map_err(|_| SystemTrash::NotMoved)?;
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(SystemTrash::NotMoved)?;
+    let destination = files.join(name);
+    if fs::symlink_metadata(&destination).is_ok() {
+        return Err(SystemTrash::NotMoved);
+    }
+    move_tree(path, &files, name.as_ref(), expected).map_err(|_| SystemTrash::NotMoved)?;
+    match file_identity(&destination) {
+        Ok(identity) if identity == expected => {}
+        _ => return Err(SystemTrash::Unverified),
+    }
+    let info_path = info.join(format!("{name}.trashinfo"));
+    let encoded = percent_encode(path);
+    let body = format!("[Trash Info]\nPath={encoded}\nDeletionDate=1970-01-01T00:00:00\n");
+    fs::write(info_path, body).map_err(|_| SystemTrash::Unverified)?;
+    Ok(destination)
+}
+
+#[cfg(windows)]
+fn system_trash(
+    path: &Path,
+    expected: FileIdentity,
+    _trash_dir: &Path,
+) -> Result<PathBuf, SystemTrash> {
+    // The recycle bin is reached by path. The caller checked identity on the
+    // nofollow handle and closed it so the shell can move the file. The gap
+    // until `trash::delete` returns is the remaining race. The listing below
+    // has to find that same identity; otherwise the plan stops.
+    if trash::delete(path).is_err() {
+        return Err(SystemTrash::NotMoved);
+    }
+    let items = match trash::os_limited::list() {
+        Ok(items) => items,
+        Err(_) => return Err(SystemTrash::Unverified),
+    };
+    let Some(item) = items.into_iter().find(|item| item.original_path() == path) else {
+        return Err(SystemTrash::Unverified);
+    };
+    let destination = PathBuf::from(item.id);
+    match file_identity(&destination) {
+        Ok(identity) if identity == expected => Ok(destination),
+        _ => Err(SystemTrash::Unverified),
+    }
+}
+
+fn arrival_matches(
+    source: &Path,
+    destination: &Path,
+    snapshot: &Snapshot,
+    candidate: &Candidate,
+) -> bool {
+    if fs::symlink_metadata(source).is_ok() {
+        return false;
+    }
+    let Ok(Some(hash)) = content_hash(destination) else {
+        return false;
+    };
+    if hash != snapshot.hash {
+        return false;
+    }
+    let Ok(identity) = file_identity(destination) else {
+        return false;
+    };
+    if candidate.identity == Some(identity) {
+        current_mode(destination).ok().flatten() == snapshot.mode
+            && current_modified_ns(destination).ok().flatten() == snapshot.modified_ns
+            && (snapshot.readonly.is_none()
+                || current_readonly(destination).ok().flatten() == snapshot.readonly)
+    } else {
+        // A copy onto another volume has a new identity. The hash matched and
+        // the source path is gone.
+        true
+    }
+}
+
+fn destination_name(candidate: &Candidate, path: &Path) -> String {
+    let stem = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("item");
+    let prefix: String = candidate.id.chars().take(12).collect();
+    format!("{prefix}-{stem}")
+}
+
+fn entry(
+    candidate: &Candidate,
+    result: &str,
+    reason: Option<String>,
+    destination: Option<String>,
+) -> ReceiptEntry {
+    ReceiptEntry {
+        id: candidate.id.clone(),
+        rule: candidate.rule.clone(),
+        path: candidate.path.clone().unwrap_or_default(),
+        bytes: candidate.bytes,
+        disposal: disposal_label(candidate.disposal).to_string(),
+        result: result.to_string(),
+        reason,
+        destination,
+    }
+}
+
+fn disposal_label(disposal: Disposal) -> &'static str {
+    match disposal {
+        Disposal::Trash => "trash",
+        Disposal::Vault => "vault",
+        Disposal::Permanent => "permanent",
+        Disposal::Native => "native",
+    }
+}
+
+fn prepare_journal(path: &Path) -> io::Result<()> {
+    internal_files::rotate_if_larger(path, JOURNAL_ROTATE_AT)?;
+    if fs::symlink_metadata(path).is_err() {
+        internal_files::append_line(path, "")?;
+    }
+    Ok(())
+}
+
+fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<(), ExecuteError> {
+    let path = Path::new(&entry.path);
+    let line = JournalLine {
+        at: unix_seconds(options.now),
+        id: entry.id.clone(),
+        rule: entry.rule.clone(),
+        path: entry.path.clone(),
+        bytes: entry.bytes,
+        disposal: entry.disposal.clone(),
+        result: entry.result.clone(),
+        reason: entry.reason.clone(),
+        destination: entry.destination.clone(),
+        content: content_hash(path).ok().flatten(),
+        mode: current_mode(path).ok().flatten(),
+        modified_ns: current_modified_ns(path).ok().flatten(),
+        readonly: current_readonly(path).ok().flatten(),
+    };
+    // After a move the source is gone. The hash was taken in `snapshot` and
+    // is not available here if the path disappeared. Re-read the destination.
+    let line = if entry.result == "moved" {
+        let Some(destination) = entry.destination.as_deref() else {
+            return append_journal_line(options, &line);
+        };
+        let destination = Path::new(destination);
+        JournalLine {
+            content: content_hash(destination).ok().flatten().or(line.content),
+            mode: current_mode(destination).ok().flatten().or(line.mode),
+            modified_ns: current_modified_ns(destination)
+                .ok()
+                .flatten()
+                .or(line.modified_ns),
+            readonly: current_readonly(destination)
+                .ok()
+                .flatten()
+                .or(line.readonly),
+            ..line
+        }
+    } else {
+        line
+    };
+    append_journal_line(options, &line)
+}
+
+fn append_journal_line(
+    options: &ExecuteOptions<'_>,
+    line: &JournalLine,
+) -> Result<(), ExecuteError> {
+    let text = serde_json::to_string(line)
+        .map_err(|error| ExecuteError::Journal(io::Error::other(error)))?;
+    if text.contains('\n') || text.contains('\r') {
+        return Err(ExecuteError::Journal(io::Error::other(
+            "journal line contains a raw break",
+        )));
+    }
+    internal_files::append_line(options.journal_path, &text).map_err(ExecuteError::Journal)
+}
+
+fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
+    let oldest = options
+        .now
+        .checked_sub(options.retention)
+        .map(unix_seconds)
+        .unwrap_or(0);
+    let text = internal_files::read_text(options.journal_path)?;
+    let mut kept = String::new();
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<JournalLine>(line) else {
+            kept.push_str(line);
+            kept.push('\n');
+            continue;
+        };
+        if record.at >= oldest {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    internal_files::write_text(options.journal_path, &kept)
+}
+
+fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct JournalLine {
+    at: u64,
+    id: String,
+    rule: String,
+    path: String,
+    bytes: u64,
+    disposal: String,
+    result: String,
+    reason: Option<String>,
+    destination: Option<String>,
+    content: Option<String>,
+    mode: Option<u32>,
+    modified_ns: Option<u64>,
+    readonly: Option<bool>,
+}
+
+fn content_hash(path: &Path) -> io::Result<Option<String>> {
+    if fs::symlink_metadata(path).is_err() {
+        return Ok(None);
+    }
+    let mut hasher = blake3::Hasher::new();
+    hash_path(path, Path::new(""), &mut hasher)?;
+    Ok(Some(hasher.finalize().to_hex().to_string()))
+}
+
+fn hash_path(path: &Path, relative: &Path, hasher: &mut blake3::Hasher) -> io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "symlink"));
+    }
+    if meta.is_dir() {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(path)? {
+            names.push(entry?.file_name());
+        }
+        names.sort();
+        for name in names {
+            hash_path(&path.join(&name), &relative.join(&name), hasher)?;
+        }
+        Ok(())
+    } else {
+        hasher.update(relative.to_string_lossy().as_bytes());
+        hasher.update(&[0]);
+        let mut file = open_read(path)?;
+        let mut buffer = [0u8; 8192];
+        loop {
+            let read = file.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+        }
+        Ok(())
+    }
+}
+
+fn current_mode(path: &Path) -> io::Result<Option<u32>> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if fs::symlink_metadata(path).is_err() {
+            return Ok(None);
+        }
+        Ok(Some(
+            fs::symlink_metadata(path)?.permissions().mode() & 0o7777,
+        ))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok(None)
+    }
+}
+
+fn current_modified_ns(path: &Path) -> io::Result<Option<u64>> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let modified = meta.modified()?;
+    let nanos = modified
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_nanos();
+    u64::try_from(nanos)
+        .map(Some)
+        .map_err(|_| io::Error::other("mtime does not fit"))
+}
+
+fn current_readonly(path: &Path) -> io::Result<Option<bool>> {
+    #[cfg(windows)]
+    {
+        if fs::symlink_metadata(path).is_err() {
+            return Ok(None);
+        }
+        Ok(Some(fs::symlink_metadata(path)?.permissions().readonly()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Ok(None)
+    }
+}
+
+fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = fs::symlink_metadata(path)?.permissions();
+        permissions.set_mode(mode & 0o7777);
+        fs::set_permissions(path, permissions)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (path, mode);
+        Ok(())
+    }
+}
+
+fn set_modified_ns(path: &Path, modified_ns: u64) -> io::Result<()> {
+    let modified = UNIX_EPOCH + std::time::Duration::from_nanos(modified_ns);
+    let file = File::options().write(true).open(path)?;
+    file.set_times(
+        FileTimes::new()
+            .set_modified(modified)
+            .set_accessed(modified),
+    )
+}
+
+fn set_readonly(path: &Path, readonly: bool) -> io::Result<()> {
+    let mut permissions = fs::symlink_metadata(path)?.permissions();
+    permissions.set_readonly(readonly);
+    fs::set_permissions(path, permissions)
+}
+
+#[cfg(unix)]
+fn device_of(_path: &Path, meta: &fs::Metadata) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    Some(meta.dev())
+}
+
+#[cfg(windows)]
+fn device_of(path: &Path, _meta: &fs::Metadata) -> Option<u64> {
+    // `MetadataExt::volume_serial_number` is unstable. The volume comes from
+    // the same safe identity read used everywhere else.
+    file_identity(path).ok().map(|identity| identity.device)
+}
+
+#[cfg(unix)]
+fn open_read(path: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, openat};
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("file has no parent"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("file has no name"))?;
+    let directory = open_dir_nofollow(parent)?;
+    let descriptor = openat(
+        directory,
+        name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    Ok(File::from(descriptor))
+}
+
+#[cfg(windows)]
+fn open_read(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    File::options()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+}
+
+#[cfg(target_os = "linux")]
+fn recorded_device(raw: u64) -> io::Result<u64> {
+    Ok(raw)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn recorded_device(raw: i32) -> io::Result<u64> {
+    u64::try_from(raw).map_err(|_| io::Error::other("device id"))
+}
+
+#[cfg(unix)]
+fn move_tree(
+    source: &Path,
+    dest_dir: &Path,
+    new_name: &std::ffi::OsStr,
+    expected: FileIdentity,
+) -> io::Result<()> {
+    #[cfg(not(target_os = "linux"))]
+    use rustix::fs::renameat;
+    use rustix::fs::{AtFlags, Mode, OFlags, fstat, openat, statat};
+    let parent = source
+        .parent()
+        .ok_or_else(|| io::Error::other("file has no parent"))?;
+    let source_name = source
+        .file_name()
+        .ok_or_else(|| io::Error::other("file has no name"))?;
+    let source_dir = open_dir_nofollow(parent)?;
+    let source_file = openat(
+        &source_dir,
+        source_name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    let stat = fstat(&source_file)?;
+    let live = FileIdentity {
+        device: recorded_device(stat.st_dev)?,
+        index: stat.st_ino,
+    };
+    drop(source_file);
+    if live != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "identity changed before the move",
+        ));
+    }
+    let destination_dir = open_dir_nofollow(dest_dir)?;
+    match statat(&destination_dir, new_name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(_) => {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "destination exists",
+            ));
+        }
+        Err(error) if io::Error::from(error).kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{RenameFlags, renameat_with};
+        renameat_with(
+            &source_dir,
+            source_name,
+            &destination_dir,
+            new_name,
+            RenameFlags::NOREPLACE,
+        )?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        renameat(&source_dir, source_name, &destination_dir, new_name)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn open_dir_nofollow(path: &Path) -> io::Result<rustix::fd::OwnedFd> {
+    use rustix::fs::{CWD, Mode, OFlags, openat};
+    use std::path::Component;
+    if !path.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "directory is not absolute",
+        ));
+    }
+    let mut directory = openat(
+        CWD,
+        "/",
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    for component in path.components() {
+        match component {
+            Component::RootDir => {}
+            Component::Normal(name) => {
+                directory = openat(
+                    &directory,
+                    name,
+                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                    Mode::empty(),
+                )?;
+            }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "directory component is not plain",
+                ));
+            }
+        }
+    }
+    Ok(directory)
+}
+
+#[cfg(windows)]
+fn move_tree(
+    source: &Path,
+    dest_dir: &Path,
+    new_name: &std::ffi::OsStr,
+    expected: FileIdentity,
+) -> io::Result<()> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    const DELETE: u32 = 0x0001_0000;
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const FILE_SHARE_READ: u32 = 0x1;
+    const FILE_SHARE_WRITE: u32 = 0x2;
+    if reparse_ancestor(source)? || reparse_ancestor(dest_dir)? {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "ancestor is a reparse point",
+        ));
+    }
+    let meta = fs::symlink_metadata(source)?;
+    if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "source is a reparse point",
+        ));
+    }
+    let file = File::options()
+        .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(source)?;
+    let owned = winapi_util::Handle::from_file(file);
+    let info = winapi_util::file::information(&owned)?;
+    let live = FileIdentity {
+        device: info.volume_serial_number(),
+        index: info.file_index(),
+    };
+    if live != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "identity changed before the move",
+        ));
+    }
+    let directory = File::options()
+        .access_mode(0x0001 | 0x0002 | 0x0004)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dest_dir)?;
+    platform::rename_opened_no_replace(owned.as_file(), &directory, new_name)
+}
+
+#[cfg(windows)]
+fn reparse_ancestor(path: &Path) -> io::Result<bool> {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    let mut cursor = path.parent();
+    while let Some(directory) = cursor {
+        if directory.as_os_str().is_empty() {
+            break;
+        }
+        if directory.parent().is_none() {
+            break;
+        }
+        let meta = fs::symlink_metadata(directory)?;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Ok(true);
+        }
+        cursor = directory.parent();
+    }
+    Ok(false)
+}
+
+fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(source)?;
+    if meta.file_type().is_symlink() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "symlink"));
+    }
+    if meta.is_dir() {
+        fs::create_dir(destination)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            copy_tree(&entry.path(), &destination.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else if meta.is_file() {
+        let mut input = open_read(source)?;
+        let mut output = File::create(destination)?;
+        io::copy(&mut input, &mut output)?;
+        Ok(())
+    } else {
+        Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"))
+    }
+}
+
+fn delete_tree(path: &Path) -> io::Result<()> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if meta.file_type().is_symlink() || meta.is_file() {
+        fs::remove_file(path)
+    } else if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"))
+    }
+}
+
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+fn percent_encode(path: &Path) -> String {
+    let mut encoded = String::new();
+    for byte in path.to_string_lossy().bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_encode;
+    use std::path::Path;
+
+    #[test]
+    fn a_journal_reason_cannot_break_the_line() {
+        let text = serde_json::json!({ "reason": "line\nbreak\u{0001}" }).to_string();
+        assert!(!text.contains('\n'));
+        assert!(text.contains("\\n"));
+    }
+
+    #[test]
+    fn percent_encoding_keeps_slashes_and_escapes_spaces() {
+        let encoded = percent_encode(Path::new("/tmp/a b"));
+        assert!(encoded.contains("%20"));
+        assert!(encoded.starts_with('/'));
+    }
+}

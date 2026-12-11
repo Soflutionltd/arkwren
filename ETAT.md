@@ -23,12 +23,13 @@
 | 2.1 Essai `check-deletions` | `9ea748a`, revert `208e74c` | run rouge `48703524230`, puis run vert `48704392150` |
 | 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
 | 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
-| 2.3 Plan et jeton | `ce68416`, puis ce correctif | run `48710080098` rouge : macOS (dossier de test en double), Windows (import inutilisé) |
+| 2.3 Plan et jeton | `ce68416`, correctif `59630eb` | run `48710080098` rouge, puis run vert `48710849072` |
+| 2.4 Exécution | ce commit | CI pas encore lancée |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48707505026 (règles, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48710849072 (plan et jeton, trois systèmes)
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
@@ -46,7 +47,7 @@ Tranché :
 
 ## Décisions de l'étape 2
 
-- Unsafe : option 1. Aucun `unsafe` dans notre code. `rustix` sur Unix, `winapi-util` pour l'identité Windows, `cap-std` / `cap-fs-ext` pour ouvrir sans suivre les liens. Pas d'appel direct à la crate `windows`.
+- Unsafe : option 1 au départ, puis option A pour le renommage Windows. Toutes les crates sauf `platform` gardent `unsafe_code = "forbid"`. `platform` contient un seul bloc : `SetFileInformationByHandle`, fichier déjà ouvert, sans remplacer un nom existant. `cargo xtask check-unsafe` fait échouer la CI s'il y en a un deuxième, ou un ailleurs. Pas de `#[allow]`. `rustix` sur Unix. `winapi-util` pour l'identité Windows. La crate `windows` n'est pas une dépendance directe.
 - Corbeille : option 1. Corbeille du système pour tout. Vider toute la corbeille et les outils natifs : désélectionnés, non restaurables, confirmés à part.
 - macOS : `objc2-foundation` 0.3.2, `trashItemAtURL_resultingItemURL_error`, destination et identité dans le reçu.
 - Si la vérification après déplacement échoue : arrêt de tout le plan, erreur dans le reçu.
@@ -80,11 +81,23 @@ L'empreinte change si le fichier change. Le jeton est lié au plan et à la sél
 
 Le scan ne supprime rien. La corbeille, le coffre et la restauration sont l'étape 2.4.
 
-Le run `48710080098` est rouge. Sur macOS, deux tests parallèles créaient le même dossier temporaire (horloge trop grossière). Sur Windows, `cargo clippy` refusait un import `std::fs` inutilisé dans la lecture d'identité. Les deux sont corrigés. Le run Linux de ce commit n'était pas encore fini au moment du correctif.
+Le run `48710080098` est rouge. Sur macOS, deux tests parallèles créaient le même dossier temporaire (horloge trop grossière). Sur Windows, `cargo clippy` refusait un import `std::fs` inutilisé dans la lecture d'identité. Les deux sont corrigés dans `59630eb`. Run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48710849072
+
+## 2.4
+
+L'exécution déplace vers une corbeille de test, ou vers le coffre si ce déplacement échoue. Une copie vers un autre volume n'efface la source qu'après égalité du contenu. Une suppression définitive exige une deuxième confirmation. Un outil natif n'est pas lancé. La restauration remet le même contenu, les mêmes droits et la même date, et refuse si le chemin d'origine est repris. Un fichier modifié, remplacé par un lien, ou déplacé entre le plan et l'exécution est gardé. Un jeton expiré, réutilisé ou d'un autre plan est refusé. Un dossier qui contient un lien est gardé.
+
+Limites assumées :
+
+- Les tests n'appellent ni la corbeille macOS ni la corbeille Windows. `system_trash` est faux dans les tests : le fichier est renommé dans un dossier du bac à sable. L'accès complet au disque n'est pas vérifié.
+- Sur macOS, l'appel système prend un chemin. L'identité est revérifiée juste avant, et la destination est revérifiée à l'arrivée. Il reste une fenêtre entre les deux. Un écart à l'arrivée arrête tout le plan.
+- Sur Windows, la corbeille prend un chemin, pas le descripteur. Le renommage par descripteur sert au coffre et à la restauration. Même fenêtre, même arrêt si l'arrivée ne correspond pas.
+- Aucune sonde de processus en production. Si l'état d'une application est inconnu, le fichier est gardé. Les tests injectent l'état.
+- Un vrai point de montage imbriqué n'est pas créé dans la CI (droits manquants). Le moteur appelle le contrôle sur les numéros de volume lus sans suivre les liens. Un lien apparu dans le dossier après le plan fait garder le dossier.
 
 ## Prochaine action
 
-Attendre le run vert du correctif 2.3, puis 2.4. Pas d'étape 3.
+Attendre le run vert de 2.4 sur les trois systèmes, puis 2.5. Pas d'étape 3.
 
 ## Vérifier
 
@@ -94,6 +107,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo xtask check-product
 cargo xtask check-deletions
+cargo xtask check-unsafe
 cargo xtask check-rules
 cargo deny check all
 cd crates/app && pnpm install --frozen-lockfile && pnpm check && pnpm typecheck && pnpm build

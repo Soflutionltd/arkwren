@@ -1,0 +1,680 @@
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use base::{
+    Action, AppState, Disposal, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind,
+    RestoreError, Rule, TokenError, execute, host_os, restore, scan_rules, user_environment,
+};
+
+struct Jail {
+    root: PathBuf,
+    armed: bool,
+}
+
+impl Jail {
+    fn create() -> io::Result<Self> {
+        static TICK: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_nanos();
+        let tick = TICK.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "arkwren-act-{}-{}-{}",
+            std::process::id(),
+            nanos,
+            tick
+        ));
+        fs::create_dir(&root)?;
+        let root = fs::canonicalize(&root)?;
+        Ok(Self { root, armed: true })
+    }
+
+    fn place(&self, relative: &str) -> io::Result<PathBuf> {
+        if relative.is_empty() || relative.starts_with('/') || relative.starts_with('\\') {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "escape"));
+        }
+        let mut path = self.root.clone();
+        for segment in relative.split(['/', '\\']) {
+            if segment.is_empty() || segment == "." || segment == ".." {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "escape"));
+            }
+            path.push(segment);
+        }
+        if !path.starts_with(&self.root) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "escape"));
+        }
+        Ok(path)
+    }
+
+    fn write(&self, relative: &str, bytes: &[u8]) -> io::Result<()> {
+        let path = self.place(relative)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut file = File::create(&path)?;
+        file.write_all(bytes)?;
+        Ok(())
+    }
+}
+
+impl Drop for Jail {
+    fn drop(&mut self) {
+        if self.armed
+            && let Err(error) = fs::remove_dir_all(&self.root)
+        {
+            eprintln!(
+                "test jail cleanup failed for {}: {error}",
+                self.root.display()
+            );
+        }
+    }
+}
+
+fn home_text(jail: &Jail) -> String {
+    let text = jail.root.to_str().expect("utf-8 temp path");
+    text.strip_prefix(r"\\?\").unwrap_or(text).to_string()
+}
+
+fn cache_layout(home: &str) -> (EnvMap, &'static str, &'static str) {
+    let mut raw = EnvMap::new();
+    raw.set("HOME", home);
+    match host_os() {
+        OsKind::Macos => {}
+        OsKind::Linux => {
+            raw.set("XDG_CACHE_HOME", format!("{home}/.cache"));
+        }
+        OsKind::Windows => {
+            raw.set("LOCALAPPDATA", format!(r"{home}\AppData\Local"));
+        }
+    }
+    let (template, relative) = match host_os() {
+        OsKind::Macos => (
+            "${HOME}/Library/Caches/com.example.act",
+            "Library/Caches/com.example.act",
+        ),
+        OsKind::Linux => (
+            "${XDG_CACHE_HOME}/com.example.act",
+            ".cache/com.example.act",
+        ),
+        OsKind::Windows => (
+            "${LOCALAPPDATA}/com.example.act",
+            r"AppData\Local\com.example.act",
+        ),
+    };
+    (user_environment(host_os(), &raw), template, relative)
+}
+
+fn platform() -> &'static str {
+    match host_os() {
+        OsKind::Macos => "darwin",
+        OsKind::Linux => "linux",
+        OsKind::Windows => "win32",
+    }
+}
+
+fn rule(id: &str, root: &str, action: Action) -> Rule {
+    let native = matches!(action, Action::Native { .. });
+    Rule {
+        schema: None,
+        schema_version: 1,
+        id: id.to_string(),
+        revision: 1,
+        platform: platform().to_string(),
+        category: "app".to_string(),
+        risk: if native {
+            "recoverable".to_string()
+        } else {
+            "regenerable".to_string()
+        },
+        preselected: false,
+        restorable: !native,
+        roots: if native {
+            Vec::new()
+        } else {
+            vec![root.to_string()]
+        },
+        match_kind: Match::Children { min_age_days: 1 },
+        action,
+        evidence: Evidence {
+            status: "candidate".to_string(),
+            rationale: "Test rule, not verified.".to_string(),
+            references: Vec::new(),
+        },
+        origin: "test".to_string(),
+        origin_commit: None,
+        requires_closed: Vec::new(),
+    }
+}
+
+fn make_old(path: &Path) {
+    let when = SystemTime::now() - Duration::from_secs(10 * 24 * 60 * 60);
+    File::options()
+        .write(true)
+        .open(path)
+        .expect("open")
+        .set_modified(when)
+        .expect("mtime");
+}
+
+fn link_to(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).expect("symlink");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(target, link).expect("symlink");
+}
+
+struct Fixture {
+    jail: Jail,
+    home: String,
+    relative: String,
+    file: PathBuf,
+    trash: PathBuf,
+    vault: PathBuf,
+    journal: PathBuf,
+}
+
+fn prepare(name: &str) -> Fixture {
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let file_relative = format!("{relative}/{name}");
+    jail.write(&file_relative, b"cache-bytes").expect("write");
+    let file = jail.place(&file_relative).expect("place");
+    make_old(&file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).expect("mode");
+    }
+    let exclusions = jail.place("no-exclusions").expect("place");
+    let plan = scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    assert_eq!(plan.candidates.len(), 1, "one old file");
+    finish(jail, home, relative.to_string(), file)
+}
+
+fn finish(jail: Jail, home: String, relative: String, file: PathBuf) -> Fixture {
+    let trash = jail.place("trash").expect("trash");
+    let vault = jail.place("vault").expect("vault");
+    let journal = jail.place("journal.jsonl").expect("journal");
+    Fixture {
+        jail,
+        home,
+        relative,
+        file,
+        trash,
+        vault,
+        journal,
+    }
+}
+
+fn options<'a>(
+    fixture: &'a Fixture,
+    simulate: bool,
+    now: SystemTime,
+    permanent: bool,
+    app_state: &'a dyn Fn(&str) -> AppState,
+) -> ExecuteOptions<'a> {
+    ExecuteOptions {
+        simulate,
+        now,
+        home: &fixture.home,
+        exclusions: &[],
+        trash_dir: &fixture.trash,
+        system_trash: false,
+        vault_dir: &fixture.vault,
+        journal_path: &fixture.journal,
+        permanent_confirmed: permanent,
+        retention: Duration::from_secs(30 * 24 * 60 * 60),
+        app_state,
+    }
+}
+
+fn closed(_: &str) -> AppState {
+    AppState::Closed
+}
+
+#[test]
+fn simulate_keeps_the_file_and_apply_then_restore_matches() {
+    let sample = prepare("keep.txt");
+    let mut plan = scan_plan(&sample);
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let preview = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&sample, true, now, false, &closed),
+    )
+    .expect("simulate");
+    assert_eq!(preview.entries[0].result, "simulated");
+    assert!(sample.file.is_file());
+    let applied = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&sample, false, now, false, &closed),
+    )
+    .expect("apply");
+    assert!(!applied.stopped);
+    assert_eq!(applied.entries[0].result, "moved");
+    assert!(!sample.file.exists());
+    let destination = PathBuf::from(applied.entries[0].destination.clone().expect("destination"));
+    assert!(destination.starts_with(&sample.trash));
+    let before = fs::read(&destination).expect("trashed bytes");
+    let modified_before = fs::metadata(&destination)
+        .expect("meta")
+        .modified()
+        .expect("mtime");
+    #[cfg(unix)]
+    let mode_before = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(&destination)
+            .expect("meta")
+            .permissions()
+            .mode()
+            & 0o7777
+    };
+    let restored = restore(&sample.journal, &id).expect("restore");
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&sample.file).expect("bytes"), before);
+    assert_eq!(
+        fs::metadata(&sample.file)
+            .expect("meta")
+            .modified()
+            .expect("mtime"),
+        modified_before
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(mode_before, 0o640);
+        assert_eq!(
+            fs::metadata(&sample.file)
+                .expect("meta")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o640
+        );
+    }
+    assert!(matches!(
+        restore(&sample.journal, &id),
+        Err(RestoreError::WouldOverwrite)
+    ));
+}
+
+#[test]
+fn a_missing_content_hash_does_not_count_as_identical() {
+    let fixture = prepare("hashed.txt");
+    let mut plan = scan_plan(&fixture);
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("apply");
+    let journal = fixture.jail.place("journal.jsonl").expect("journal");
+    let text = fs::read_to_string(&journal).expect("journal text");
+    let blanked = blank_hash(&text);
+    assert_ne!(blanked, text);
+    fs::write(&journal, blanked).expect("rewrite");
+    assert!(matches!(
+        restore(&journal, &id),
+        Err(RestoreError::NotIdentical)
+    ));
+}
+
+#[test]
+fn a_file_changed_replaced_or_moved_is_kept() {
+    let changed = prepare("changed.txt");
+    let mut plan = scan_plan(&changed);
+    fs::write(&changed.file, b"rewritten-longer").expect("rewrite");
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&changed, false, now, false, &closed),
+    )
+    .expect("changed");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("changed"));
+    assert_eq!(fs::read(&changed.file).expect("kept"), b"rewritten-longer");
+
+    let replaced = prepare("replaced.txt");
+    let mut plan = scan_plan(&replaced);
+    let target = replaced
+        .jail
+        .place(&format!("{}/other.txt", replaced.relative))
+        .expect("other");
+    fs::write(&target, b"other").expect("other");
+    fs::remove_file(&replaced.file).expect("remove");
+    link_to(&target, &replaced.file);
+    let id = plan.candidates[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&replaced, false, now, false, &closed),
+    )
+    .expect("symlink");
+    assert_eq!(report.entries[0].result, "kept");
+    assert!(matches!(
+        report.entries[0].reason.as_deref(),
+        Some("symlink") | Some("cross-filesystem")
+    ));
+    assert!(
+        fs::symlink_metadata(&replaced.file)
+            .expect("link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read(&target).expect("target"), b"other");
+
+    let moved = prepare("moved.txt");
+    let mut plan = scan_plan(&moved);
+    let aside = moved
+        .jail
+        .place(&format!("{}/aside.txt", moved.relative))
+        .expect("aside");
+    fs::rename(&moved.file, &aside).expect("rename");
+    let id = plan.candidates[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&moved, false, now, false, &closed),
+    )
+    .expect("moved");
+    assert_eq!(report.entries[0].result, "kept");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("unreadable"));
+    assert_eq!(fs::read(&aside).expect("aside"), b"cache-bytes");
+}
+
+#[test]
+fn a_failed_backup_leaves_the_source() {
+    let fixture = prepare("blocked.txt");
+    fs::write(
+        fixture.jail.place("trash").expect("trash file"),
+        b"not a dir",
+    )
+    .expect("block");
+    fs::write(
+        fixture.jail.place("vault").expect("vault file"),
+        b"not a dir",
+    )
+    .expect("block");
+    let mut plan = scan_plan(&fixture);
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("blocked");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("backup-failed"));
+    assert_eq!(fs::read(&fixture.file).expect("source"), b"cache-bytes");
+}
+
+#[test]
+fn a_directory_moves_and_a_symlink_inside_keeps_it() {
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let folder = format!("{relative}/folder");
+    jail.write(&format!("{folder}/old.txt"), b"inside")
+        .expect("inside");
+    make_old(&jail.place(&format!("{folder}/old.txt")).expect("old"));
+    let exclusions = jail.place("no-exclusions").expect("place");
+    let mut plan = scan_rules(
+        &[rule("host.app.folder", template, Action::Trash)],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    assert_eq!(plan.candidates.len(), 1);
+    assert!(plan.candidates[0].directory);
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let fixture = finish(jail, home, relative.to_string(), PathBuf::new());
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("directory");
+    assert_eq!(report.entries[0].result, "moved");
+    assert!(!fixture.jail.place(&folder).expect("folder").exists());
+
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let folder = format!("{relative}/linked");
+    jail.write(&format!("{folder}/old.txt"), b"inside")
+        .expect("inside");
+    make_old(&jail.place(&format!("{folder}/old.txt")).expect("old"));
+    let exclusions = jail.place("no-exclusions").expect("place");
+    let mut plan = scan_rules(
+        &[rule("host.app.linked", template, Action::Trash)],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    let target = jail.place(&format!("{folder}/old.txt")).expect("target");
+    let link = jail.place(&format!("{folder}/link")).expect("link");
+    link_to(&target, &link);
+    let id = plan.candidates[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let fixture = finish(jail, home, relative.to_string(), PathBuf::new());
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("linked");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("nested-mount"));
+    assert!(
+        fixture
+            .jail
+            .place(&format!("{folder}/old.txt"))
+            .expect("stays")
+            .is_file()
+    );
+}
+
+#[test]
+fn permanent_needs_a_second_confirmation_and_native_is_not_run() {
+    let fixture = prepare("permanent.txt");
+    let mut plan = scan_plan(&fixture);
+    plan.candidates[0].disposal = Disposal::Permanent;
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let held = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("held");
+    assert_eq!(
+        held.entries[0].reason.as_deref(),
+        Some("second-confirmation")
+    );
+    assert!(fixture.file.is_file());
+
+    let fixture = prepare("gone.txt");
+    let mut plan = scan_plan(&fixture);
+    plan.candidates[0].disposal = Disposal::Permanent;
+    let id = plan.candidates[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let deleted = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, true, &closed),
+    )
+    .expect("deleted");
+    assert_eq!(deleted.entries[0].result, "deleted");
+    assert!(!fixture.file.exists());
+
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, _, _) = cache_layout(&home);
+    let exclusions = jail.place("no-exclusions").expect("place");
+    let mut plan = scan_rules(
+        &[rule(
+            "host.app.native",
+            "",
+            Action::Native {
+                tool: "example-tool".to_string(),
+            },
+        )],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("native scan");
+    let id = plan.candidates[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let fixture = finish(jail, home, String::new(), PathBuf::new());
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("native");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("native-separate"));
+}
+
+#[test]
+fn an_open_app_expired_reused_and_foreign_token_are_refused() {
+    let fixture = prepare("open.txt");
+    let mut plan = scan_plan(&fixture);
+    plan.candidates[0]
+        .requires_closed
+        .push("Example".to_string());
+    let id = plan.candidates[0].id.clone();
+    let now = SystemTime::now();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let running = |_: &str| AppState::Running;
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&fixture, false, now, false, &running),
+    )
+    .expect("open");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("app-open"));
+    assert!(fixture.file.is_file());
+
+    let mut fresh = scan_plan(&fixture);
+    let fresh_id = fresh.candidates[0].id.clone();
+    let fresh_token = fresh
+        .issue_token(std::slice::from_ref(&fresh_id))
+        .expect("fresh token");
+    let late = now + Duration::from_secs(16 * 60);
+    let expired = execute(
+        &mut fresh,
+        &fresh_token,
+        std::slice::from_ref(&fresh_id),
+        &options(&fixture, false, late, false, &closed),
+    );
+    assert!(matches!(
+        expired,
+        Err(ExecuteError::Token(TokenError::Expired))
+    ));
+    assert!(fixture.file.is_file());
+
+    let applied = execute(
+        &mut fresh,
+        &fresh_token,
+        std::slice::from_ref(&fresh_id),
+        &options(&fixture, false, now, false, &closed),
+    )
+    .expect("apply after expiry check");
+    assert_eq!(applied.entries[0].result, "moved");
+    let reused = execute(
+        &mut fresh,
+        &fresh_token,
+        std::slice::from_ref(&fresh_id),
+        &options(&fixture, false, now, false, &closed),
+    );
+    assert!(matches!(
+        reused,
+        Err(ExecuteError::Token(TokenError::Reused))
+    ));
+
+    let other = prepare("other.txt");
+    let other_plan = scan_plan(&other);
+    let foreign = other_plan
+        .issue_token(std::slice::from_ref(&other_plan.candidates[0].id))
+        .expect("foreign");
+    let mut untouched = scan_plan(&other);
+    let untouched_id = untouched.candidates[0].id.clone();
+    let refused = execute(
+        &mut untouched,
+        &foreign,
+        std::slice::from_ref(&untouched_id),
+        &options(&other, false, now, false, &closed),
+    );
+    assert!(matches!(
+        refused,
+        Err(ExecuteError::Token(TokenError::NotAuthentic))
+    ));
+}
+
+fn scan_plan(fixture: &Fixture) -> base::Plan {
+    let (env, template, _) = cache_layout(&fixture.home);
+    let exclusions = fixture.jail.place("no-exclusions").expect("place");
+    scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("scan")
+}
+
+fn blank_hash(text: &str) -> String {
+    let marker = "\"content\":\"";
+    let Some(start) = text.find(marker) else {
+        return text.to_string();
+    };
+    let value = start + marker.len();
+    let Some(end) = text[value..].find('"') else {
+        return text.to_string();
+    };
+    let mut blanked = String::new();
+    blanked.push_str(&text[..start]);
+    blanked.push_str("\"content\":null");
+    blanked.push_str(&text[value + end + 1..]);
+    blanked
+}

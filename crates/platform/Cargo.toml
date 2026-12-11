@@ -1,0 +1,20 @@
+[package]
+name = "platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+# This crate does not opt into the workspace `unsafe_code = "forbid"` lint.
+# It is the only crate allowed to contain an unsafe block. Do not add
+# `[lints] workspace = true` here, and do not write `#[allow(...)]`.
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.101.0", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+junction = "=2.1.0"
+
+[lints]

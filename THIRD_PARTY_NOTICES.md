@@ -34,8 +34,22 @@ SOFTWARE.
 ## Compiled dependencies, not copied
 
 - winapi-util 0.1.11, license Unlicense OR MIT. Reads a Windows file identity
-  (volume serial and file index) without `unsafe` in this project's code.
-  The `windows` crate's file functions are not called.
+  (volume serial and file index) through a safe function. The `windows` crate
+  is not a direct dependency.
+- windows-sys 0.101.0, license MIT OR Apache-2.0. One call,
+  `SetFileInformationByHandle`, lives in the `platform` crate. It renames an
+  already opened file into an already opened directory and does not replace
+  an existing name. That crate is the only one allowed to contain `unsafe`.
+- rustix 1.1.6, license Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
+  Unix move: open a directory without following links, then `renameat`.
+- objc2 0.6.5 and objc2-foundation 0.3.2, license MIT. macOS system trash.
+  The call returns the destination URL, which is checked before the plan
+  continues.
+- trash 5.4.0, license MIT. Windows recycle bin. The call takes a path.
+  The handle rename above is used for the vault and for restore, not for
+  this bin.
+- junction 2.1.0, license MIT. Test-only. Creates a Windows directory
+  junction so the rename tests can check that the target is not followed.
 - jsonschema 0.65.0, license MIT. Used by `xtask` to check rule files against
   `rules/schema/rule.schema.json`. Default features are off, so it does not
   fetch schemas over the network.

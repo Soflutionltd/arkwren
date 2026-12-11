@@ -1,7 +1,14 @@
+mod act;
+mod internal_files;
 mod plan;
 mod product;
 mod rules;
 mod safety;
+
+pub use act::{
+    AppState, ExecuteError, ExecuteOptions, ReceiptEntry, Report, RestoreError, erase_journal,
+    execute, restore,
+};
 
 pub use plan::{Candidate, Disposal, FileIdentity, Plan, ScanError, TokenError, scan_rules};
 pub use product::PRODUCT;

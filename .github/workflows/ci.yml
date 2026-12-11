@@ -65,6 +65,9 @@ jobs:
       - name: cargo xtask check-deletions
         run: cargo xtask check-deletions
 
+      - name: cargo xtask check-unsafe
+        run: cargo xtask check-unsafe
+
       - name: cargo xtask check-rules
         run: cargo xtask check-rules
 

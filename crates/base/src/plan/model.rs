@@ -31,6 +31,10 @@ pub struct Candidate {
     pub identity: Option<FileIdentity>,
     pub bytes: u64,
     pub modified: Option<SystemTime>,
+    /// Root that proposed this path. Execution replays the path checks against it.
+    pub scope: Option<String>,
+    pub requires_closed: Vec<String>,
+    pub directory: bool,
 }
 
 #[derive(Debug)]
@@ -86,11 +90,10 @@ impl Plan {
         Ok(mac.to_hex().as_str().to_string())
     }
 
-    /// Checks expiry, single use, and that the token was issued for this plan
-    /// and this selection. A token from another plan, or for other ids, is
-    /// rejected. The second successful call is rejected as well.
-    pub fn consume(
-        &mut self,
+    /// Same checks as [`Plan::consume`], without spending the token.
+    /// Simulation uses this. Applying the plan uses `consume`.
+    pub fn authenticate(
+        &self,
         token: &str,
         selection: &[String],
         now: SystemTime,
@@ -110,6 +113,19 @@ impl Plan {
         if provided != expected {
             return Err(TokenError::NotAuthentic);
         }
+        Ok(())
+    }
+
+    /// Checks expiry, single use, and that the token was issued for this plan
+    /// and this selection. A token from another plan, or for other ids, is
+    /// rejected. The second successful call is rejected as well.
+    pub fn consume(
+        &mut self,
+        token: &str,
+        selection: &[String],
+        now: SystemTime,
+    ) -> Result<(), TokenError> {
+        self.authenticate(token, selection, now)?;
         self.consumed = true;
         Ok(())
     }
@@ -159,7 +175,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             None => String::new(),
         };
         let line = format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
             candidate.rule,
             candidate.risk,
@@ -169,6 +185,9 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             identity,
             candidate.bytes,
             modified,
+            candidate.scope.as_deref().unwrap_or(""),
+            candidate.requires_closed.join(","),
+            u8::from(candidate.directory),
         );
         encoded.extend(line.as_bytes());
     }

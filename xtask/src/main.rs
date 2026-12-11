@@ -1,5 +1,6 @@
 mod deletions;
 mod import_kudu;
+mod unsafes;
 
 use std::fs;
 use std::path::Path;
@@ -10,6 +11,13 @@ fn main() {
         Some("check-product") => {
             if let Err(reason) = check_product() {
                 eprintln!("product identity: {reason}");
+                std::process::exit(1);
+            }
+        }
+        Some("check-unsafe") => {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            if let Err(reason) = unsafes::scan_workspace(&root) {
+                eprintln!("unsafe check failed:\n{reason}");
                 std::process::exit(1);
             }
         }
@@ -41,7 +49,9 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: cargo xtask <check-product|check-deletions|check-rules|import-kudu>");
+            eprintln!(
+                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|import-kudu>"
+            );
             std::process::exit(2);
         }
     }
