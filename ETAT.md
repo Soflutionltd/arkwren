@@ -1,6 +1,6 @@
 # État
 
-Étape terminée : 1, squelette. Prochaine : 2 (sûreté, règles, plans), après « go ».
+Étape en cours : 2 (sûreté, règles, plans). L'étape 3 n'est pas commencée.
 
 ## Décisions
 
@@ -32,15 +32,21 @@ Corrigé :
 - `54a6b7b` : un avertissement Svelte laissait la CI verte, il la fait maintenant échouer.
 - `deceb30` : une dépendance git inconnue ou une version `*` passait `cargo deny`, elle est maintenant refusée.
 
-À traiter dans le plan de l'étape 2 :
+Tranché :
 
-- `unsafe_code = "forbid"` s'applique à tout l'espace de travail, alors que `AGENTS.md` autorise `unsafe` dans les
-  modules `platform`. Proposer une solution à Antoine avant d'en avoir besoin, sans `#[allow(...)]`.
-- La CI ne lance pas `pnpm build` et `vite.config.ts` n'est pas vérifié par TypeScript.
+- `unsafe_code = "forbid"` reste sur tout l'espace de travail. Aucun `unsafe` dans notre code.
+- Le job frontend lance `pnpm typecheck` et `pnpm build`.
+
+## Décisions de l'étape 2
+
+- Unsafe : option 1. Aucun `unsafe` dans notre code. `rustix` sur Unix, `winapi-util` pour l'identité Windows, `cap-std` / `cap-fs-ext` pour ouvrir sans suivre les liens. Pas d'appel direct à la crate `windows`.
+- Corbeille : option 1. Corbeille du système pour tout. Vider toute la corbeille et les outils natifs : désélectionnés, non restaurables, confirmés à part.
+- macOS : `objc2-foundation` 0.3.2, `trashItemAtURL_resultingItemURL_error`, destination et identité dans le reçu.
+- Si la vérification après déplacement échoue : arrêt de tout le plan, erreur dans le reçu.
 
 ## Prochaine action
 
-Attendre le « go » d'Antoine pour l'étape 2. Relire `PROMPT.md` section 6 et notes `kudu.md` / `mole.md` (sections indiquées).
+Correction CI poussée (build du frontend et typage de `vite.config.ts`). Ensuite 2.1.
 
 ## Vérifier
 
@@ -50,5 +56,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo xtask check-product
 cargo deny check all
-cd crates/app && pnpm install --frozen-lockfile && pnpm check
+cd crates/app && pnpm install --frozen-lockfile && pnpm check && pnpm typecheck && pnpm build
 ```
