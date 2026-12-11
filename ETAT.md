@@ -17,7 +17,7 @@
 | 1.2 Renommage `base` | `ca94ebd`, `59657c6` | |
 | 1.3 Coquille Tauri + Svelte | `c356ef3`, `18205ae` (icône Windows) | `pnpm check`, build local |
 | 1.4 CI, deny, gitleaks | `405efa8` | run vert `48694917920` |
-| 1.5 Essai échec CI | `9b71d2b` puis revert `à pousser` | run rouge `48695951671` (`cargo fmt`) |
+| 1.5 Essai échec CI | `9b71d2b`, revert `92cbad4` | run rouge `48695951671` (`cargo fmt`) |
 
 ## CI
 
