@@ -1047,7 +1047,12 @@ fn p15_journal_modifie_redirige_la_restauration() {
     let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
     let ailleurs = fixture.jail.place("ailleurs.txt").unwrap();
     let text = fs::read_to_string(&fixture.journal).unwrap();
-    let shifted = text.replace(&report.entries[0].path, ailleurs.to_str().unwrap());
+    // The journal is JSON, so a Windows path is stored with escaped
+    // backslashes. Replacing the raw path matches nothing and leaves the
+    // receipt untouched.
+    let origin = json_escape(&report.entries[0].path);
+    let target = json_escape(ailleurs.to_str().unwrap());
+    let shifted = text.replace(&origin, &target);
     assert_ne!(shifted, text);
     fs::write(&fixture.journal, shifted).unwrap();
     let refused = restore(&fixture.journal, &id);
