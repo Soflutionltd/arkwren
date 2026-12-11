@@ -773,8 +773,7 @@ fn destination_name(candidate: &Candidate, path: &Path) -> String {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("item");
-    let prefix: String = candidate.id.chars().take(12).collect();
-    format!("{prefix}-{stem}")
+    format!("{}-{stem}", candidate.id)
 }
 
 fn entry(

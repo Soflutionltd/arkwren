@@ -153,7 +153,7 @@ fn collect_files(rule: &Rule, root: &str, ctx: &Ctx<'_>, candidates: &mut Vec<Ca
         };
         if candidates
             .iter()
-            .any(|existing| existing.id == candidate.id)
+            .any(|existing| existing.rule == candidate.rule && existing.path == candidate.path)
         {
             continue;
         }

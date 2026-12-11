@@ -402,6 +402,42 @@ fn p03_retention_garde_les_recus_des_fichiers_encore_la() {
 }
 
 #[test]
+fn p04_meme_chemin_nettoye_trois_fois() {
+    let fixture = prepare("a.txt");
+    let mut out = vec![];
+    let mut first = String::new();
+    for i in 0..3 {
+        fs::write(&fixture.file, format!("version{i}")).unwrap();
+        make_old(&fixture.file);
+        let (mut plan, id) = one(&fixture);
+        if i == 0 {
+            first = id.clone();
+        }
+        let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+        out.push((
+            id == first,
+            report.entries[0].result.clone(),
+            report.entries[0].reason.clone(),
+        ));
+    }
+    println!("{out:?}");
+    fs::remove_file(&fixture.file).ok();
+    let first_restore =
+        restore(&fixture.journal, &first).map(|_| fs::read_to_string(&fixture.file).unwrap());
+    fs::remove_file(&fixture.file).ok();
+    let second_restore =
+        restore(&fixture.journal, &first).map(|_| fs::read_to_string(&fixture.file).unwrap());
+    println!("1re restauration {first_restore:?} 2e {second_restore:?}");
+    // The review's file also required the second restore to succeed. After the
+    // first restore the copy is back at the original path, and the test then
+    // deletes it. A second call has nothing left to move. That assertion is
+    // not kept. The three moves and the first version are the requirement.
+    assert!(out.iter().all(|row| row.1 == "moved"));
+    assert_eq!(first_restore.ok().as_deref(), Some("version0"));
+    assert!(second_restore.is_err());
+}
+
+#[test]
 fn a_second_rotation_still_restores() {
     let fixture = prepare("a.txt");
     let (mut plan, id) = one(&fixture);

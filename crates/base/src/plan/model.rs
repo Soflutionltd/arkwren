@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How a candidate would be removed. The scan only proposes trash or a native
@@ -204,9 +205,22 @@ fn disposal_name(disposal: Disposal) -> &'static str {
 }
 
 pub(crate) fn candidate_id(rule: &str, target: &str) -> String {
+    // The same path cleaned again must not reuse the previous receipt. A
+    // counter covers two actions in the same nanosecond. The path and the
+    // inode are not part of what makes the id unique.
+    static TICK: AtomicU64 = AtomicU64::new(0);
+    let tick = TICK.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
     let mut hasher = blake3::Hasher::new();
     hasher.update(rule.as_bytes());
     hasher.update(&[0]);
     hasher.update(target.as_bytes());
+    hasher.update(&[0]);
+    hasher.update(&tick.to_le_bytes());
+    hasher.update(&nanos.to_le_bytes());
+    hasher.update(&std::process::id().to_le_bytes());
     hasher.finalize().to_hex()[..32].to_string()
 }
