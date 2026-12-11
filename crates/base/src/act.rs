@@ -2687,7 +2687,24 @@ fn apply_times(path: &Path, accessed: SystemTime, modified: SystemTime) -> io::R
             .set_accessed(accessed)
             .set_modified(modified),
     )?;
-    file.sync_all()
+    // Windows refuses to flush a handle that can only change attributes.
+    // The date is already set. A writable file is flushed through a second
+    // handle. A read-only file cannot be opened that way, so the directory
+    // is synced instead.
+    match file.sync_all() {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            drop(file);
+            match File::options().write(true).open(path) {
+                Ok(writable) => writable.sync_all(),
+                Err(denied) if denied.kind() == io::ErrorKind::PermissionDenied => {
+                    internal_files::sync_containing_directory(path)
+                }
+                Err(denied) => Err(denied),
+            }
+        }
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(unix)]
