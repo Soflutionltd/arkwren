@@ -1,3 +1,5 @@
+mod deletions;
+
 use std::fs;
 use std::path::Path;
 
@@ -10,8 +12,15 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("check-deletions") => {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            if let Err(reason) = deletions::scan_workspace(&root) {
+                eprintln!("deletion check failed:\n{reason}");
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: cargo xtask check-product");
+            eprintln!("usage: cargo xtask <check-product|check-deletions>");
             std::process::exit(2);
         }
     }

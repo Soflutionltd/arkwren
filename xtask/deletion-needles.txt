@@ -1,0 +1,12 @@
+# Tokens that delete or rename a file. Matched as whole identifiers.
+remove_file
+remove_dir
+remove_dir_all
+fs::rename
+renameat
+unlinkat
+trashItemAtURL
+removeItemAtURL
+DeleteFile
+RemoveDirectory
+MoveFileEx

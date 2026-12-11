@@ -18,11 +18,13 @@
 | 1.3 Coquille Tauri + Svelte | `c356ef3`, `18205ae` (icône Windows) | `pnpm check`, build local |
 | 1.4 CI, deny, gitleaks | `405efa8` | run vert `48696185773` |
 | 1.5 Essai échec CI | `9b71d2b`, revert `92cbad4` | run rouge `48695951671` (`cargo fmt`) |
+| CI frontend | `22318b7` | run vert `48700581649` |
+| 2.1 Contrôles de chemin | ce commit | corpus, proptest, fuzz, `check-deletions` |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48696185773
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48700581649 (build du frontend et typage de `vite.config.ts`)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
 ## Relecture de l'étape 1 (Claude, 2026-12-11)
@@ -44,9 +46,20 @@ Tranché :
 - macOS : `objc2-foundation` 0.3.2, `trashItemAtURL_resultingItemURL_error`, destination et identité dans le reçu.
 - Si la vérification après déplacement échoue : arrêt de tout le plan, erreur dans le reçu.
 
+## 2.1
+
+Contrôles de chemin pour les trois systèmes, variables sans repli, corpus d'au moins 150 chemins refusés, proptest, fuzz borné (8 000 tirages), preuve qu'un test ne sort pas du dossier temporaire, décisions de la section 6.6 testées là où elles ne dépendent pas encore du moteur. `cargo xtask check-deletions` est dans la CI. Aucun code ne supprime encore un fichier hors des tests.
+
+Limites assumées :
+
+- Linux n'a pas de drapeau « fichier nuage » dans l'API sûre. Les dossiers de synchro connus sont refusés. On ne lit pas le fichier, donc on ne le télécharge pas.
+- Un ancêtre qui est un lien est résolu, et cette résolution ne peut qu'ajouter un refus. Sur macOS, `/var` et `/tmp` sont des liens vers `/private`. Le chemin résolu est revu. L'ouverture sans suivre le lien se fera à l'exécution.
+- L'identité Windows (volume et index) est lue par `winapi-util`, pas par la crate `windows`. Le déplacement par descripteur sans suivre un point de reparse n'est pas encore écrit : s'il est impossible sans `unsafe`, l'étape 2.4 s'arrête.
+- L'essai volontaire qui fait échouer `check-deletions` n'est pas encore poussé.
+
 ## Prochaine action
 
-Correction CI poussée (build du frontend et typage de `vite.config.ts`). Ensuite 2.1.
+Pousser 2.1, attendre la CI verte sur les trois systèmes, puis l'essai d'échec de `check-deletions`, puis 2.2. Pas d'étape 3.
 
 ## Vérifier
 
@@ -55,6 +68,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo xtask check-product
+cargo xtask check-deletions
 cargo deny check all
 cd crates/app && pnpm install --frozen-lockfile && pnpm check && pnpm typecheck && pnpm build
 ```

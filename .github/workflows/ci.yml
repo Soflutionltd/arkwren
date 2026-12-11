@@ -62,6 +62,9 @@ jobs:
       - name: cargo xtask check-product
         run: cargo xtask check-product
 
+      - name: cargo xtask check-deletions
+        run: cargo xtask check-deletions
+
   frontend:
     name: Frontend (Svelte)
     runs-on: ubuntu-latest

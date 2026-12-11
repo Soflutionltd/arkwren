@@ -1,0 +1,18 @@
+mod bugs;
+mod check;
+mod exclusions;
+mod expand;
+mod inspect;
+mod logical;
+mod policy;
+
+pub use bugs::{
+    BackupOutcome, Presence, Probe, SettingRefusal, action_allowed_after_backup,
+    installer_name_matches, may_treat_as_uninstalled, mono_redist_hit, nested_mount_blocks,
+    orphan_candidate, presence_from_probe, require_bool,
+};
+pub use check::{FsFacts, PathReview, Refusal, Verdict, review_path};
+pub use exclusions::{ExclusionError, read_exclusions};
+pub use expand::{EnvMap, ExpandError, expand_scope, user_environment};
+pub use inspect::{inspect_path, macos_dataless, windows_cloud_attributes};
+pub use logical::{OsKind, host_os, parse};
