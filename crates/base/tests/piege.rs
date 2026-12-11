@@ -270,41 +270,27 @@ fn one(fixture: &Fixture) -> (base::Plan, String) {
     (plan, id)
 }
 
-fn lock_journal(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o444)).expect("mode");
-    }
-    #[cfg(windows)]
-    {
-        let mut permissions = fs::metadata(path).expect("metadata").permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(path, permissions).expect("readonly");
-    }
-}
-
-fn unlock_journal(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o644));
-    }
-    #[cfg(windows)]
-    {
-        if let Ok(metadata) = fs::metadata(path) {
-            let mut permissions = metadata.permissions();
-            permissions.set_readonly(false);
-            let _ = fs::set_permissions(path, permissions);
-        }
+/// Make the journal read-only until the returned guard is dropped. The guard
+/// puts back the permissions the file had before.
+fn lock_journal(path: &Path) -> ReleaseJournal {
+    let original = fs::metadata(path).expect("metadata").permissions();
+    let mut locked = original.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(path, locked).expect("readonly");
+    ReleaseJournal {
+        path: path.to_path_buf(),
+        original,
     }
 }
 
-struct ReleaseJournal(PathBuf);
+struct ReleaseJournal {
+    path: PathBuf,
+    original: fs::Permissions,
+}
 
 impl Drop for ReleaseJournal {
     fn drop(&mut self) {
-        unlock_journal(&self.0);
+        let _ = fs::set_permissions(&self.path, self.original.clone());
     }
 }
 
@@ -332,8 +318,7 @@ fn write_intention(
 fn p01_journal_non_inscriptible_ne_doit_rien_deplacer() {
     let fixture = prepare("a.txt");
     fs::write(&fixture.journal, "").unwrap();
-    lock_journal(&fixture.journal);
-    let _release = ReleaseJournal(fixture.journal.clone());
+    let _release = lock_journal(&fixture.journal);
     let (mut plan, id) = one(&fixture);
     let executed = go(&fixture, &mut plan, &id, SystemTime::now(), false);
     println!(
