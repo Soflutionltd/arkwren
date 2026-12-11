@@ -87,46 +87,167 @@ fn walk(
 }
 
 fn strip_non_code(source: &str) -> String {
+    let characters: Vec<char> = source.chars().collect();
     let mut output = String::new();
-    let mut characters = source.chars().peekable();
-    while let Some(character) = characters.next() {
-        if character == '/' && characters.peek() == Some(&'/') {
-            characters.next();
-            for next in characters.by_ref() {
-                if next == '\n' {
-                    output.push('\n');
-                    break;
-                }
+    let mut index = 0;
+    while index < characters.len() {
+        if characters[index] == '/' && characters.get(index + 1) == Some(&'/') {
+            index += 2;
+            while index < characters.len() && characters[index] != '\n' {
+                index += 1;
+            }
+            if index < characters.len() {
+                output.push('\n');
+                index += 1;
             }
             continue;
         }
-        if character == '/' && characters.peek() == Some(&'*') {
-            characters.next();
-            while let Some(next) = characters.next() {
-                if next == '*' && characters.peek() == Some(&'/') {
-                    characters.next();
+        if characters[index] == '/' && characters.get(index + 1) == Some(&'*') {
+            index += 2;
+            while index < characters.len() {
+                if characters[index] == '*' && characters.get(index + 1) == Some(&'/') {
+                    index += 2;
                     break;
                 }
+                index += 1;
             }
             output.push(' ');
             continue;
         }
-        if character == '"' {
+        if let Some(end) = skip_character(&characters, index) {
             output.push(' ');
-            while let Some(next) = characters.next() {
-                if next == '\\' {
-                    characters.next();
-                    continue;
-                }
-                if next == '"' {
-                    break;
-                }
-            }
+            index = end;
             continue;
         }
-        output.push(character);
+        if let Some(end) = skip_string(&characters, index) {
+            output.push(' ');
+            index = end;
+            continue;
+        }
+        output.push(characters[index]);
+        index += 1;
     }
     output
+}
+
+fn skip_character(characters: &[char], index: usize) -> Option<usize> {
+    if characters.get(index) != Some(&'\'') {
+        return None;
+    }
+    let next = *characters.get(index + 1)?;
+    if next == '\\' {
+        let after = skip_char_escape(characters, index + 2)?;
+        return (characters.get(after) == Some(&'\'')).then_some(after + 1);
+    }
+    if next == '\'' || next == '\n' || next == '\r' {
+        return None;
+    }
+    (characters.get(index + 2) == Some(&'\'')).then_some(index + 3)
+}
+
+fn skip_char_escape(characters: &[char], index: usize) -> Option<usize> {
+    let kind = *characters.get(index)?;
+    if kind == 'u' {
+        if characters.get(index + 1) != Some(&'{') {
+            return None;
+        }
+        let mut cursor = index + 2;
+        let mut digits = 0usize;
+        while characters
+            .get(cursor)
+            .is_some_and(|character| character.is_ascii_hexdigit())
+        {
+            digits += 1;
+            cursor += 1;
+            if digits > 6 {
+                return None;
+            }
+        }
+        if digits == 0 || characters.get(cursor) != Some(&'}') {
+            return None;
+        }
+        return Some(cursor + 1);
+    }
+    if kind == 'x' {
+        if characters
+            .get(index + 1)
+            .is_some_and(|character| character.is_ascii_hexdigit())
+            && characters
+                .get(index + 2)
+                .is_some_and(|character| character.is_ascii_hexdigit())
+        {
+            return Some(index + 3);
+        }
+        return None;
+    }
+    Some(index + 1)
+}
+
+fn skip_string(characters: &[char], index: usize) -> Option<usize> {
+    if index > 0 && is_ident(characters[index - 1]) {
+        return (characters.get(index) == Some(&'"'))
+            .then(|| skip_cooked_string(characters, index + 1));
+    }
+    let mut cursor = index;
+    if matches!(characters.get(cursor), Some('b' | 'c')) {
+        cursor += 1;
+    }
+    let raw = if characters.get(cursor) == Some(&'r') {
+        cursor += 1;
+        true
+    } else {
+        false
+    };
+    let mut hashes = 0usize;
+    if raw {
+        while characters.get(cursor) == Some(&'#') {
+            hashes += 1;
+            cursor += 1;
+        }
+    }
+    if characters.get(cursor) != Some(&'"') {
+        return None;
+    }
+    cursor += 1;
+    if raw {
+        Some(skip_raw_string(characters, cursor, hashes))
+    } else {
+        Some(skip_cooked_string(characters, cursor))
+    }
+}
+
+fn skip_cooked_string(characters: &[char], mut index: usize) -> usize {
+    while index < characters.len() {
+        if characters[index] == '\\' {
+            index += 2;
+            continue;
+        }
+        if characters[index] == '"' {
+            return index + 1;
+        }
+        index += 1;
+    }
+    characters.len()
+}
+
+fn skip_raw_string(characters: &[char], mut index: usize, hashes: usize) -> usize {
+    while index < characters.len() {
+        if characters[index] == '"' && has_hashes(characters, index + 1, hashes) {
+            return index + 1 + hashes;
+        }
+        index += 1;
+    }
+    characters.len()
+}
+
+fn has_hashes(characters: &[char], mut index: usize, hashes: usize) -> bool {
+    for _ in 0..hashes {
+        if characters.get(index) != Some(&'#') {
+            return false;
+        }
+        index += 1;
+    }
+    true
 }
 
 fn count_keyword(code: &str, keyword: &str) -> usize {
@@ -183,6 +304,31 @@ mod tests {
         assert_eq!(count_keyword(&strip_non_code(&commented), &keyword), 0);
         let quoted = format!("const LABEL: &str = \"{keyword}\";\nfn a() {{}}\n");
         assert_eq!(count_keyword(&strip_non_code(&quoted), &keyword), 0);
+    }
+
+    #[test]
+    fn a_block_after_a_quote_character_is_seen() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let keyword = load_keyword(&root).expect("keyword");
+        let sample = format!("const MARK: char = '\"';\nfn a() {{ {keyword} {{}} }}\n");
+        assert_eq!(count_keyword(&strip_non_code(&sample), &keyword), 1);
+        let lifetime = format!("fn f<'a>() {{ {keyword} {{}} }}\n");
+        assert_eq!(count_keyword(&strip_non_code(&lifetime), &keyword), 1);
+    }
+
+    #[test]
+    fn a_raw_string_does_not_hide_or_invent_a_block() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let keyword = load_keyword(&root).expect("keyword");
+        let sample = format!(
+            "const TEXT: &str = r#\" he said \" {keyword} \"#;\nfn a() {{ {keyword} {{}} }}\n"
+        );
+        assert_eq!(count_keyword(&strip_non_code(&sample), &keyword), 1);
+        let hidden = format!("const TEXT: &str = r\"{keyword}\";\nfn a() {{}}\n");
+        assert_eq!(count_keyword(&strip_non_code(&hidden), &keyword), 0);
+        let hashed =
+            format!("const TEXT: &str = r##\" \"# {keyword} \"##;\nfn a() {{ {keyword} {{}} }}\n");
+        assert_eq!(count_keyword(&strip_non_code(&hashed), &keyword), 1);
     }
 
     #[test]
