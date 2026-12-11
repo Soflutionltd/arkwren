@@ -146,11 +146,11 @@ L'ordre est dans `GO-SEPT-TROUS.md`. Cinq envois. L'étape 3 n'est pas commencé
 - Envoi 3 : une clé qui n'a pas 32 octets compte comme absente, trop longue comprise. Sans historique, une clé abîmée est remplacée. Avec un journal, elle ne l'est jamais. Sous Windows le fichier est créé vide, sa liste d'accès est remplacée par la lecture et l'écriture de l'utilisateur seul, puis la clé est écrite. Si ce remplacement échoue, le fichier de clé est effacé. Le run `48868871866` (`2af38b8`) est vert sur les trois systèmes.
 - Envoi 4 : la copie est créée privée, puis les droits réels sont posés. Le reçu garde les droits de l'original. macOS recopie les drapeaux posés par l'utilisateur (pas la compression) et les règles d'accès lues avec `ls -le`. Sous Windows, une entrée posée sur le fichier laisse l'original, et le dossier de destination est réservé à l'utilisateur avant une copie vers un autre volume. Le run `48875559529` (`8fa822f`, correctif de test `3e3bfe0`) est vert sur les trois systèmes.
 - Envoi 5 : le contrôle voit un bloc placé après le caractère '"', et une chaîne brute ne compte ni ne cache un bloc. Le run `48878281058` (`860bba2`) est vert sur les trois systèmes.
-- Envoi 6 : un fichier en lecture seule, ou interdit d'écriture par une règle macOS, revient avec la réponse « restored ». La date est remise sans ouvrir le fichier en écriture, et avant les droits. CI pas encore lue.
+- Envoi 6 : un fichier en lecture seule, ou interdit d'écriture par une règle macOS, revient avec la réponse « restored ». La date est remise sans ouvrir le fichier en écriture, et avant les droits. Le run `48883369995` (`8590e66`) est vert sur macOS et Linux, rouge sur Windows : vider un descripteur qui ne peut changer que les attributs est refusé, donc toute copie vers un autre volume s'arrêtait. `55a8825` vide ensuite par un second descripteur quand le fichier l'accepte, sinon il synchronise le dossier. Le run `48885469165` est vert sur les trois systèmes. Arrêt ici.
 
 ## Prochaine action
 
-Attendre une CI verte sur les trois systèmes pour l'envoi 6, puis s'arrêter. Les points 7, 8, 9 et 12 attendent la vérification d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
+L'envoi 6 est vert. Les points 7, 8, 9 et 12 attendent la vérification d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
 
 ## Vérifier
 
