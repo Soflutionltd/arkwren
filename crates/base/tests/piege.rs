@@ -460,6 +460,21 @@ fn q01_trois_versions_restaurables() {
 }
 
 #[test]
+fn q03_ligne_coupee_puis_nettoyage() {
+    let fixture = prepare("a.txt");
+    fs::write(&fixture.journal, "{\"at\":1,\"id\":\"cou").unwrap();
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    assert!(text.lines().any(|line| {
+        line.starts_with('{')
+            && line.contains("intended")
+            && line.contains(&id)
+            && !line.contains("\"cou")
+    }));
+}
+
+#[test]
 fn a_second_rotation_still_restores() {
     let fixture = prepare("a.txt");
     let (mut plan, id) = one(&fixture);
