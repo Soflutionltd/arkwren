@@ -1389,5 +1389,6 @@ fn la_corbeille_linux_nomme_sa_destination() {
     );
     fs::remove_file(&fixture.file).unwrap();
     let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
     assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
 }
