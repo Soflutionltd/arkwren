@@ -1,0 +1,12 @@
+title = "arkwren gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+paths = [
+    '''^target/''',
+    '''^crates/app/node_modules/''',
+    '''^crates/app/dist/''',
+    '''^crates/app/src-tauri/gen/''',
+]
