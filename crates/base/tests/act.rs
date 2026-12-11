@@ -22,7 +22,13 @@ impl Jail {
             .map_err(io::Error::other)?
             .as_nanos();
         let tick = TICK.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
+        // The Windows CI temp folder sits under a profile junction. The move
+        // refuses that, correctly. Cargo's test directory is outside it.
+        let base = std::env::var_os("CARGO_TARGET_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        fs::create_dir_all(&base)?;
+        let root = base.join(format!(
             "arkwren-act-{}-{}-{}",
             std::process::id(),
             nanos,
@@ -267,7 +273,12 @@ fn simulate_keeps_the_file_and_apply_then_restore_matches() {
     )
     .expect("apply");
     assert!(!applied.stopped);
-    assert_eq!(applied.entries[0].result, "moved");
+    assert_eq!(
+        applied.entries[0].result,
+        "moved",
+        "{}",
+        applied.entries[0].reason.as_deref().unwrap_or("no reason")
+    );
     assert!(!sample.file.exists());
     let destination = PathBuf::from(applied.entries[0].destination.clone().expect("destination"));
     assert!(destination.starts_with(&sample.trash));
@@ -321,13 +332,19 @@ fn a_missing_content_hash_does_not_count_as_identical() {
     let id = plan.candidates[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
-    execute(
+    let applied = execute(
         &mut plan,
         &token,
         std::slice::from_ref(&id),
         &options(&fixture, false, now, false, &closed),
     )
     .expect("apply");
+    assert_eq!(
+        applied.entries[0].result,
+        "moved",
+        "{}",
+        applied.entries[0].reason.as_deref().unwrap_or("no reason")
+    );
     let journal = fixture.jail.place("journal.jsonl").expect("journal");
     let text = fs::read_to_string(&journal).expect("journal text");
     let blanked = blank_hash(&text);
@@ -467,7 +484,12 @@ fn a_directory_moves_and_a_symlink_inside_keeps_it() {
         &options(&fixture, false, now, false, &closed),
     )
     .expect("directory");
-    assert_eq!(report.entries[0].result, "moved");
+    assert_eq!(
+        report.entries[0].result,
+        "moved",
+        "{}",
+        report.entries[0].reason.as_deref().unwrap_or("no reason")
+    );
     assert!(!fixture.jail.place(&folder).expect("folder").exists());
 
     let jail = Jail::create().expect("jail");
@@ -620,7 +642,12 @@ fn an_open_app_expired_reused_and_foreign_token_are_refused() {
         &options(&fixture, false, now, false, &closed),
     )
     .expect("apply after expiry check");
-    assert_eq!(applied.entries[0].result, "moved");
+    assert_eq!(
+        applied.entries[0].result,
+        "moved",
+        "{}",
+        applied.entries[0].reason.as_deref().unwrap_or("no reason")
+    );
     let reused = execute(
         &mut fresh,
         &fresh_token,

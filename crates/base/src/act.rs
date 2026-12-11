@@ -442,7 +442,7 @@ fn place(path: &Path, candidate: &Candidate, options: &ExecuteOptions<'_>) -> Pl
         move_into(path, options.trash_dir, &name, expected)
     };
     match trash {
-        Place::Kept(_) => match move_into(path, options.vault_dir, &name, expected) {
+        Place::Kept(reason) => match move_into(path, options.vault_dir, &name, expected) {
             Place::Moved(destination) if action_allowed_after_backup(BackupOutcome::Saved) => {
                 Place::Moved(destination)
             }
@@ -452,7 +452,7 @@ fn place(path: &Path, candidate: &Candidate, options: &ExecuteOptions<'_>) -> Pl
             }
             Place::Abort(reason) => Place::Abort(reason),
             Place::Deleted => Place::Deleted,
-            Place::Kept(_) => Place::Kept("backup-failed".to_string()),
+            Place::Kept(_) => Place::Kept(reason),
         },
         other => other,
     }
@@ -474,7 +474,7 @@ fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) 
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
             copy_then_remove(path, &destination, expected)
         }
-        Err(_) => Place::Kept("backup-failed".to_string()),
+        Err(error) => Place::Kept(format!("backup-failed: {error}")),
     }
 }
 
