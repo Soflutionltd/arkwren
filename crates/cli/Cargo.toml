@@ -12,7 +12,7 @@ name = "cli"
 path = "src/main.rs"
 
 [dependencies]
-core = { path = "../core" }
+base = { path = "../base" }
 security = { path = "../security" }
 
 [lints]

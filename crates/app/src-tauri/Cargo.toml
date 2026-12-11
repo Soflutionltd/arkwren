@@ -7,9 +7,17 @@ publish.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "app_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
 [dependencies]
-core = { path = "../../core" }
+base = { path = "../../base" }
 security = { path = "../../security" }
+tauri = { version = "=2.13.0", features = [] }
 
 [lints]
 workspace = true

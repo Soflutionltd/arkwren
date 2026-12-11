@@ -8,7 +8,7 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-core = { path = "../core" }
+base = { path = "../base" }
 
 [lints]
 workspace = true

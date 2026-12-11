@@ -1,6 +1,6 @@
 fn about() -> &'static str {
     let _ = security::linked_product_name();
-    core::PRODUCT.name
+    base::PRODUCT.name
 }
 
 fn main() {
@@ -13,6 +13,6 @@ mod tests {
 
     #[test]
     fn about_matches_the_product_name() {
-        assert_eq!(about(), core::PRODUCT.name);
+        assert_eq!(about(), base::PRODUCT.name);
     }
 }
