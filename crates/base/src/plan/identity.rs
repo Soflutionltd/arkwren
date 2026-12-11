@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use std::fs;
 #[cfg(windows)]
 use std::fs::File;

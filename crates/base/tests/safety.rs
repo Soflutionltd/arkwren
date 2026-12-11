@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base::{
@@ -897,11 +898,16 @@ struct Jail {
 
 impl Jail {
     fn create() -> io::Result<Self> {
+        // Parallel tests can share a process and a coarse clock. The counter
+        // keeps two jails from choosing the same directory.
+        static TICK: AtomicU64 = AtomicU64::new(0);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("arkwren-{}-{}", std::process::id(), nanos));
+        let tick = TICK.fetch_add(1, Ordering::Relaxed);
+        let root =
+            std::env::temp_dir().join(format!("arkwren-{}-{}-{}", std::process::id(), nanos, tick));
         fs::create_dir(&root)?;
         let root = fs::canonicalize(&root)?;
         Ok(Self { root, armed: true })

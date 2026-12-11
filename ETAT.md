@@ -23,7 +23,7 @@
 | 2.1 Essai `check-deletions` | `9ea748a`, revert `208e74c` | run rouge `48703524230`, puis run vert `48704392150` |
 | 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
 | 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
-| 2.3 Plan et jeton | ce commit | vérifications locales, CI à lancer |
+| 2.3 Plan et jeton | `ce68416`, puis ce correctif | run `48710080098` rouge : macOS (dossier de test en double), Windows (import inutilisé) |
 
 ## CI
 
@@ -80,9 +80,11 @@ L'empreinte change si le fichier change. Le jeton est lié au plan et à la sél
 
 Le scan ne supprime rien. La corbeille, le coffre et la restauration sont l'étape 2.4.
 
+Le run `48710080098` est rouge. Sur macOS, deux tests parallèles créaient le même dossier temporaire (horloge trop grossière). Sur Windows, `cargo clippy` refusait un import `std::fs` inutilisé dans la lecture d'identité. Les deux sont corrigés. Le run Linux de ce commit n'était pas encore fini au moment du correctif.
+
 ## Prochaine action
 
-Attendre le run vert de 2.3, puis 2.4. Pas d'étape 3.
+Attendre le run vert du correctif 2.3, puis 2.4. Pas d'étape 3.
 
 ## Vérifier
 
