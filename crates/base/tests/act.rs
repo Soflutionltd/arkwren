@@ -172,7 +172,9 @@ fn set_directory_time(path: &Path, when: SystemTime) {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(0x0200_0000);
+        options
+            .access_mode(0x100 | 0x0010_0000)
+            .custom_flags(0x0200_0000);
     }
     options
         .open(path)

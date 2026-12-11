@@ -901,8 +901,14 @@ fn set_modified_ns(path: &Path, modified_ns: u64) -> io::Result<()> {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
+            // SetFileTime requires FILE_WRITE_ATTRIBUTES. Read access is
+            // refused with "access denied" on a directory.
+            const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+            const SYNCHRONIZE: u32 = 0x0010_0000;
             const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-            options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+            options
+                .access_mode(FILE_WRITE_ATTRIBUTES | SYNCHRONIZE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
         }
     } else {
         options.write(true);
