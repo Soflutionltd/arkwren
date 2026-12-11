@@ -1074,9 +1074,18 @@ fn move_tree(
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     const DELETE: u32 = 0x0001_0000;
     const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const FILE_LIST_DIRECTORY: u32 = 0x1;
+    const FILE_ADD_FILE: u32 = 0x2;
+    const FILE_ADD_SUBDIRECTORY: u32 = 0x4;
+    const FILE_TRAVERSE: u32 = 0x20;
     const FILE_SHARE_READ: u32 = 0x1;
     const FILE_SHARE_WRITE: u32 = 0x2;
-    if reparse_ancestor(source)? || reparse_ancestor(dest_dir)? {
+    let tag = |step: &str, error: io::Error| io::Error::other(format!("{step}: {error}"));
+    if reparse_ancestor(source).map_err(|error| tag("ancestor", error))?
+        || reparse_ancestor(dest_dir).map_err(|error| tag("ancestor", error))?
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "ancestor is a reparse point",
@@ -1090,12 +1099,13 @@ fn move_tree(
         ));
     }
     let file = File::options()
-        .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+        .access_mode(DELETE | FILE_READ_ATTRIBUTES | GENERIC_READ | SYNCHRONIZE)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
-        .open(source)?;
+        .open(source)
+        .map_err(|error| tag("open-source", error))?;
     let owned = winapi_util::Handle::from_file(file);
-    let info = winapi_util::file::information(&owned)?;
+    let info = winapi_util::file::information(&owned).map_err(|error| tag("identity", error))?;
     let live = FileIdentity {
         device: info.volume_serial_number(),
         index: info.file_index(),
@@ -1106,12 +1116,23 @@ fn move_tree(
             "identity changed before the move",
         ));
     }
+    // The directory is the parent we are moving into, not the object being
+    // renamed. It is opened without the reparse flag: that flag on this
+    // handle makes the rename call reject the parameter.
     let directory = File::options()
-        .access_mode(0x0001 | 0x0002 | 0x0004)
+        .access_mode(
+            FILE_LIST_DIRECTORY
+                | FILE_ADD_FILE
+                | FILE_ADD_SUBDIRECTORY
+                | FILE_TRAVERSE
+                | SYNCHRONIZE,
+        )
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
-        .open(dest_dir)?;
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dest_dir)
+        .map_err(|error| tag("open-directory", error))?;
     platform::rename_opened_no_replace(owned.as_file(), &directory, new_name)
+        .map_err(|error| tag("rename", error))
 }
 
 #[cfg(windows)]

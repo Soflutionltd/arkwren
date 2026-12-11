@@ -11,6 +11,9 @@ const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 const DELETE: u32 = 0x0001_0000;
 const FILE_READ_ATTRIBUTES: u32 = 0x0080;
+const GENERIC_READ: u32 = 0x8000_0000;
+const SYNCHRONIZE: u32 = 0x0010_0000;
+const FILE_TRAVERSE: u32 = 0x20;
 const FILE_SHARE_READ: u32 = 0x1;
 const FILE_SHARE_WRITE: u32 = 0x2;
 const FILE_SHARE_DELETE: u32 = 0x4;
@@ -47,7 +50,7 @@ fn open_object(path: &Path, share_delete: bool) -> File {
         FILE_SHARE_READ | FILE_SHARE_WRITE
     };
     File::options()
-        .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+        .access_mode(DELETE | FILE_READ_ATTRIBUTES | GENERIC_READ | SYNCHRONIZE)
         .share_mode(share)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
@@ -56,9 +59,9 @@ fn open_object(path: &Path, share_delete: bool) -> File {
 
 fn open_dir(path: &Path) -> File {
     File::options()
-        .access_mode(0x0001 | 0x0002 | 0x0004)
+        .access_mode(0x0001 | 0x0002 | 0x0004 | FILE_TRAVERSE | SYNCHRONIZE)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
         .expect("open dir")
 }

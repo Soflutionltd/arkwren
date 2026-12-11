@@ -92,7 +92,7 @@ Limites assumées :
 - Les tests n'appellent ni la corbeille macOS ni la corbeille Windows. `system_trash` est faux dans les tests : le fichier est renommé dans un dossier du bac à sable. L'accès complet au disque n'est pas vérifié.
 - Sur macOS, l'appel système prend un chemin. L'identité est revérifiée juste avant, et la destination est revérifiée à l'arrivée. Il reste une fenêtre entre les deux. Un écart à l'arrivée arrête tout le plan.
 - Sur Windows, la corbeille prend un chemin, pas le descripteur. Le renommage par descripteur sert au coffre et à la restauration. Même fenêtre, même arrêt si l'arrivée ne correspond pas.
-- Le premier run de 2.4 (`48715217594`) est vert sur macOS et Linux, rouge sur Windows : le dossier temporaire du runner est sous un lien, et le déplacement refuse ça. Les essais utilisent maintenant le dossier de test de Cargo, hors de ce lien.
+- Le run `48715217594` est vert sur macOS et Linux, rouge sur Windows. Le run `48716776103` aussi : le message est « paramètre incorrect » (erreur 87), pas un lien. L'ouverture du dossier de destination ne porte plus le drapeau « ne pas suivre », et le reçu nomme l'étape qui échoue.
 - Aucune sonde de processus en production. Si l'état d'une application est inconnu, le fichier est gardé. Les tests injectent l'état.
 - Un vrai point de montage imbriqué n'est pas créé dans la CI (droits manquants). Le moteur appelle le contrôle sur les numéros de volume lus sans suivre les liens. Un lien apparu dans le dossier après le plan fait garder le dossier.
 
