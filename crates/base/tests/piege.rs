@@ -45,6 +45,11 @@ impl Jail {
         Ok(Self { root, armed: true })
     }
 
+    /// A directory cleaned up by someone else. Drop does not remove it.
+    fn inert(root: PathBuf) -> Self {
+        Self { root, armed: false }
+    }
+
     fn place(&self, relative: &str) -> io::Result<PathBuf> {
         if relative.is_empty() || relative.starts_with('/') || relative.starts_with('\\') {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "escape"));
@@ -213,6 +218,39 @@ fn prepare(name: &str) -> Fixture {
         trash,
         vault,
         journal,
+    }
+}
+
+/// Home is `home_dir`. The journal, the trash and the vault live in `store`,
+/// so a full home volume does not block the journal.
+fn fixture_on(home_dir: &Path, store: &Jail, name: &str, bytes: &[u8]) -> Fixture {
+    let canonical = fs::canonicalize(home_dir).expect("home");
+    let home = {
+        let text = canonical.to_str().expect("utf-8 temp path");
+        text.strip_prefix(r"\\?\").unwrap_or(text).to_string()
+    };
+    let (_, _, relative) = cache_layout(&home);
+    let mut file = canonical.clone();
+    for segment in format!("{relative}/{name}").split(['/', '\\']) {
+        file.push(segment);
+    }
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).expect("cache dir");
+    }
+    fs::write(&file, bytes).expect("write");
+    make_old(&file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).expect("mode");
+    }
+    Fixture {
+        jail: Jail::inert(canonical),
+        home,
+        file,
+        trash: store.place("trash").expect("trash"),
+        vault: store.place("vault").expect("vault"),
+        journal: store.place("journal.jsonl").expect("journal"),
     }
 }
 
@@ -726,6 +764,144 @@ fn p11_autre_volume() {
     }
 }
 
+/// A full destination must not keep a short copy, and the source stays whole.
+#[test]
+fn une_copie_coupee_a_l_aller_garde_la_source() {
+    let mut fixture = prepare("a.txt");
+    let volume = tight_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    assert!(
+        !same_volume(&fixture.file, &fixture.trash),
+        "the second folder is on the same volume"
+    );
+    let bytes = vec![7u8; 80 << 20];
+    fs::write(&fixture.file, &bytes).expect("large file");
+    make_old(&fixture.file);
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "kept",
+        "{:?}",
+        report.entries[0].reason
+    );
+    assert_eq!(fs::read(&fixture.file).expect("source"), bytes);
+    assert_eq!(
+        fs::read_dir(&fixture.trash).expect("trash").count(),
+        0,
+        "a partial copy stayed in the trash"
+    );
+    assert_eq!(
+        fs::read_dir(&fixture.vault).expect("vault").count(),
+        0,
+        "a partial copy stayed in the vault"
+    );
+}
+
+/// A full origin must not be left with a short file that looks restored.
+#[test]
+fn une_copie_coupee_ne_laisse_rien_a_l_origine() {
+    let store = Jail::create().expect("store");
+    // The home has to sit on the small volume, and that path must stay outside
+    // the refused prefixes. macOS refuses everything under /Volumes.
+    let volume = origin_volume(&store);
+    let home_dir = volume.root.join("maison");
+    fs::create_dir(&home_dir).expect("home");
+    let bytes = vec![9u8; 8 << 20];
+    let mut fixture = fixture_on(&home_dir, &store, "gros.bin", &bytes);
+    fixture.trash = store.place("trash").expect("trash");
+    fixture.vault = store.place("vault").expect("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    assert!(
+        same_volume(&home_dir, &volume.root),
+        "the home left the small volume"
+    );
+    assert!(
+        !same_volume(&fixture.file, &fixture.trash),
+        "the trash is on the same volume as the origin"
+    );
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = PathBuf::from(report.entries[0].destination.clone().expect("destination"));
+    assert_eq!(
+        fs::metadata(&destination).expect("copy").len(),
+        bytes.len() as u64
+    );
+    assert!(!fixture.file.exists());
+    let filler = volume.root.join("plein");
+    let mut filler_file = File::create(&filler).expect("filler");
+    let chunk = vec![1u8; 1 << 20];
+    let mut written = 0u64;
+    while filler_file.write_all(&chunk).is_ok() {
+        written += chunk.len() as u64;
+        if written > 256 << 20 {
+            panic!("the volume accepted more than 256 MiB; it is not the small volume");
+        }
+    }
+    let _ = filler_file.sync_all();
+    drop(filler_file);
+    let failed = restore(&fixture.journal, &id, &fixture.home);
+    assert!(failed.is_err(), "{failed:?}");
+    assert!(
+        !fixture.file.exists(),
+        "a partial file was left at the origin"
+    );
+    let parent = fixture.file.parent().expect("parent");
+    let partials = fs::read_dir(parent)
+        .expect("cache dir")
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".arkwren-partial-")
+        })
+        .count();
+    assert_eq!(partials, 0, "a temporary copy was left next to the origin");
+    assert_eq!(
+        fs::metadata(&destination).expect("copy").len(),
+        bytes.len() as u64
+    );
+    fs::remove_file(&filler).expect("free the volume");
+    let restored = restore(&fixture.journal, &id, &fixture.home).expect("retry");
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).expect("restored"), bytes);
+}
+
+/// A leftover temporary name is not the file that came back.
+#[test]
+fn un_reste_temporaire_n_est_pas_le_fichier() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    let bytes = fs::read(&fixture.file).expect("bytes");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    assert!(!fixture.file.exists());
+    let planted = fixture.file.with_file_name(".arkwren-partial-plante");
+    fs::write(&planted, b"pas-le-fichier").expect("plant");
+    let restored = restore(&fixture.journal, &id, &fixture.home).expect("restore");
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).expect("origin"), bytes);
+    assert_eq!(fs::read(&planted).expect("leftover"), b"pas-le-fichier");
+}
+
 #[test]
 fn un_lien_physique_reste_sur_place() {
     let mut fixture = prepare("a.txt");
@@ -828,6 +1004,118 @@ impl Drop for OtherVolume {
         if let Some(cleanup) = self.cleanup.take() {
             cleanup();
         }
+    }
+}
+
+/// A volume small enough that a large copy cannot finish.
+/// On Linux the CI job mounts it and passes the path. A missing path is a
+/// failure, not a skipped test.
+fn tight_volume(jail: &Jail) -> OtherVolume {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = jail;
+        let held = volume_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mounted = std::env::var("ARKWREN_SMALL_VOLUME").unwrap_or_else(|_| {
+            panic!("ARKWREN_SMALL_VOLUME is not set; CI must mount a small tmpfs and pass its path")
+        });
+        let mounted = PathBuf::from(mounted);
+        if !mounted.is_dir() {
+            panic!(
+                "ARKWREN_SMALL_VOLUME {} is not a directory",
+                mounted.display()
+            );
+        }
+        let root = mounted.join(format!(
+            "job-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap_or_else(|error| {
+            panic!("cannot use the small volume {}: {error}", root.display())
+        });
+        let remove = root.clone();
+        OtherVolume {
+            root,
+            _held: held,
+            cleanup: Some(Box::new(move || {
+                let _ = fs::remove_dir_all(remove);
+            })),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        other_volume(jail)
+    }
+}
+
+/// Small volume used as a home. On macOS the image is mounted inside the
+/// jail: a mount under /Volumes is refused before the scan.
+fn origin_volume(jail: &Jail) -> OtherVolume {
+    #[cfg(target_os = "macos")]
+    {
+        let held = volume_lock()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let image = jail.place("origin.dmg").expect("image path");
+        let mount = jail.place("montage").expect("mount");
+        fs::create_dir(&mount).expect("mount dir");
+        let name = format!(
+            "ark{}{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        );
+        tool(
+            "/usr/bin/hdiutil",
+            &[
+                "create",
+                "-size",
+                "48m",
+                "-fs",
+                "APFS",
+                "-volname",
+                &name,
+                "-nospotlight",
+                image.to_str().expect("image path"),
+            ],
+        );
+        tool(
+            "/usr/bin/hdiutil",
+            &[
+                "attach",
+                "-nobrowse",
+                "-noverify",
+                "-noautoopen",
+                "-mountpoint",
+                mount.to_str().expect("mount path"),
+                image.to_str().expect("image path"),
+            ],
+        );
+        let detach = mount.clone();
+        let image_path = image.clone();
+        OtherVolume {
+            root: mount,
+            _held: held,
+            cleanup: Some(Box::new(move || {
+                let _ = std::process::Command::new("/usr/bin/hdiutil")
+                    .arg("detach")
+                    .arg("-force")
+                    .arg(&detach)
+                    .output();
+                let _ = fs::remove_file(image_path);
+            })),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        tight_volume(jail)
     }
 }
 

@@ -286,7 +286,16 @@ fn finish_restore(
     match move_tree(&destination, parent, name, expected) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            faithful_copy(&destination, &original).map_err(RestoreError::Io)?;
+            // Copy beside the origin, then rename onto it without replacing.
+            // Writing the origin in place would leave a short file if the disk
+            // fills, and emptying a file the app just recreated.
+            match install_verified_copy(&destination, &original) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    return Err(RestoreError::WouldOverwrite);
+                }
+                Err(error) => return Err(RestoreError::Io(error)),
+            }
             // The file is already back. A leftover copy in the trash is not a
             // failed restore.
             let _ = delete_tree(&destination);
@@ -1942,9 +1951,7 @@ fn move_tree(
     new_name: &std::ffi::OsStr,
     expected: FileIdentity,
 ) -> io::Result<()> {
-    #[cfg(not(target_os = "linux"))]
-    use rustix::fs::renameat;
-    use rustix::fs::{AtFlags, Mode, OFlags, fstat, openat, statat};
+    use rustix::fs::{AtFlags, Mode, OFlags, RenameFlags, fstat, openat, renameat_with, statat};
     let parent = source
         .parent()
         .ok_or_else(|| io::Error::other("file has no parent"))?;
@@ -1981,21 +1988,13 @@ fn move_tree(
         Err(error) if io::Error::from(error).kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    #[cfg(target_os = "linux")]
-    {
-        use rustix::fs::{RenameFlags, renameat_with};
-        renameat_with(
-            &source_dir,
-            source_name,
-            &destination_dir,
-            new_name,
-            RenameFlags::NOREPLACE,
-        )?;
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        renameat(&source_dir, source_name, &destination_dir, new_name)?;
-    }
+    renameat_with(
+        &source_dir,
+        source_name,
+        &destination_dir,
+        new_name,
+        RenameFlags::NOREPLACE,
+    )?;
     Ok(())
 }
 
@@ -2146,15 +2145,54 @@ fn reparse_ancestor(path: &Path) -> io::Result<bool> {
 }
 
 fn faithful_copy(source: &Path, destination: &Path) -> io::Result<()> {
+    copy_verified(source, destination, false)
+}
+
+/// Copy onto a name created for this call. The destination is never replaced.
+fn copy_verified(source: &Path, destination: &Path, exclusive: bool) -> io::Result<()> {
     if let Some(reason) = refusal(source)? {
         return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
     }
-    copy_tree(source, destination)?;
+    copy_tree_at(source, destination, exclusive)?;
     if content_hash(source)?.as_deref() != content_hash(destination)?.as_deref() {
         let _ = delete_tree(destination);
         return Err(io::Error::other("copied bytes differ"));
     }
     Ok(())
+}
+
+/// Put `source` at `destination` without ever opening `destination` itself.
+/// A crash or a full disk leaves the temporary sibling, not a short file at
+/// the origin. That sibling is not the restored file: only the final name is.
+fn install_verified_copy(source: &Path, destination: &Path) -> io::Result<()> {
+    let parent = destination
+        .parent()
+        .ok_or_else(|| io::Error::other("original has no parent"))?;
+    let name = destination
+        .file_name()
+        .ok_or_else(|| io::Error::other("original has no name"))?;
+    let temporary = partial_beside(parent);
+    let installed = (|| {
+        copy_verified(source, &temporary, true)?;
+        internal_files::sync_containing_directory(&temporary)?;
+        let identity = file_identity(&temporary)?;
+        move_tree(&temporary, parent, name, identity)
+    })();
+    if let Err(error) = installed {
+        let _ = delete_tree(&temporary);
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn partial_beside(parent: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TICK: AtomicU64 = AtomicU64::new(0);
+    parent.join(format!(
+        ".arkwren-partial-{}-{}",
+        std::process::id(),
+        TICK.fetch_add(1, Ordering::Relaxed)
+    ))
 }
 
 fn refusal(path: &Path) -> io::Result<Option<&'static str>> {
@@ -2229,7 +2267,7 @@ fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
     Ok(info.number_of_links() > 1)
 }
 
-fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
+fn copy_tree_at(source: &Path, destination: &Path, exclusive: bool) -> io::Result<()> {
     let meta = fs::symlink_metadata(source)?;
     if meta.file_type().is_symlink() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "symlink"));
@@ -2238,16 +2276,37 @@ fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
         fs::create_dir(destination)?;
         for entry in fs::read_dir(source)? {
             let entry = entry?;
-            if let Err(error) = copy_tree(&entry.path(), &destination.join(entry.file_name())) {
+            if let Err(error) = copy_tree_at(
+                &entry.path(),
+                &destination.join(entry.file_name()),
+                exclusive,
+            ) {
                 let _ = delete_tree(destination);
                 return Err(error);
             }
         }
     } else if meta.is_file() {
         let mut input = open_read(source)?;
-        let mut output = File::create(destination)?;
-        io::copy(&mut input, &mut output)?;
-        output.sync_all()?;
+        let mut output = if exclusive {
+            File::options()
+                .write(true)
+                .create_new(true)
+                .open(destination)?
+        } else {
+            File::create(destination)?
+        };
+        if let Err(error) = io::copy(&mut input, &mut output) {
+            if exclusive {
+                let _ = delete_tree(destination);
+            }
+            return Err(error);
+        }
+        if let Err(error) = output.sync_all() {
+            if exclusive {
+                let _ = delete_tree(destination);
+            }
+            return Err(error);
+        }
     } else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
     }
