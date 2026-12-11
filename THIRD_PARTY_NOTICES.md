@@ -37,9 +37,10 @@ SOFTWARE.
   (volume serial and file index) through a safe function. The `windows` crate
   is not a direct dependency.
 - windows-sys 0.101.0, license MIT OR Apache-2.0. One call,
-  `SetFileInformationByHandle`, lives in the `platform` crate. It renames an
-  already opened file into an already opened directory and does not replace
-  an existing name. That crate is the only one allowed to contain `unsafe`.
+  `NtSetInformationFile` with `FileRenameInformation`, lives in the `platform`
+  crate. It renames an already opened file into an already opened directory
+  handle and does not replace an existing name. That crate is the only one
+  allowed to contain `unsafe`.
 - rustix 1.1.6, license Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
   Unix move: open a directory without following links, then `renameat`.
 - objc2 0.6.5 and objc2-foundation 0.3.2, license MIT. macOS system trash.

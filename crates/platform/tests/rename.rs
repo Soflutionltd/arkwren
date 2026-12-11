@@ -28,8 +28,11 @@ impl Scratch {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock")
             .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("arkwren-platform-{}-{}", std::process::id(), nanos));
+        let base = std::env::var_os("CARGO_TARGET_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        fs::create_dir_all(&base).expect("temp");
+        let root = base.join(format!("arkwren-platform-{}-{}", std::process::id(), nanos));
         fs::create_dir(&root).expect("scratch");
         Self {
             root: fs::canonicalize(&root).expect("canonical"),
@@ -58,10 +61,19 @@ fn open_object(path: &Path, share_delete: bool) -> File {
 }
 
 fn open_dir(path: &Path) -> File {
+    open_dir_shared(path, false)
+}
+
+fn open_dir_shared(path: &Path, share_delete: bool) -> File {
+    let share = if share_delete {
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+    } else {
+        FILE_SHARE_READ | FILE_SHARE_WRITE
+    };
     File::options()
         .access_mode(0x0001 | 0x0002 | 0x0004 | FILE_TRAVERSE | SYNCHRONIZE)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .share_mode(share)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
         .expect("open dir")
 }
@@ -165,6 +177,40 @@ fn a_long_name_and_a_non_ascii_name_are_renamed() {
         b"body"
     );
     let _ = Write::flush(&mut std::io::stdout());
+}
+
+#[test]
+fn a_destination_replaced_by_a_junction_does_not_receive_the_file() {
+    let scratch = Scratch::new();
+    let path = scratch.root.join("item.txt");
+    fs::write(&path, b"body").expect("body");
+    let dest = scratch.root.join("dest");
+    fs::create_dir(&dest).expect("dest");
+    let directory = open_dir_shared(&dest, true);
+    let aside = scratch.root.join("dest-aside");
+    let bait = scratch.root.join("bait");
+    fs::create_dir(&bait).expect("bait");
+    if let Err(error) = fs::rename(&dest, &aside) {
+        eprintln!("windows kept the open directory in place: {error}");
+        drop(directory);
+        assert_eq!(fs::read(&path).expect("source stays"), b"body");
+        assert!(!bait.join("moved.txt").exists());
+        return;
+    }
+    junction::create(&bait, &dest).expect("junction");
+    let source = open_object(&path, false);
+    rename_opened_no_replace(&source, &directory, "moved.txt".as_ref()).expect("rename");
+    drop(source);
+    drop(directory);
+    assert!(
+        !bait.join("moved.txt").exists(),
+        "file followed the junction into {}",
+        bait.display()
+    );
+    assert_eq!(
+        fs::read(aside.join("moved.txt")).expect("original directory"),
+        b"body"
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@
 | 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
 | 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
 | 2.3 Plan et jeton | `ce68416`, correctif `59630eb` | run `48710080098` rouge, puis run vert `48710849072` |
-| 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a` | macOS et Linux verts, Windows arrêté (erreur 87) |
+| 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a`, `8e49621`, appel NT | Windows pas encore vert |
 
 ## CI
 
@@ -47,7 +47,7 @@ Tranché :
 
 ## Décisions de l'étape 2
 
-- Unsafe : option 1 au départ, puis option A pour le renommage Windows. Toutes les crates sauf `platform` gardent `unsafe_code = "forbid"`. `platform` contient un seul bloc : `SetFileInformationByHandle`, fichier déjà ouvert, sans remplacer un nom existant. `cargo xtask check-unsafe` fait échouer la CI s'il y en a un deuxième, ou un ailleurs. Pas de `#[allow]`. `rustix` sur Unix. `winapi-util` pour l'identité Windows. La crate `windows` n'est pas une dépendance directe.
+- Unsafe : option 1 au départ, puis option A pour le renommage Windows. Toutes les crates sauf `platform` gardent `unsafe_code = "forbid"`. `platform` contient un seul bloc : `NtSetInformationFile` avec `FileRenameInformation`, fichier déjà ouvert, dossier déjà ouvert, sans remplacer un nom existant. `cargo xtask check-unsafe` fait échouer la CI s'il y en a un deuxième, ou un ailleurs. Pas de `#[allow]`. `rustix` sur Unix. `winapi-util` pour l'identité Windows. La crate `windows` n'est pas une dépendance directe.
 - Corbeille : option 1. Corbeille du système pour tout. Vider toute la corbeille et les outils natifs : désélectionnés, non restaurables, confirmés à part.
 - macOS : `objc2-foundation` 0.3.2, `trashItemAtURL_resultingItemURL_error`, destination et identité dans le reçu.
 - Si la vérification après déplacement échoue : arrêt de tout le plan, erreur dans le reçu.
@@ -92,13 +92,14 @@ Limites assumées :
 - Les tests n'appellent ni la corbeille macOS ni la corbeille Windows. `system_trash` est faux dans les tests : le fichier est renommé dans un dossier du bac à sable. L'accès complet au disque n'est pas vérifié.
 - Sur macOS, l'appel système prend un chemin. L'identité est revérifiée juste avant, et la destination est revérifiée à l'arrivée. Il reste une fenêtre entre les deux. Un écart à l'arrivée arrête tout le plan.
 - Sur Windows, la corbeille prend un chemin, pas le descripteur. Le renommage par descripteur sert au coffre et à la restauration. Même fenêtre, même arrêt si l'arrivée ne correspond pas.
-- Trois runs Windows sont rouges sur le même déplacement : `48715217594`, `48716776103`, `48718009076`. macOS et Linux sont verts, y compris le contrôle du bloc unique. Le reçu du dernier run dit `rename: paramètre incorrect (erreur 87)`. L'ouverture du fichier, la lecture d'identité et l'ouverture du dossier réussissent. L'appel lui-même est refusé. Cause mesurée ailleurs : `SetFileInformationByHandle` avec un descripteur de dossier et un nom relatif renvoie 87 (bug Windows, le descripteur n'est pas honoré). On n'essaie pas une quatrième variante. La suite attend un choix : chemin complet et descripteur de dossier vide, ou l'appel NT qui honore le descripteur.
+- Trois runs Windows étaient rouges avec `SetFileInformationByHandle` : `48715217594`, `48716776103`, `48718009076`. Cet appel ne honore pas un descripteur de dossier (erreur 87). Il est remplacé par `NtSetInformationFile` (`FileRenameInformation`) : un seul bloc, le dossier est ouvert sans suivre un lien, refusé si c'est un lien ou une jonction, et le nom est résolu sur ce descripteur. Pas de repli par chemin. La date d'un dossier restauré est corrigée dans `8e49621`.
+- `cargo test` lance `--no-fail-fast`, pour que les tests de `platform` tournent même si ceux de `base` échouent.
 - Aucune sonde de processus en production. Si l'état d'une application est inconnu, le fichier est gardé. Les tests injectent l'état.
 - Un vrai point de montage imbriqué n'est pas créé dans la CI (droits manquants). Le moteur appelle le contrôle sur les numéros de volume lus sans suivre les liens. Un lien apparu dans le dossier après le plan fait garder le dossier.
 
 ## Prochaine action
 
-Arrêt sur le renommage Windows. Pas de 2.5, pas d'étape 3, tant que le choix d'appel n'est pas fait.
+Attendre le run vert de cet appel sur les trois systèmes. S'il échoue sur Windows, s'arrêter au premier échec et relever le NTSTATUS. Ensuite seulement, 2.5. Pas d'étape 3.
 
 ## Vérifier
 

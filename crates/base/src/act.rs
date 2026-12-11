@@ -1131,9 +1131,8 @@ fn move_tree(
             "identity changed before the move",
         ));
     }
-    // The directory is the parent we are moving into, not the object being
-    // renamed. It is opened without the reparse flag: that flag on this
-    // handle makes the rename call reject the parameter.
+    // Open the directory itself. A link or a junction is refused from this
+    // handle, and the rename uses this same handle, not the path.
     let directory = File::options()
         .access_mode(
             FILE_LIST_DIRECTORY
@@ -1143,10 +1142,23 @@ fn move_tree(
                 | SYNCHRONIZE,
         )
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(dest_dir)
         .map_err(|error| tag("open-directory", error))?;
-    platform::rename_opened_no_replace(owned.as_file(), &directory, new_name)
+    let directory_owned = winapi_util::Handle::from_file(directory);
+    let directory_info = winapi_util::file::information(&directory_owned)
+        .map_err(|error| tag("directory-identity", error))?;
+    if directory_info.file_attributes() & u64::from(FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "destination is a reparse point (device {}, index {})",
+                directory_info.volume_serial_number(),
+                directory_info.file_index()
+            ),
+        ));
+    }
+    platform::rename_opened_no_replace(owned.as_file(), directory_owned.as_file(), new_name)
         .map_err(|error| tag("rename", error))
 }
 
