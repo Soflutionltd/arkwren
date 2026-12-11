@@ -25,6 +25,19 @@
 - Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48696185773
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
+## Relecture de l'étape 1 (Claude, 2026-12-11)
+
+Corrigé :
+
+- `54a6b7b` : un avertissement Svelte laissait la CI verte, il la fait maintenant échouer.
+- `deceb30` : une dépendance git inconnue ou une version `*` passait `cargo deny`, elle est maintenant refusée.
+
+À traiter dans le plan de l'étape 2 :
+
+- `unsafe_code = "forbid"` s'applique à tout l'espace de travail, alors que `AGENTS.md` autorise `unsafe` dans les
+  modules `platform`. Proposer une solution à Antoine avant d'en avoir besoin, sans `#[allow(...)]`.
+- La CI ne lance pas `pnpm build` et `vite.config.ts` n'est pas vérifié par TypeScript.
+
 ## Prochaine action
 
 Attendre le « go » d'Antoine pour l'étape 2. Relire `PROMPT.md` section 6 et notes `kudu.md` / `mole.md` (sections indiquées).
