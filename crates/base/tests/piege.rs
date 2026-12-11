@@ -1445,18 +1445,27 @@ fn la_liste_d_acces_de_la_cle_est_relue() {
     let key = key_file(&fixture.journal);
     assert_eq!(fs::metadata(&key).unwrap().len(), 32);
     let text = key.to_string_lossy();
-    let plain = text.trim_start_matches(r"\\?\").replace('\'', "''");
-    let script = format!(
-        "$acl = Get-Acl -LiteralPath '{plain}'; \
-         $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; \
-         Write-Output \"ME=$me\"; \
-         Write-Output (\"PROTECTED=\" + $acl.AreAccessRulesProtected); \
-         foreach ($ace in $acl.Access) {{ \
-           $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value; \
-           Write-Output (\"ACE=\" + $sid + \"|\" + $ace.FileSystemRights + \"|\" + $ace.IsInherited + \"|\" + $ace.AccessControlType) \
-         }}"
-    );
-    let output = powershell(&script);
+    let plain = text.trim_start_matches(r"\\?\").to_string();
+    let script_path = fixture.jail.place("acl.ps1").expect("script");
+    fs::write(
+        &script_path,
+        r#"param([Parameter(Mandatory = $true)][string]$Path)
+$ErrorActionPreference = 'Stop'
+Write-Output "PATH=$Path"
+if (Test-Path -LiteralPath $Path) { Write-Output "EXISTS=True" } else { Write-Output "EXISTS=False" }
+$acl = Get-Acl -LiteralPath $Path
+$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+Write-Output "ME=$me"
+if ($acl.AreAccessRulesProtected) { Write-Output "PROTECTED=True" } else { Write-Output "PROTECTED=False" }
+foreach ($ace in @($acl.Access)) {
+    $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    Write-Output ("ACE=" + $sid + "|" + $ace.FileSystemRights + "|" + $ace.IsInherited + "|" + $ace.AccessControlType)
+}
+"#,
+    )
+    .expect("write script");
+    let script = script_path.to_str().expect("script path");
+    let output = powershell(&["-File", script, "-Path", &plain]);
     let mut me = None;
     let mut protected = false;
     let mut aces = Vec::new();
@@ -1485,10 +1494,12 @@ fn la_liste_d_acces_de_la_cle_est_relue() {
 }
 
 #[cfg(windows)]
-fn powershell(script: &str) -> String {
+fn powershell(args: &[&str]) -> String {
+    let mut command = vec!["-NoProfile", "-NonInteractive"];
+    command.extend_from_slice(args);
     let output = tool(
         r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-Command", script],
+        &command,
     );
     String::from_utf8_lossy(&output.stdout).to_string()
 }

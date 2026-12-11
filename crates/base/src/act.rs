@@ -1622,7 +1622,8 @@ fn restrict_key(path: &Path) -> io::Result<()> {
     let text = path.to_string_lossy();
     let plain = text.trim_start_matches(r"\\?\");
     // The star tells icacls this is a SID, not an account name.
-    let grant = format!("*{sid}:(R,W)");
+    // RC is read-control: without it the access list itself cannot be read back.
+    let grant = format!("*{sid}:(R,W,RC)");
     run_bounded(
         r"C:\Windows\System32\icacls.exe",
         &[plain, "/inheritance:r", "/grant:r", &grant],
