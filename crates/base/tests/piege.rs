@@ -1495,7 +1495,12 @@ foreach ($ace in @($acl.Access)) {
 
 #[cfg(windows)]
 fn powershell(args: &[&str]) -> String {
-    let mut command = vec!["-NoProfile", "-NonInteractive"];
+    let mut command = vec![
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+    ];
     command.extend_from_slice(args);
     let output = tool(
         r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
