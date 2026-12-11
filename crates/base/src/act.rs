@@ -894,7 +894,7 @@ fn known_system_trash(candidate: &Candidate, options: &ExecuteOptions<'_>) -> Op
     {
         let source = Path::new(candidate.path.as_deref()?);
         let name = source.file_name()?.to_str()?;
-        return linux_trash_file(options.trash_dir, name);
+        linux_trash_file(options.trash_dir, name)
     }
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     {
