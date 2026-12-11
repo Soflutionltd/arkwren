@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/core",
+    "crates/security",
+    "crates/service",
+    "crates/cli",
+    "crates/app/src-tauri",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+authors = ["Soflution"]
+rust-version = "1.100.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
