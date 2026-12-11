@@ -764,6 +764,132 @@ fn p11_autre_volume() {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn un_drapeau_utilisateur_est_copie() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    let path = fixture.file.to_str().expect("path");
+    tool("/usr/bin/chflags", &["hidden,nodump", path]);
+    make_old(&fixture.file);
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = report.entries[0].destination.clone().expect("destination");
+    let listing = tool("/bin/ls", &["-lO", &destination]);
+    let text = String::from_utf8_lossy(&listing.stdout);
+    assert!(text.contains("hidden"), "{text}");
+    assert!(text.contains("nodump"), "{text}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn une_regle_d_acces_est_copiee() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    let path = fixture.file.to_str().expect("path");
+    tool("/bin/chmod", &["+a", "group:staff deny execute", path]);
+    make_old(&fixture.file);
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = report.entries[0].destination.clone().expect("destination");
+    let listing = tool("/bin/ls", &["-le", &destination]);
+    let text = String::from_utf8_lossy(&listing.stdout);
+    assert!(text.contains("group:staff deny execute"), "{text}");
+}
+
+#[cfg(windows)]
+#[test]
+fn une_entree_posee_sur_le_fichier_laisse_loriginal() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    let text = fixture.file.to_string_lossy();
+    let plain = text.trim_start_matches(r"\\?\").to_string();
+    tool(
+        r"C:\Windows\System32\icacls.exe",
+        &[&plain, "/deny", "*S-1-1-0:(W)"],
+    );
+    make_old(&fixture.file);
+    let bytes = fs::read(&fixture.file).expect("bytes");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(report.entries[0].result, "kept", "{:?}", report.entries[0]);
+    assert_eq!(report.entries[0].reason.as_deref(), Some("acl"));
+    assert_eq!(fs::read(&fixture.file).expect("source"), bytes);
+}
+
+#[cfg(windows)]
+#[test]
+fn la_copie_n_est_pas_plus_ouverte() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).expect("trash");
+    fs::create_dir_all(&fixture.vault).expect("vault");
+    make_old(&fixture.file);
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = report.entries[0].destination.clone().expect("destination");
+    let script_path = fixture.jail.place("copy-acl.ps1").expect("script");
+    fs::write(
+        &script_path,
+        r#"param([Parameter(Mandatory = $true)][string]$Path)
+$ErrorActionPreference = 'Stop'
+$acl = Get-Acl -LiteralPath $Path
+$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+Write-Output "ME=$me"
+foreach ($ace in @($acl.Access)) {
+    $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    Write-Output ("ACE=" + $sid)
+}
+"#,
+    )
+    .expect("write script");
+    let script = script_path.to_str().expect("script path");
+    let output = powershell(&["-File", script, "-Path", &destination]);
+    let mut me = None;
+    let mut aces = Vec::new();
+    for line in output.lines() {
+        if let Some(value) = line.strip_prefix("ME=") {
+            me = Some(value.trim().to_string());
+        } else if let Some(value) = line.strip_prefix("ACE=") {
+            aces.push(value.trim().to_string());
+        }
+    }
+    let me = me.expect("current sid");
+    assert!(!aces.is_empty(), "{output}");
+    for sid in &aces {
+        assert_eq!(sid, &me, "copy is open to someone else:\n{output}");
+    }
+}
+
 /// A full destination must not keep a short copy, and the source stays whole.
 #[test]
 fn une_copie_coupee_a_l_aller_garde_la_source() {

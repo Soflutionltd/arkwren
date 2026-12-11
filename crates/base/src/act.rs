@@ -718,6 +718,11 @@ fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) 
             Ok(_) | Err(_) => Place::Abort("arrival-mismatch".to_string(), Some(destination)),
         },
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            // The other volume's inherited rights can be wider than the
+            // source. The destination folder is limited to this user first.
+            if let Err(error) = limit_destination(directory) {
+                return Place::Kept(format!("backup-failed: {error}"));
+            }
             copy_then_remove(path, &destination)
         }
         Err(error) => Place::Kept(format!("backup-failed: {error}")),
@@ -1448,7 +1453,10 @@ fn append_entry(
         reason: entry.reason.clone(),
         destination: entry.destination.clone(),
         content,
-        mode: described.and_then(|path| current_mode(path).ok().flatten()),
+        // The receipt keeps the mode of the original. A filesystem that adds
+        // bits of its own, such as exFAT, must not replace that mode.
+        mode: recorded_source_mode(options.journal_path, &entry.id)
+            .or_else(|| described.and_then(|path| current_mode(path).ok().flatten())),
         modified_ns: described.and_then(|path| current_modified_ns(path).ok().flatten()),
         readonly: described.and_then(|path| current_readonly(path).ok().flatten()),
         identity_device: candidate.identity.map(|identity| identity.device),
@@ -1649,6 +1657,36 @@ fn restrict_key(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
+fn restrict_directory(directory: &Path) -> io::Result<()> {
+    let sid = current_user_sid()?;
+    let script_path = directory.join(format!(".arkwren-dir-{}.ps1", std::process::id()));
+    std::fs::write(&script_path, DIR_ACCESS_SCRIPT)?;
+    let script = script_path.to_string_lossy();
+    let script_plain = script.trim_start_matches(r"\\?\");
+    let folder = directory.to_string_lossy();
+    let plain = folder.trim_start_matches(r"\\?\");
+    let result = run_command(
+        r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            script_plain,
+            "-Path",
+            plain,
+            "-Sid",
+            &sid,
+        ],
+        &["PSModulePath"],
+        30,
+    );
+    let _ = internal_files::erase_one(&script_path);
+    result.map(|_| ())
+}
+
+#[cfg(windows)]
 fn current_user_sid() -> io::Result<String> {
     let output = run_bounded(
         r"C:\Windows\System32\whoami.exe",
@@ -1677,6 +1715,27 @@ $identity = New-Object System.Security.Principal.SecurityIdentifier $Sid
 $rights = [System.Security.AccessControl.FileSystemRights]'Read, Write, Synchronize'
 $allow = [System.Security.AccessControl.AccessControlType]::Allow
 $entry = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, $rights, $allow)
+$acl.AddAccessRule($entry)
+Set-Acl -LiteralPath $Path -AclObject $acl
+"#;
+
+#[cfg(windows)]
+const DIR_ACCESS_SCRIPT: &str = r#"param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$Sid
+)
+$ErrorActionPreference = 'Stop'
+$acl = Get-Acl -LiteralPath $Path
+$acl.SetAccessRuleProtection($true, $false)
+foreach ($rule in @($acl.Access)) {
+    $acl.PurgeAccessRules($rule.IdentityReference)
+}
+$identity = New-Object System.Security.Principal.SecurityIdentifier $Sid
+$rights = [System.Security.AccessControl.FileSystemRights]'FullControl'
+$inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+$none = [System.Security.AccessControl.PropagationFlags]::None
+$allow = [System.Security.AccessControl.AccessControlType]::Allow
+$entry = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, $rights, $inherit, $none, $allow)
 $acl.AddAccessRule($entry)
 Set-Acl -LiteralPath $Path -AclObject $acl
 "#;
@@ -2389,6 +2448,10 @@ fn copy_tree_at(source: &Path, destination: &Path, exclusive: bool) -> io::Resul
     }
     if meta.is_dir() {
         fs::create_dir(destination)?;
+        // Private until the real mode is applied, so the copy is not open
+        // while its children are still being written.
+        #[cfg(unix)]
+        set_mode(destination, 0o700)?;
         for entry in fs::read_dir(source)? {
             let entry = entry?;
             if let Err(error) = copy_tree_at(
@@ -2402,14 +2465,7 @@ fn copy_tree_at(source: &Path, destination: &Path, exclusive: bool) -> io::Resul
         }
     } else if meta.is_file() {
         let mut input = open_read(source)?;
-        let mut output = if exclusive {
-            File::options()
-                .write(true)
-                .create_new(true)
-                .open(destination)?
-        } else {
-            File::create(destination)?
-        };
+        let mut output = create_private(destination, exclusive)?;
         if let Err(error) = io::copy(&mut input, &mut output) {
             if exclusive {
                 let _ = delete_tree(destination);
@@ -2432,18 +2488,188 @@ fn copy_tree_at(source: &Path, destination: &Path, exclusive: bool) -> io::Resul
     Ok(())
 }
 
+fn create_private(destination: &Path, exclusive: bool) -> io::Result<File> {
+    let mut options = File::options();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Owner-only until the original mode is applied below.
+        options.mode(0o600);
+    }
+    if exclusive {
+        options.create_new(true);
+    } else {
+        options.create(true).truncate(true);
+    }
+    options.open(destination)
+}
+
+fn recorded_source_mode(journal: &Path, id: &str) -> Option<u32> {
+    let text = internal_files::read_text(journal).ok()?;
+    let mut mode = None;
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(record) = serde_json::from_str::<JournalLine>(line) else {
+            continue;
+        };
+        if record.id == id && record.result == "intended" {
+            mode = record.mode;
+        }
+    }
+    mode
+}
+
+/// The copy must still carry every permission bit of the original. Bits the
+/// filesystem adds on its own are not a loss.
+fn mode_carried(source: u32, copy: u32) -> bool {
+    let source = source & 0o7777;
+    let copy = copy & 0o7777;
+    source & copy == source
+}
+
 fn copy_metadata(source: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(unix)]
     copy_xattrs(source, destination)?;
     if let Some(mode) = current_mode(source)? {
         set_mode(destination, mode)?;
+        let copied = current_mode(destination)?.unwrap_or(0);
+        if !mode_carried(mode, copied) {
+            return Err(io::Error::other("copied permissions are narrower"));
+        }
     }
     let meta = fs::symlink_metadata(source)?;
     #[cfg(windows)]
     set_readonly(destination, meta.permissions().readonly())?;
     let modified = meta.modified()?;
     let accessed = meta.accessed().unwrap_or(modified);
-    apply_times(destination, accessed, modified)
+    apply_times(destination, accessed, modified)?;
+    #[cfg(target_os = "macos")]
+    {
+        copy_user_flags(source, destination)?;
+        copy_access_rules(source, destination)?;
+    }
+    Ok(())
+}
+
+fn limit_destination(directory: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        restrict_directory(directory)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = directory;
+        Ok(())
+    }
+}
+
+/// Lines printed by `ls -le`. The index is discarded. A permission line such
+/// as the file's own mode does not start with that index.
+#[cfg(any(test, target_os = "macos"))]
+fn access_rules(listing: &str) -> Vec<String> {
+    listing
+        .lines()
+        .filter_map(|line| {
+            let (index, rule) = line.trim().split_once(':')?;
+            if index.chars().all(|character| character.is_ascii_digit()) {
+                let rule = rule.trim();
+                if rule.is_empty() {
+                    None
+                } else {
+                    Some(rule.to_string())
+                }
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn rules_carried(source: &[String], copy: &[String]) -> bool {
+    source
+        .iter()
+        .all(|rule| copy.iter().any(|found| found == rule))
+}
+
+#[cfg(target_os = "macos")]
+fn copy_user_flags(source: &Path, destination: &Path) -> io::Result<()> {
+    let wanted = user_flags(source)?;
+    let octal = format!("{:o}", wanted);
+    run_macos(
+        "/usr/bin/chflags",
+        &[std::ffi::OsStr::new(&octal), destination.as_os_str()],
+    )?;
+    let copied = user_flags(destination)?;
+    if wanted & copied != wanted {
+        return Err(io::Error::other("copied flags lost a user flag"));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn user_flags(path: &Path) -> io::Result<u32> {
+    use std::os::macos::fs::MetadataExt;
+    // Owner flags. Compression, tracking and the data vault are set by the
+    // system, so a copy is not refused for carrying or lacking them.
+    const USER_SET_FLAGS: u32 = 0x0000_0001 | 0x0000_0002 | 0x0000_0004 | 0x0000_0008 | 0x0000_8000;
+    Ok(fs::symlink_metadata(path)?.st_flags() & USER_SET_FLAGS)
+}
+
+#[cfg(target_os = "macos")]
+fn copy_access_rules(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::ffi::OsStr;
+    let source_text = run_macos("/bin/ls", &[OsStr::new("-le"), source.as_os_str()])?;
+    let rules = access_rules(&source_text);
+    for rule in &rules {
+        run_macos(
+            "/bin/chmod",
+            &[OsStr::new("+a"), OsStr::new(rule), destination.as_os_str()],
+        )?;
+    }
+    let copied = access_rules(&run_macos(
+        "/bin/ls",
+        &[OsStr::new("-le"), destination.as_os_str()],
+    )?);
+    if !rules_carried(&rules, &copied) {
+        return Err(io::Error::other("copied access list lost a rule"));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn run_macos(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<String> {
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let started = std::time::Instant::now();
+    loop {
+        if started.elapsed() > std::time::Duration::from_secs(10) {
+            let _ = child.kill();
+            return Err(io::Error::other(format!("{program} exceeded 10 seconds")));
+        }
+        match child.try_wait()? {
+            Some(status) => {
+                let output = child.wait_with_output()?;
+                if status.success() {
+                    return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+                }
+                let note = format!(
+                    "{} {}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                let note: String = note.chars().take(200).collect();
+                return Err(io::Error::other(format!("{program} failed: {note}")));
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    }
 }
 
 fn apply_times(path: &Path, accessed: SystemTime, modified: SystemTime) -> io::Result<()> {
@@ -2575,6 +2801,43 @@ mod tests {
         let text = serde_json::json!({ "reason": "line\nbreak\u{0001}" }).to_string();
         assert!(!text.contains('\n'));
         assert!(text.contains("\\n"));
+    }
+
+    #[test]
+    fn the_receipt_keeps_the_original_mode() {
+        let directory = std::env::temp_dir().join(format!(
+            "arkwren-mode-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir(&directory).expect("dir");
+        let journal = directory.join("journal.jsonl");
+        std::fs::write(
+            &journal,
+            "{\"at\":1,\"id\":\"1\",\"rule\":\"r\",\"path\":\"/a\",\"bytes\":1,\"disposal\":\"trash\",\"result\":\"intended\",\"reason\":null,\"destination\":null,\"content\":null,\"mode\":384,\"modified_ns\":null,\"readonly\":null}\n{\"at\":2,\"id\":\"1\",\"rule\":\"r\",\"path\":\"/a\",\"bytes\":1,\"disposal\":\"trash\",\"result\":\"intended\",\"reason\":null,\"destination\":null,\"content\":null,\"mode\":448,\"modified_ns\":null,\"readonly\":null}\n",
+        )
+        .expect("journal");
+        assert_eq!(super::recorded_source_mode(&journal, "1"), Some(448));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn copied_permissions_keep_the_original_bits() {
+        assert!(super::mode_carried(0o600, 0o700));
+        assert!(super::mode_carried(0o644, 0o644));
+        assert!(!super::mode_carried(0o644, 0o600));
+    }
+
+    #[test]
+    fn an_access_rule_line_is_kept() {
+        let listing = "-rw-r--r--  1 user staff 1 Dec 11 21:00 file\n 0: group:staff deny write\n";
+        assert_eq!(
+            super::access_rules(listing),
+            vec!["group:staff deny write".to_string()]
+        );
     }
 
     #[test]
