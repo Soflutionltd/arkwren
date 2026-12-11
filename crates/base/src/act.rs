@@ -907,35 +907,42 @@ fn collect_matches(root: &Path, line: &JournalLine, found: &mut Vec<PathBuf>) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn trash_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(users) = fs::read_dir("/Users") {
-            for user in users.flatten() {
-                let trash = user.path().join(".Trash");
-                if let Ok(meta) = fs::symlink_metadata(&trash)
-                    && meta.is_dir()
-                    && !meta.file_type().is_symlink()
-                {
-                    roots.push(trash);
-                }
-            }
-        }
-    }
-    #[cfg(windows)]
-    {
-        if let Ok(items) = trash::os_limited::list() {
-            for item in items {
-                if let Some(parent) = Path::new(&item.id).parent()
-                    && !roots.iter().any(|root| root == parent)
-                {
-                    roots.push(parent.to_path_buf());
-                }
+    if let Ok(users) = fs::read_dir("/Users") {
+        for user in users.flatten() {
+            let trash = user.path().join(".Trash");
+            if let Ok(meta) = fs::symlink_metadata(&trash)
+                && meta.is_dir()
+                && !meta.file_type().is_symlink()
+            {
+                roots.push(trash);
             }
         }
     }
     roots
+}
+
+#[cfg(windows)]
+fn trash_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(items) = trash::os_limited::list() {
+        for item in items {
+            if let Some(parent) = Path::new(&item.id).parent()
+                && !roots.iter().any(|root| root == parent)
+            {
+                roots.push(parent.to_path_buf());
+            }
+        }
+    }
+    roots
+}
+
+/// Linux trash has no single path on the receipt. The intention stays open.
+#[cfg(not(any(target_os = "macos", windows)))]
+fn trash_roots() -> Vec<PathBuf> {
+    Vec::new()
 }
 
 fn destination_name(candidate: &Candidate, path: &Path) -> String {

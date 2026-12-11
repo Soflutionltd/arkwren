@@ -35,7 +35,7 @@
 | Reprise 4, ligne coupée | `d41eb68` | tests locaux, `q03` |
 | Reprise 5, reçus purgés | `812d16b` | tests locaux, `q04` |
 | Clippy Windows sur le journal | `5a9eaa1` | run vert `48778372422`, trois systèmes |
-| Relecture, points 5 et 18 | ce commit | tests locaux, `q02`, `p10`, disque. CI pas encore relue |
+| Relecture, points 5 et 18 | `56a6fec` | macOS et Windows verts sur `48784568619`. Linux Clippy : `mut` inutile, corrigé ensuite |
 
 ## CI
 
