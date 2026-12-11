@@ -142,11 +142,12 @@ L'étape 2 n'est pas validée. Les points 1 à 6, 10, 11 et 18 sont écrits. Les
 L'ordre est dans `GO-SEPT-TROUS.md`. Cinq envois. L'étape 3 n'est pas commencée.
 
 - Envoi 1 : une ligne relue est vérifiée avant d'être signée, dans la reprise et dans l'archive des reçus. Un cache recréé répond qu'un fichier est déjà là. Une intention dont le fichier est introuvable n'est plus « rien à restaurer ». Linux écrit la destination `files/<nom>` avant le déplacement. macOS cherche dans la corbeille du dossier personnel reçu, pas dans `/Users`. Une copie entre volumes écrit l'empreinte avant d'effacer l'original. Chaque restauration rejoue les chemins protégés avec le dossier personnel de l'appelant. `p10` change le fichier avant le déplacement : l'ancienne attente de 1,5 s partait après la fin. Le run `48819167650` (`67a0c6`) est vert sur les trois systèmes.
-- Envoi 2 : une restauration depuis un autre volume copie à côté de l'origine, sous un nom créé sans remplacer, contrôle, synchronise, puis renomme sans remplacer. Un échec efface ce temporaire, pas un fichier déjà présent. Linux : la CI monte un petit volume et passe son chemin. S'il manque, le test échoue. CI pas encore lue.
+- Envoi 2 : une restauration depuis un autre volume copie à côté de l'origine, sous un nom créé sans remplacer, contrôle, synchronise, puis renomme sans remplacer. Un échec efface ce temporaire, pas un fichier déjà présent. Linux : la CI monte un petit volume et passe son chemin. S'il manque, le test échoue. Le run `48823480164` (`48e42ab`) est vert sur les trois systèmes.
+- Envoi 3 : une clé qui n'a pas 32 octets compte comme absente, trop longue comprise. Sans historique, une clé abîmée est remplacée. Avec un journal, elle ne l'est jamais. Sous Windows le fichier est créé vide, restreint par l'identifiant de sécurité, puis la clé est écrite. CI pas encore lue.
 
 ## Prochaine action
 
-Attendre une CI verte sur les trois systèmes pour l'envoi 2, puis l'envoi 3. Pas d'étape 3.
+Attendre une CI verte sur les trois systèmes pour l'envoi 3, puis l'envoi 4. Pas d'étape 3.
 
 ## Vérifier
 

@@ -1366,6 +1366,133 @@ fn la_cle_nest_lisible_que_par_l_utilisateur() {
     assert_eq!(mode, 0o600);
 }
 
+/// A key that is not 32 bytes is ignored. While a journal exists it is not
+/// replaced, and a confirmed restore still works.
+#[test]
+fn une_cle_abimee_avec_historique_n_est_pas_remplacee() {
+    for length in [0usize, 5, 64] {
+        let fixture = prepare("a.txt");
+        let (mut plan, id) = one(&fixture);
+        let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+        let origin = report.entries[0].path.clone();
+        let destination = report.entries[0].destination.clone().expect("destination");
+        let key = key_file(&fixture.journal);
+        fs::write(&key, vec![1u8; length]).unwrap();
+        let missing = restore(&fixture.journal, &id, &fixture.home);
+        assert!(
+            matches!(missing, Err(RestoreError::Unsealed)),
+            "length {length}: {missing:?}"
+        );
+        let restored =
+            restore_acknowledged(&fixture.journal, &id, &origin, &destination, &fixture.home)
+                .unwrap_or_else(|error| panic!("length {length}: {error:?}"));
+        assert_eq!(restored.result, "restored");
+        fs::write(&fixture.file, b"encore").unwrap();
+        make_old(&fixture.file);
+        let (mut plan, id) = one(&fixture);
+        let again = go(&fixture, &mut plan, &id, SystemTime::now(), false)
+            .unwrap_or_else(|error| panic!("length {length}: {error:?}"));
+        assert_eq!(again.entries[0].result, "moved", "{again:?}");
+        assert_eq!(
+            fs::metadata(&key).unwrap().len(),
+            length as u64,
+            "length {length} was replaced"
+        );
+    }
+}
+
+/// A damaged key before any receipt is replaced, otherwise the first launch
+/// would stay unsigned forever.
+#[test]
+fn une_cle_abimee_sans_historique_est_creee() {
+    for length in [0usize, 5, 64] {
+        let fixture = prepare("a.txt");
+        let key = key_file(&fixture.journal);
+        fs::write(&key, vec![9u8; length]).unwrap();
+        let (mut plan, id) = one(&fixture);
+        let report = go(&fixture, &mut plan, &id, SystemTime::now(), false)
+            .unwrap_or_else(|error| panic!("length {length}: {error:?}"));
+        assert_eq!(report.entries[0].result, "moved", "{report:?}");
+        assert_eq!(fs::metadata(&key).unwrap().len(), 32, "length {length}");
+        let restored = restore(&fixture.journal, &id, &fixture.home)
+            .unwrap_or_else(|error| panic!("length {length}: {error:?}"));
+        assert_eq!(restored.result, "restored");
+    }
+}
+
+/// Removing the key after a move must not mint a replacement on the next cleanup.
+#[test]
+fn une_cle_effacee_n_est_pas_recreee() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let key = key_file(&fixture.journal);
+    fs::remove_file(&key).unwrap();
+    fs::write(&fixture.file, b"new").unwrap();
+    make_old(&fixture.file);
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    assert_eq!(report.entries[0].result, "moved", "{report:?}");
+    assert!(!key.exists(), "a replacement key was created");
+}
+
+#[cfg(windows)]
+#[test]
+fn la_liste_d_acces_de_la_cle_est_relue() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let key = key_file(&fixture.journal);
+    assert_eq!(fs::metadata(&key).unwrap().len(), 32);
+    let text = key.to_string_lossy();
+    let plain = text.trim_start_matches(r"\\?\").replace('\'', "''");
+    let script = format!(
+        "$acl = Get-Acl -LiteralPath '{plain}'; \
+         $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; \
+         Write-Output \"ME=$me\"; \
+         Write-Output (\"PROTECTED=\" + $acl.AreAccessRulesProtected); \
+         foreach ($ace in $acl.Access) {{ \
+           $sid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value; \
+           Write-Output (\"ACE=\" + $sid + \"|\" + $ace.FileSystemRights + \"|\" + $ace.IsInherited + \"|\" + $ace.AccessControlType) \
+         }}"
+    );
+    let output = powershell(&script);
+    let mut me = None;
+    let mut protected = false;
+    let mut aces = Vec::new();
+    for line in output.lines() {
+        if let Some(value) = line.strip_prefix("ME=") {
+            me = Some(value.trim().to_string());
+        } else if let Some(value) = line.strip_prefix("PROTECTED=") {
+            protected = value.trim().eq_ignore_ascii_case("True");
+        } else if let Some(value) = line.strip_prefix("ACE=") {
+            aces.push(value.trim().to_string());
+        }
+    }
+    let me = me.expect("current sid");
+    assert!(protected, "inheritance was left on:\n{output}");
+    assert!(!aces.is_empty(), "no access entry:\n{output}");
+    for ace in &aces {
+        let mut parts = ace.split('|');
+        let sid = parts.next().unwrap_or("");
+        let _rights = parts.next().unwrap_or("");
+        let inherited = parts.next().unwrap_or("");
+        let kind = parts.next().unwrap_or("");
+        assert_eq!(sid, me, "entry is not the current user:\n{output}");
+        assert_eq!(inherited, "False", "entry is inherited:\n{output}");
+        assert_eq!(kind, "Allow", "entry is not a grant:\n{output}");
+    }
+}
+
+#[cfg(windows)]
+fn powershell(script: &str) -> String {
+    let output = tool(
+        r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        &["-NoProfile", "-NonInteractive", "-Command", script],
+    );
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
 fn key_file(journal: &Path) -> PathBuf {
     let name = journal.file_name().expect("name").to_string_lossy();
     journal.with_file_name(format!("{name}.key"))

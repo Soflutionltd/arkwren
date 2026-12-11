@@ -1478,9 +1478,11 @@ fn write_journal_line(path: &Path, line: &JournalLine) -> io::Result<()> {
     let key = match read_key(path)? {
         KeyFile::Present(key) => key,
         KeyFile::Absent => {
-            // A missing key is not replaced while a journal already exists:
-            // a new key would make the old files unrestorable. The line stays
-            // unsigned, and bringing the file back needs a separate confirmation.
+            // A missing or damaged key is not replaced while a journal already
+            // exists: a new key would make the old files unrestorable. The line
+            // stays unsigned, and bringing the file back needs a confirmation.
+            // With no history yet, a short or overlong file is only a crash on
+            // the first launch, so a real key is created.
             if history_started(path)? {
                 let mut unsigned = line.clone();
                 unsigned.mac = None;
@@ -1489,6 +1491,10 @@ fn write_journal_line(path: &Path, line: &JournalLine) -> io::Result<()> {
                     return Err(io::Error::other("journal line contains a raw break"));
                 }
                 return internal_files::append_line(path, &text);
+            }
+            let key_file = key_path(path);
+            if fs::symlink_metadata(&key_file).is_ok() {
+                internal_files::erase_one(&key_file)?;
             }
             create_key(path)?
         }
@@ -1535,7 +1541,8 @@ fn read_key(path: &Path) -> io::Result<KeyFile> {
             key.copy_from_slice(&bytes);
             Ok(KeyFile::Present(key))
         }
-        Ok(_) => Err(io::Error::other("receipt key has the wrong length")),
+        // Any other length, including a longer file, is not a key.
+        Ok(_) => Ok(KeyFile::Absent),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(KeyFile::Absent),
         Err(error) => Err(error),
     }
@@ -1587,11 +1594,22 @@ fn write_key_file(path: &Path, key: &[u8]) -> io::Result<()> {
 
 #[cfg(windows)]
 fn write_key_file(path: &Path, key: &[u8]) -> io::Result<()> {
-    let mut file = File::options().write(true).create_new(true).open(path)?;
-    file.write_all(key)?;
+    // The bytes are written only after the access list is restricted, so a
+    // crash in between leaves an empty file, not a readable key.
+    let file = File::options().write(true).create_new(true).open(path)?;
     file.sync_all()?;
     drop(file);
     if let Err(error) = restrict_key(path) {
+        let _ = internal_files::erase_one(path);
+        return Err(error);
+    }
+    let wrote = (|| {
+        let mut file = File::options().write(true).open(path)?;
+        file.write_all(key)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = wrote {
         let _ = internal_files::erase_one(path);
         return Err(error);
     }
@@ -1600,14 +1618,51 @@ fn write_key_file(path: &Path, key: &[u8]) -> io::Result<()> {
 
 #[cfg(windows)]
 fn restrict_key(path: &Path) -> io::Result<()> {
-    let user = std::env::var("USERNAME").map_err(|_| io::Error::other("user name is missing"))?;
+    let sid = current_user_sid()?;
     let text = path.to_string_lossy();
     let plain = text.trim_start_matches(r"\\?\");
-    let mut child = std::process::Command::new(r"C:\Windows\System32\icacls.exe")
-        .arg(plain)
-        .arg("/inheritance:r")
-        .arg("/grant:r")
-        .arg(format!("{user}:(R,W)"))
+    // The star tells icacls this is a SID, not an account name.
+    let grant = format!("*{sid}:(R,W)");
+    run_bounded(
+        r"C:\Windows\System32\icacls.exe",
+        &[plain, "/inheritance:r", "/grant:r", &grant],
+    )?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn current_user_sid() -> io::Result<String> {
+    let output = run_bounded(
+        r"C:\Windows\System32\whoami.exe",
+        &["/user", "/fo", "csv", "/nh"],
+    )?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.split(|symbol: char| symbol == '"' || symbol == ',' || symbol == '\n' || symbol == '\r')
+        .map(str::trim)
+        .find(|token| is_sid(token))
+        .map(str::to_string)
+        .ok_or_else(|| io::Error::other("user sid is missing"))
+}
+
+#[cfg(windows)]
+fn is_sid(token: &str) -> bool {
+    let Some(rest) = token.strip_prefix("S-1-") else {
+        return false;
+    };
+    let mut count = 0u32;
+    for part in rest.split('-') {
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+            return false;
+        }
+        count += 1;
+    }
+    count >= 2
+}
+
+#[cfg(windows)]
+fn run_bounded(program: &str, args: &[&str]) -> io::Result<std::process::Output> {
+    let mut child = std::process::Command::new(program)
+        .args(args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()?;
@@ -1615,15 +1670,17 @@ fn restrict_key(path: &Path) -> io::Result<()> {
     loop {
         if started.elapsed() > std::time::Duration::from_secs(10) {
             let _ = child.kill();
-            return Err(io::Error::other("icacls exceeded 10 seconds"));
+            return Err(io::Error::other(format!("{program} exceeded 10 seconds")));
         }
         match child.try_wait()? {
-            Some(status) if status.success() => return Ok(()),
-            Some(_) => {
+            Some(status) => {
                 let output = child.wait_with_output()?;
+                if status.success() {
+                    return Ok(output);
+                }
                 let note = String::from_utf8_lossy(&output.stderr);
                 let note: String = note.chars().take(200).collect();
-                return Err(io::Error::other(format!("icacls refused the key: {note}")));
+                return Err(io::Error::other(format!("{program} failed: {note}")));
             }
             None => std::thread::sleep(std::time::Duration::from_millis(20)),
         }
