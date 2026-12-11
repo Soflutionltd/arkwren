@@ -137,9 +137,15 @@ L'étape 2 n'est pas validée. Les points 1 à 6, 10, 11 et 18 sont écrits. Les
 - Point 10 : la liste du plan, son empreinte et sa clé ne sont plus modifiables de l'extérieur. La lecture de la liste reste possible. Le mode (corbeille, coffre, suppression) et le nom de destination se choisissent avant le jeton, et entrent dans l'empreinte. À l'exécution, l'empreinte est recalculée : un jeton émis avant ce choix est refusé, et le fichier reste. Le dossier de corbeille vient toujours des options d'exécution. `p05` ne compile plus s'il écrit dans la liste, et un test public change le mode après le jeton. Couvert par le run vert `48799657014`.
 - Point 11 : avant de ramener un fichier, on vérifie que c'est le même à destination, et que le chemin d'origine est encore dans le dossier accepté. Chaque ligne est signée avec une clé à côté du journal, lisible par l'utilisateur seul, créée une fois, et jamais recréée tant qu'un journal existe. `p09` : un contenu remplacé en corbeille n'est pas reposé, et l'original n'existe pas. `p15` : un journal modifié pour viser un autre chemin ne crée pas ce chemin. Une clé absente n'empêche pas la restauration, après une confirmation qui répète l'origine et la destination. La signature détecte une altération. Elle ne protège pas contre un programme du même utilisateur, qui peut lire la clé. Le run `48802907370` (`09ebf0b`) est vert sur macOS et Linux, rouge sur Windows : `p15` cherchait le chemin brut dans le JSON, où les barres obliques inverses sont échappées, donc le journal n'était pas modifié. `84a6b9c` réécrit le chemin dans sa forme JSON. Le run `48805119954` est vert sur les trois systèmes. Sur Windows, `icacls` a accepté la clé (sinon aucun déplacement n'aurait abouti). Le test du mode `0600` ne tourne que sur Unix : le détail de la liste d'accès Windows n'est pas affirmé.
 
+## Sept trous
+
+L'ordre est dans `GO-SEPT-TROUS.md`. Cinq envois. L'étape 3 n'est pas commencée.
+
+- Envoi 1 : une ligne relue est vérifiée avant d'être signée, dans la reprise et dans l'archive des reçus. Un cache recréé répond qu'un fichier est déjà là. Une intention dont le fichier est introuvable n'est plus « rien à restaurer ». Linux écrit la destination `files/<nom>` avant le déplacement. macOS cherche dans la corbeille du dossier personnel reçu, pas dans `/Users`. Une copie entre volumes écrit l'empreinte avant d'effacer l'original. Chaque restauration rejoue les chemins protégés avec le dossier personnel de l'appelant. `p10` change le fichier avant le déplacement : l'ancienne attente de 1,5 s partait après la fin. CI pas encore lue.
+
 ## Prochaine action
 
-Arrêt. L'étape 2 n'est pas validée. Les points 7 à 9, 12 à 17, 19 et 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
+Attendre une CI verte sur les trois systèmes pour l'envoi 1, puis l'envoi 2. Pas d'étape 3.
 
 ## Vérifier
 

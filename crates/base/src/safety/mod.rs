@@ -11,6 +11,7 @@ pub use bugs::{
     installer_name_matches, may_treat_as_uninstalled, mono_redist_hit, nested_mount_blocks,
     orphan_candidate, presence_from_probe, require_bool,
 };
+pub(crate) use check::protected_place;
 pub use check::{FsFacts, PathReview, Refusal, Verdict, review_path};
 pub use exclusions::{ExclusionError, read_exclusions};
 pub use expand::{EnvMap, ExpandError, expand_scope, rule_root_template, user_environment};

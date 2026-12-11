@@ -24,7 +24,7 @@ use crate::internal_files;
 use crate::plan::{Candidate, Disposal, FileIdentity, Plan, TokenError, file_identity};
 use crate::safety::{
     BackupOutcome, PathReview, action_allowed_after_backup, host_os, inspect_path,
-    nested_mount_blocks, review_path,
+    nested_mount_blocks, protected_place, review_path,
 };
 
 const JOURNAL_ROTATE_AT: u64 = 1024 * 1024;
@@ -100,6 +100,8 @@ pub enum RestoreError {
     /// The path is outside the scope that was accepted, or the confirmation
     /// does not repeat the origin and the destination.
     Refused,
+    /// An intention is still open and the file has not been found.
+    Unconfirmed,
     Io(io::Error),
 }
 
@@ -112,6 +114,7 @@ impl std::fmt::Display for RestoreError {
             Self::Altered => write!(formatter, "the receipt was altered"),
             Self::Unsealed => write!(formatter, "the receipt key is missing"),
             Self::Refused => write!(formatter, "the original path is not allowed"),
+            Self::Unconfirmed => write!(formatter, "the move is not confirmed"),
             Self::Io(error) => write!(formatter, "{error}"),
         }
     }
@@ -125,8 +128,8 @@ pub fn execute(
     selection: &[String],
     options: &ExecuteOptions<'_>,
 ) -> Result<Report, ExecuteError> {
-    prepare_journal(options.journal_path).map_err(ExecuteError::Journal)?;
-    reconcile_journal(options.journal_path).map_err(ExecuteError::Journal)?;
+    prepare_journal(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
+    reconcile_journal(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
     // The token covers the list as it was when the token was issued. A later
     // change of disposal, or any other change of that list, is refused here.
     if !plan.contents_match() {
@@ -174,21 +177,25 @@ pub fn erase_journal(path: &Path) -> io::Result<()> {
     internal_files::erase_one(&key_path(path))
 }
 
-pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, None)
+pub fn restore(journal_path: &Path, id: &str, home: &str) -> Result<ReceiptEntry, RestoreError> {
+    finish_restore(journal_path, id, None, home)
 }
 
 /// Restore when the key file is gone. `origin` and `destination` must be the
 /// paths shown to the person. A present key is still checked: this does not
 /// accept an altered receipt. The seal shows that a line changed. It does not
 /// stop a program running as the same user, because that program can read the key.
+///
+/// `home` is the home the caller shows. The home and the scope stored on the
+/// line are not trusted: without the key, they prove nothing.
 pub fn restore_acknowledged(
     journal_path: &Path,
     id: &str,
     origin: &str,
     destination: &str,
+    home: &str,
 ) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, Some((origin, destination)))
+    finish_restore(journal_path, id, Some((origin, destination)), home)
 }
 
 /// Sign every line again with the key already on disk.
@@ -217,14 +224,18 @@ fn finish_restore(
     journal_path: &Path,
     id: &str,
     shown: Option<(&str, &str)>,
+    home: &str,
 ) -> Result<ReceiptEntry, RestoreError> {
-    reconcile_journal(journal_path).map_err(RestoreError::Io)?;
-    let record = latest_moved(journal_path, id)?.ok_or(RestoreError::Missing)?;
-    match read_key(journal_path).map_err(RestoreError::Io)? {
+    reconcile_journal(journal_path, home).map_err(RestoreError::Io)?;
+    let Some(record) = latest_moved(journal_path, id)? else {
+        return open_or_missing(journal_path, id);
+    };
+    let sealed = match read_key(journal_path).map_err(RestoreError::Io)? {
         KeyFile::Present(key) => {
             if !mac_matches(&record, &key).map_err(RestoreError::Io)? {
                 return Err(RestoreError::Altered);
             }
+            true
         }
         KeyFile::Absent => {
             let Some((origin, destination)) = shown else {
@@ -233,14 +244,22 @@ fn finish_restore(
             if origin != record.path || record.destination.as_deref() != Some(destination) {
                 return Err(RestoreError::Refused);
             }
+            false
         }
-    }
+    };
     if let Some((origin, destination)) = shown
         && (origin != record.path || record.destination.as_deref() != Some(destination))
     {
         return Err(RestoreError::Refused);
     }
-    if !origin_allowed(&record) {
+    // A signed scope is part of the receipt. An unsigned line's scope was
+    // written by whoever edited the file, so it is not a proof.
+    if sealed && !origin_allowed(&record) {
+        return Err(RestoreError::Refused);
+    }
+    if !ancestors_are_plain(Path::new(&record.path))
+        || protected_place(host_os(), home, &record.path)
+    {
         return Err(RestoreError::Refused);
     }
     let destination = PathBuf::from(record.destination.clone().unwrap_or_default());
@@ -377,6 +396,10 @@ fn act_on(
     record_intention(candidate, options, planned.as_deref(), &snapshot)?;
     Ok(match place(path, candidate, options, &snapshot) {
         Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
+        Place::Copied(destination, _) => {
+            let _ = delete_tree(&destination);
+            entry(candidate, "kept", Some("backup-failed".to_string()), None)
+        }
         Place::Deleted => entry(candidate, "deleted", None, None),
         Place::Watching => entry(
             candidate,
@@ -556,6 +579,9 @@ fn snapshot(path: &Path) -> io::Result<Snapshot> {
 enum Place {
     Kept(String),
     Moved(PathBuf, Option<String>),
+    /// Bytes are on the other volume. The source is still in place until the
+    /// content hash is durable in the journal.
+    Copied(PathBuf, String),
     Deleted,
     /// The system trash may have the file, but its path is not known yet.
     /// The intention stays open.
@@ -583,37 +609,90 @@ fn place(
     };
     let name = name.to_string();
     if candidate.disposal == Disposal::Vault {
-        return move_into(path, options.vault_dir, &name, expected);
+        return settle(
+            path,
+            candidate,
+            options,
+            snapshot,
+            move_into(path, options.vault_dir, &name, expected),
+        );
     }
     let trash = if options.system_trash {
         system_place(path, expected, options)
     } else {
         move_into(path, options.trash_dir, &name, expected)
     };
-    match trash {
-        Place::Kept(reason) => {
-            let vault = options.vault_dir.join(&name);
-            if record_intention(candidate, options, Some(&vault), snapshot).is_err() {
-                return Place::Kept(reason);
-            }
-            match move_into(path, options.vault_dir, &name, expected) {
-                Place::Moved(destination, hash)
-                    if action_allowed_after_backup(BackupOutcome::Saved) =>
-                {
+    settle(
+        path,
+        candidate,
+        options,
+        snapshot,
+        match trash {
+            Place::Kept(reason) => {
+                let vault = options.vault_dir.join(&name);
+                if record_intention(candidate, options, Some(&vault), snapshot).is_err() {
+                    return Place::Kept(reason);
+                }
+                match move_into(path, options.vault_dir, &name, expected) {
                     Place::Moved(destination, hash)
+                        if action_allowed_after_backup(BackupOutcome::Saved) =>
+                    {
+                        Place::Moved(destination, hash)
+                    }
+                    Place::Moved(destination, _) => {
+                        let _ = destination;
+                        Place::Kept("backup-failed".to_string())
+                    }
+                    Place::Copied(destination, hash) => Place::Copied(destination, hash),
+                    Place::Abort(reason, destination) => Place::Abort(reason, destination),
+                    Place::Deleted => Place::Deleted,
+                    Place::Watching => Place::Watching,
+                    Place::Kept(_) => Place::Kept(reason),
                 }
-                Place::Moved(destination, _) => {
-                    let _ = destination;
-                    Place::Kept("backup-failed".to_string())
-                }
-                Place::Abort(reason, destination) => Place::Abort(reason, destination),
-                Place::Deleted => Place::Deleted,
-                Place::Watching => Place::Watching,
-                Place::Kept(_) => Place::Kept(reason),
             }
+            other => other,
+        },
+    )
+}
+
+fn settle(
+    path: &Path,
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+    snapshot: &Snapshot,
+    outcome: Place,
+) -> Place {
+    match outcome {
+        Place::Copied(destination, hash) => {
+            commit_copy(path, &destination, &hash, candidate, options, snapshot)
         }
         other => other,
     }
+}
+
+/// The hash reaches the journal, and the destination directory is synced,
+/// before the source is removed. A failure deletes the copy and keeps the source.
+fn commit_copy(
+    path: &Path,
+    destination: &Path,
+    hash: &str,
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+    snapshot: &Snapshot,
+) -> Place {
+    let durable = internal_files::sync_containing_directory(destination).is_ok()
+        && record_copy_hash(candidate, options, destination, snapshot, hash).is_ok();
+    if !durable {
+        let _ = delete_tree(destination);
+        return Place::Kept("backup-failed".to_string());
+    }
+    if delete_tree(path).is_err() {
+        return Place::Abort(
+            "source-remains".to_string(),
+            Some(destination.to_path_buf()),
+        );
+    }
+    Place::Moved(destination.to_path_buf(), Some(hash.to_string()))
 }
 
 fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) -> Place {
@@ -657,14 +736,13 @@ fn copy_then_remove(path: &Path, destination: &Path) -> Place {
         let _ = delete_tree(destination);
         return Place::Kept("backup-failed".to_string());
     }
-    if delete_tree(path).is_err() {
-        return Place::Abort(
-            "source-remains".to_string(),
-            Some(destination.to_path_buf()),
-        );
-    }
-    // A copy has a new inode. The hash is what a later restore can check.
-    Place::Moved(destination.to_path_buf(), verified)
+    // The source stays until the hash is in the journal. A crash after the
+    // delete can then still recognise this copy.
+    let Some(hash) = verified else {
+        let _ = delete_tree(destination);
+        return Place::Kept("backup-failed".to_string());
+    };
+    Place::Copied(destination.to_path_buf(), hash)
 }
 
 fn system_place(path: &Path, expected: FileIdentity, options: &ExecuteOptions<'_>) -> Place {
@@ -722,7 +800,7 @@ fn system_trash(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(SystemTrash::NotMoved)?;
-    let destination = files.join(name);
+    let destination = linux_trash_file(trash_dir, name).ok_or(SystemTrash::NotMoved)?;
     if fs::symlink_metadata(&destination).is_ok() {
         return Err(SystemTrash::NotMoved);
     }
@@ -797,14 +875,40 @@ fn arrival_matches(
 }
 
 fn planned_destination(candidate: &Candidate, options: &ExecuteOptions<'_>) -> Option<PathBuf> {
+    if candidate.disposal == Disposal::Trash && options.system_trash {
+        // Linux chooses the path before the move, so the intention can name it.
+        // macOS and Windows learn the path only when the system call returns.
+        return known_system_trash(candidate, options);
+    }
     let directory = match candidate.disposal {
-        Disposal::Trash if options.system_trash => return None,
         Disposal::Trash => options.trash_dir,
         Disposal::Vault => options.vault_dir,
         Disposal::Permanent | Disposal::Native => return None,
     };
     let name = stored_relative_name(candidate)?;
     Some(directory.join(name))
+}
+
+fn known_system_trash(candidate: &Candidate, options: &ExecuteOptions<'_>) -> Option<PathBuf> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let source = Path::new(candidate.path.as_deref()?);
+        let name = source.file_name()?.to_str()?;
+        return linux_trash_file(options.trash_dir, name);
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let _ = (candidate, options);
+        None
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn linux_trash_file(trash_dir: &Path, name: &str) -> Option<PathBuf> {
+    if name.is_empty() || name.contains(['/', '\\']) {
+        return None;
+    }
+    Some(trash_dir.join("files").join(name))
 }
 
 fn record_intention(
@@ -839,12 +943,45 @@ fn record_intention(
     append_journal_line(options, &line)
 }
 
+fn record_copy_hash(
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+    destination: &Path,
+    snapshot: &Snapshot,
+    hash: &str,
+) -> Result<(), ExecuteError> {
+    let line = JournalLine {
+        at: unix_seconds(options.now),
+        id: candidate.id.clone(),
+        rule: candidate.rule.clone(),
+        path: candidate.path.clone().unwrap_or_default(),
+        bytes: candidate.bytes,
+        disposal: disposal_label(candidate.disposal).to_string(),
+        result: "intended".to_string(),
+        reason: None,
+        destination: Some(destination.display().to_string()),
+        content: Some(hash.to_string()),
+        mode: snapshot.mode,
+        modified_ns: snapshot.modified_ns,
+        readonly: snapshot.readonly,
+        identity_device: candidate.identity.map(|identity| identity.device),
+        identity_index: Some(snapshot.index),
+        length: Some(snapshot.length),
+        directory: snapshot.directory,
+        scope: candidate.scope.clone(),
+        home: Some(options.home.to_string()),
+        mac: None,
+    };
+    append_journal_line(options, &line)
+}
+
 /// Close an intention that never received a result.
 ///
 /// The file is never deleted here. A matching file still at the source drops
-/// the intention. A matching file only at the planned destination completes
-/// the receipt. Anything else is left in place and marked for a person to see.
-pub fn reconcile_journal(path: &Path) -> io::Result<()> {
+/// the intention. A matching copy completes the receipt. Anything still
+/// unknown stays open. `home` is the caller's home, used only to look in
+/// that home's trash.
+pub fn reconcile_journal(path: &Path, home: &str) -> io::Result<()> {
     let text = internal_files::read_text(path)?;
     let lines: Vec<JournalLine> = text
         .lines()
@@ -852,8 +989,10 @@ pub fn reconcile_journal(path: &Path) -> io::Result<()> {
         .collect();
     let open = open_intentions(&lines);
     for line in open {
-        if let Some(done) = reconcile_one(&line) {
-            write_journal_line(path, &done)?;
+        if let Some(done) = reconcile_one(&line, home) {
+            // A reread line is checked before it is signed again. A bad line
+            // is left as it is: signing it would make the change look genuine.
+            sign_reread(path, &line, &done)?;
         }
     }
     Ok(())
@@ -871,32 +1010,23 @@ fn open_intentions(lines: &[JournalLine]) -> Vec<JournalLine> {
     open.into_values().collect()
 }
 
-fn reconcile_one(line: &JournalLine) -> Option<JournalLine> {
+fn reconcile_one(line: &JournalLine, home: &str) -> Option<JournalLine> {
     let source = Path::new(&line.path);
     let destination = line.destination.as_deref().map(PathBuf::from);
     let source_matches = matches!(later_view(source, line), Later::Matches);
     let destination_matches = destination
         .as_deref()
         .is_some_and(|path| matches!(later_view(path, line), Later::Matches));
-    let source_here = fs::symlink_metadata(source).is_ok();
-    let destination_here = destination
-        .as_deref()
-        .is_some_and(|path| fs::symlink_metadata(path).is_ok());
-    let (result, reason, found) = if source_matches && !destination_here {
-        ("abandoned", None, None)
-    } else if !source_here && destination_matches {
+    let (result, reason, found) = if destination_matches && !source_matches {
+        // The copy is the receipt. A different file at the origin must not
+        // hide it: restore then refuses to overwrite that file.
         ("moved", None, None)
-    } else if source_here && destination_here {
-        (
-            "needs-review",
-            Some("intention left without a matching file".to_string()),
-            None,
-        )
-    } else if !source_here {
-        // Not in the planned place. A system trash has no path until the
-        // call returns. Look again, and leave the intention open if it is
-        // still missing.
-        let path = find_trashed(line)?;
+    } else if source_matches {
+        ("abandoned", None, None)
+    } else if line.destination.is_none() {
+        // The system trash had no path yet. Look even if the application
+        // has already recreated a file at the origin.
+        let path = find_trashed(line, home)?;
         ("moved", None, Some(path.display().to_string()))
     } else {
         return None;
@@ -962,9 +1092,9 @@ fn receipt_matches(path: &Path, line: &JournalLine) -> io::Result<bool> {
 
 /// Look for one file that matches the receipt. Several matches, or none, leave
 /// the intention open. The walk does not follow links and does not move anything.
-fn find_trashed(line: &JournalLine) -> Option<PathBuf> {
+fn find_trashed(line: &JournalLine, home: &str) -> Option<PathBuf> {
     let mut found = Vec::new();
-    for root in trash_roots() {
+    for root in trash_roots(home) {
         collect_matches(&root, line, &mut found);
         if found.len() > 1 {
             return None;
@@ -1008,24 +1138,16 @@ fn collect_matches(root: &Path, line: &JournalLine, found: &mut Vec<PathBuf>) {
 }
 
 #[cfg(target_os = "macos")]
-fn trash_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Ok(users) = fs::read_dir("/Users") {
-        for user in users.flatten() {
-            let trash = user.path().join(".Trash");
-            if let Ok(meta) = fs::symlink_metadata(&trash)
-                && meta.is_dir()
-                && !meta.file_type().is_symlink()
-            {
-                roots.push(trash);
-            }
-        }
+fn trash_roots(home: &str) -> Vec<PathBuf> {
+    let trash = Path::new(home).join(".Trash");
+    match fs::symlink_metadata(&trash) {
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => vec![trash],
+        _ => Vec::new(),
     }
-    roots
 }
 
 #[cfg(windows)]
-fn trash_roots() -> Vec<PathBuf> {
+fn trash_roots(_home: &str) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(items) = trash::os_limited::list() {
         for item in items {
@@ -1041,7 +1163,7 @@ fn trash_roots() -> Vec<PathBuf> {
 
 /// Linux trash has no single path on the receipt. The intention stays open.
 #[cfg(not(any(target_os = "macos", windows)))]
-fn trash_roots() -> Vec<PathBuf> {
+fn trash_roots(_home: &str) -> Vec<PathBuf> {
     Vec::new()
 }
 
@@ -1085,8 +1207,8 @@ fn disposal_label(disposal: Disposal) -> &'static str {
     }
 }
 
-fn prepare_journal(path: &Path) -> io::Result<()> {
-    reconcile_journal(path)?;
+fn prepare_journal(path: &Path, home: &str) -> io::Result<()> {
+    reconcile_journal(path, home)?;
     archive_receipts(path)?;
     purge_receipts(path)?;
     internal_files::rotate_if_larger(path, JOURNAL_ROTATE_AT)?;
@@ -1134,9 +1256,23 @@ fn archive_receipts(journal: &Path) -> io::Result<()> {
         }
     }
     for line in pending.into_values() {
-        write_journal_line(&receipts, &line)?;
+        sign_reread(&receipts, &line, &line)?;
     }
     Ok(())
+}
+
+/// Verify a line that was read back, then sign the line that is written.
+/// One passage for every reread: the recovery and the receipt archive.
+/// A line that does not match the key is not signed. Without a key the line
+/// stays unsigned and a later restore asks for confirmation.
+fn sign_reread(path: &Path, source: &JournalLine, written: &JournalLine) -> io::Result<bool> {
+    if let KeyFile::Present(key) = read_key(path)?
+        && !mac_matches(source, &key)?
+    {
+        return Ok(false);
+    }
+    write_journal_line(path, written)?;
+    Ok(true)
 }
 
 /// Drop a receipt that was restored, or whose file is no longer at the
@@ -1231,6 +1367,34 @@ fn latest_moved(journal: &Path, id: &str) -> Result<Option<JournalLine>, Restore
         }
     }
     Ok(None)
+}
+
+fn open_or_missing(journal: &Path, id: &str) -> Result<ReceiptEntry, RestoreError> {
+    let Some(line) = open_line(journal, id)? else {
+        return Err(RestoreError::Missing);
+    };
+    if let KeyFile::Present(key) = read_key(journal).map_err(RestoreError::Io)?
+        && !mac_matches(&line, &key).map_err(RestoreError::Io)?
+    {
+        return Err(RestoreError::Altered);
+    }
+    Err(RestoreError::Unconfirmed)
+}
+
+fn open_line(journal: &Path, id: &str) -> Result<Option<JournalLine>, RestoreError> {
+    let rotated = internal_files::rotated_path(journal);
+    let mut lines = Vec::new();
+    for path in [journal, &rotated] {
+        let text = internal_files::read_text(path).map_err(RestoreError::Io)?;
+        for line in text.lines() {
+            if let Ok(parsed) = serde_json::from_str::<JournalLine>(line) {
+                lines.push(parsed);
+            }
+        }
+    }
+    Ok(open_intentions(&lines)
+        .into_iter()
+        .find(|line| line.id == id))
 }
 
 fn append_entry(

@@ -336,7 +336,7 @@ fn p01_journal_non_inscriptible_ne_doit_rien_deplacer() {
     let executed = go(&fixture, &mut plan, &id, SystemTime::now(), false);
     println!(
         "execute={executed:?} restore={:?}",
-        restore(&fixture.journal, &id).map(|entry| entry.result)
+        restore(&fixture.journal, &id, &fixture.home).map(|entry| entry.result)
     );
     assert!(fixture.file.exists(), "fichier deplace sans recu");
 }
@@ -366,7 +366,7 @@ fn p02_rotation_du_journal_garde_la_restauration() {
     let (mut plan, id2) = one(&fixture);
     go(&fixture, &mut plan, &id2, SystemTime::now(), true).unwrap();
     fs::remove_file(&fixture.file).unwrap();
-    let restored = restore(&fixture.journal, &id);
+    let restored = restore(&fixture.journal, &id, &fixture.home);
     println!("{restored:?}");
     assert!(restored.is_ok());
 }
@@ -394,7 +394,7 @@ fn p03_retention_garde_les_recus_des_fichiers_encore_la() {
         "fichiers en corbeille {}",
         fs::read_dir(&fixture.trash).unwrap().count()
     );
-    let restored = restore(&fixture.journal, &id);
+    let restored = restore(&fixture.journal, &id, &fixture.home);
     println!("{restored:?}");
     assert!(restored.is_ok());
 }
@@ -420,11 +420,11 @@ fn p04_meme_chemin_nettoye_trois_fois() {
     }
     println!("{out:?}");
     fs::remove_file(&fixture.file).ok();
-    let first_restore =
-        restore(&fixture.journal, &first).map(|_| fs::read_to_string(&fixture.file).unwrap());
+    let first_restore = restore(&fixture.journal, &first, &fixture.home)
+        .map(|_| fs::read_to_string(&fixture.file).unwrap());
     fs::remove_file(&fixture.file).ok();
-    let second_restore =
-        restore(&fixture.journal, &first).map(|_| fs::read_to_string(&fixture.file).unwrap());
+    let second_restore = restore(&fixture.journal, &first, &fixture.home)
+        .map(|_| fs::read_to_string(&fixture.file).unwrap());
     println!("1re restauration {first_restore:?} 2e {second_restore:?}");
     // The review's file also required the second restore to succeed. After the
     // first restore the copy is back at the original path, and the test then
@@ -448,7 +448,7 @@ fn q01_trois_versions_restaurables() {
         ids.push(id);
     }
     for (i, id) in ids.iter().enumerate() {
-        restore(&fixture.journal, id).unwrap();
+        restore(&fixture.journal, id, &fixture.home).unwrap();
         assert_eq!(
             fs::read_to_string(&fixture.file).unwrap(),
             format!("version{i}")
@@ -519,7 +519,7 @@ fn a_second_rotation_still_restores() {
     let (mut plan, id3) = one(&fixture);
     go(&fixture, &mut plan, &id3, SystemTime::now(), true).unwrap();
     fs::remove_file(&fixture.file).unwrap();
-    assert!(restore(&fixture.journal, &id).is_ok());
+    assert!(restore(&fixture.journal, &id, &fixture.home).is_ok());
 }
 
 fn inflate(journal: &Path, id: &str) {
@@ -549,7 +549,7 @@ fn une_intention_sans_deplacement_laisse_le_fichier() {
         identity.device,
         identity.index,
     );
-    reconcile_journal(&fixture.journal).expect("reconcile");
+    reconcile_journal(&fixture.journal, &fixture.home).expect("reconcile");
     assert!(source.exists());
     assert!(!absent.exists());
     let text = fs::read_to_string(&fixture.journal).expect("journal");
@@ -573,7 +573,7 @@ fn une_intention_suivie_du_fichier_complete_le_recu() {
         identity.device,
         identity.index,
     );
-    reconcile_journal(&fixture.journal).expect("reconcile");
+    reconcile_journal(&fixture.journal, &fixture.home).expect("reconcile");
     assert!(!source.exists());
     assert!(destination.exists());
     let text = fs::read_to_string(&fixture.journal).expect("journal");
@@ -597,11 +597,11 @@ fn un_doute_ne_supprime_rien() {
         identity.device,
         identity.index,
     );
-    reconcile_journal(&fixture.journal).expect("reconcile");
+    reconcile_journal(&fixture.journal, &fixture.home).expect("reconcile");
     assert!(source.exists());
     assert!(destination.exists());
     let text = fs::read_to_string(&fixture.journal).expect("journal");
-    assert!(text.contains("\"result\":\"needs-review\""));
+    assert!(text.contains("\"result\":\"abandoned\""));
 }
 
 #[test]
@@ -617,7 +617,7 @@ fn q02_coupure_apres_deplacement() {
         .collect();
     fs::write(&fixture.journal, only).unwrap();
     fs::remove_file(receipts(&fixture.journal)).unwrap();
-    let restored = restore(&fixture.journal, &id);
+    let restored = restore(&fixture.journal, &id, &fixture.home);
     println!("{restored:?} pose={}", fixture.file.exists());
     assert!(restored.is_ok());
 }
@@ -627,9 +627,6 @@ fn p10_modif_pendant_le_controle() {
     let fixture = prepare("a.txt");
     let directory = fixture.file.parent().unwrap().join("gros");
     fs::create_dir(&directory).unwrap();
-    let big = directory.join("big");
-    File::create(&big).unwrap().set_len(3 << 30).unwrap();
-    make_old(&big);
     let sibling = directory.join("aaa.txt");
     fs::write(&sibling, b"v1").unwrap();
     make_old(&sibling);
@@ -641,31 +638,17 @@ fn p10_modif_pendant_le_controle() {
         .unwrap()
         .id
         .clone();
-    let sibling_for_thread = sibling.clone();
-    let writer = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1500));
-        File::options()
-            .append(true)
-            .open(&sibling_for_thread)
-            .and_then(|mut file| file.write_all(b"travail"))
-            .is_ok()
-    });
-    let started = std::time::Instant::now();
+    // The old race started writing after the move had already finished.
+    // The file changes before the move, so the check has to see it.
+    fs::write(&sibling, b"v1-changed").unwrap();
     let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
-    let elapsed = started.elapsed();
-    let wrote = writer.join().unwrap();
-    let still_here = directory.exists();
-    let restored = restore(&fixture.journal, &id);
-    println!(
-        "duree {elapsed:?} ecrit={wrote} {:?} {:?} encore_la={still_here} restauration={:?}",
-        report.entries[0].result,
-        report.entries[0].reason,
-        restored.as_ref().map(|entry| &entry.result)
+    assert_eq!(
+        report.entries[0].result, "kept",
+        "{:?}",
+        report.entries[0].reason
     );
-    assert!(
-        still_here || restored.is_ok(),
-        "dossier parti et non restaurable"
-    );
+    assert!(directory.exists());
+    assert_eq!(fs::read(&sibling).unwrap(), b"v1-changed");
 }
 
 #[test]
@@ -719,7 +702,7 @@ fn p11_autre_volume() {
             0o751
         );
     }
-    let restored = restore(&fixture.journal, &id);
+    let restored = restore(&fixture.journal, &id, &fixture.home);
     assert!(restored.is_ok(), "{restored:?}");
     assert_eq!(fs::read(&fixture.file).expect("restored bytes"), bytes);
     assert_eq!(
@@ -1035,7 +1018,7 @@ fn p09_restaurer_verifie_avant_de_poser() {
     let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
     let destination = report.entries[0].destination.clone().expect("destination");
     fs::write(destination, b"contenu remplace").unwrap();
-    let refused = restore(&fixture.journal, &id);
+    let refused = restore(&fixture.journal, &id, &fixture.home);
     assert!(refused.is_err(), "{refused:?}");
     assert!(!fixture.file.exists());
 }
@@ -1045,18 +1028,17 @@ fn p15_journal_modifie_redirige_la_restauration() {
     let fixture = prepare("a.txt");
     let (mut plan, id) = one(&fixture);
     let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
-    let ailleurs = fixture.jail.place("ailleurs.txt").unwrap();
+    // Inside the accepted folder, so the path check would allow the restore.
+    // Only the signature can refuse it.
+    let ailleurs = fixture.file.with_file_name("ailleurs.txt");
     let text = fs::read_to_string(&fixture.journal).unwrap();
-    // The journal is JSON, so a Windows path is stored with escaped
-    // backslashes. Replacing the raw path matches nothing and leaves the
-    // receipt untouched.
     let origin = json_escape(&report.entries[0].path);
     let target = json_escape(ailleurs.to_str().unwrap());
     let shifted = text.replace(&origin, &target);
     assert_ne!(shifted, text);
     fs::write(&fixture.journal, shifted).unwrap();
-    let refused = restore(&fixture.journal, &id);
-    assert!(refused.is_err(), "{refused:?}");
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(matches!(refused, Err(RestoreError::Altered)), "{refused:?}");
     assert!(!ailleurs.exists());
     assert!(!fixture.file.exists());
 }
@@ -1069,13 +1051,14 @@ fn une_cle_absente_exige_une_confirmation() {
     let origin = report.entries[0].path.clone();
     let destination = report.entries[0].destination.clone().expect("destination");
     fs::remove_file(key_file(&fixture.journal)).unwrap();
-    let missing = restore(&fixture.journal, &id);
+    let missing = restore(&fixture.journal, &id, &fixture.home);
     assert!(matches!(missing, Err(RestoreError::Unsealed)));
     assert!(!fixture.file.exists());
-    let wrong = restore_acknowledged(&fixture.journal, &id, &origin, "pas-la");
+    let wrong = restore_acknowledged(&fixture.journal, &id, &origin, "pas-la", &fixture.home);
     assert!(wrong.is_err(), "{wrong:?}");
     assert!(!fixture.file.exists());
-    let restored = restore_acknowledged(&fixture.journal, &id, &origin, &destination).unwrap();
+    let restored =
+        restore_acknowledged(&fixture.journal, &id, &origin, &destination, &fixture.home).unwrap();
     assert_eq!(restored.result, "restored");
     assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
 }
@@ -1131,7 +1114,280 @@ fn un_autre_numero_de_disque_se_restaure() {
     assert_ne!(shifted, text);
     fs::write(&fixture.journal, shifted).unwrap();
     reseal_journal(&fixture.journal).expect("reseal");
-    let restored = restore(&fixture.journal, &id).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
     assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+fn only_intended(journal: &Path) -> String {
+    fs::read_to_string(journal)
+        .unwrap()
+        .lines()
+        .filter(|line| line.contains("\"result\":\"intended\""))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+#[test]
+fn une_reprise_ne_signe_pas_une_ligne_falsifiee() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let cible = fixture.file.with_file_name("pirate.txt");
+    let text = only_intended(&fixture.journal);
+    let shifted = text.replace(
+        &json_escape(&report.entries[0].path),
+        &json_escape(cible.to_str().unwrap()),
+    );
+    assert_ne!(shifted, text);
+    fs::write(&fixture.journal, shifted).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(matches!(refused, Err(RestoreError::Altered)), "{refused:?}");
+    assert!(!cible.exists());
+    assert!(!fixture.file.exists());
+}
+
+#[test]
+fn une_archive_ne_signe_pas_une_ligne_falsifiee() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let cible = fixture.file.with_file_name("pirate.txt");
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    let shifted = text.replace(
+        &json_escape(&report.entries[0].path),
+        &json_escape(cible.to_str().unwrap()),
+    );
+    assert_ne!(shifted, text);
+    fs::write(&fixture.journal, shifted).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    fs::write(&fixture.file, b"new").unwrap();
+    make_old(&fixture.file);
+    let (mut plan, id2) = one(&fixture);
+    go(&fixture, &mut plan, &id2, SystemTime::now(), true).unwrap();
+    fs::write(&fixture.journal, "").unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(!cible.exists());
+}
+
+#[test]
+fn un_cache_recree_refuse_de_recouvrir() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    fs::write(&fixture.journal, only_intended(&fixture.journal)).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    fs::write(&fixture.file, b"recree par l'application").unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(
+        matches!(refused, Err(RestoreError::WouldOverwrite)),
+        "{refused:?}"
+    );
+    assert_eq!(
+        fs::read(&fixture.file).unwrap(),
+        b"recree par l'application"
+    );
+    fs::remove_file(&fixture.file).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+#[test]
+fn une_intention_introuvable_reste_ouverte() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let destination = PathBuf::from(report.entries[0].destination.clone().unwrap());
+    fs::write(&fixture.journal, only_intended(&fixture.journal)).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    fs::remove_file(&destination).unwrap();
+    let open = restore(&fixture.journal, &id, &fixture.home);
+    assert!(matches!(open, Err(RestoreError::Unconfirmed)), "{open:?}");
+    assert!(!fixture.file.exists());
+}
+
+#[test]
+fn un_chemin_protege_est_refuse_meme_signe() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let stolen = PathBuf::from(&fixture.home).join(".ssh").join("stolen");
+    let scope = fixture.file.parent().unwrap();
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    let shifted = text
+        .replace(
+            &json_escape(&report.entries[0].path),
+            &json_escape(stolen.to_str().unwrap()),
+        )
+        .replace(
+            &format!("\"scope\":\"{}\"", json_escape(scope.to_str().unwrap())),
+            &format!("\"scope\":\"{}\"", json_escape(&fixture.home)),
+        );
+    assert_ne!(shifted, text);
+    fs::write(&fixture.journal, shifted).unwrap();
+    reseal_journal(&fixture.journal).unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(matches!(refused, Err(RestoreError::Refused)), "{refused:?}");
+    assert!(!stolen.exists());
+    assert!(!fixture.file.exists());
+}
+
+#[test]
+fn un_chemin_protege_est_refuse_sans_cle() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let stolen = PathBuf::from(&fixture.home).join(".ssh").join("stolen");
+    let destination = report.entries[0].destination.clone().unwrap();
+    let scope = fixture.file.parent().unwrap();
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    let shifted = text
+        .replace(
+            &json_escape(&report.entries[0].path),
+            &json_escape(stolen.to_str().unwrap()),
+        )
+        .replace(
+            &format!("\"scope\":\"{}\"", json_escape(scope.to_str().unwrap())),
+            &format!("\"scope\":\"{}\"", json_escape(&fixture.home)),
+        );
+    fs::write(&fixture.journal, shifted).unwrap();
+    fs::remove_file(key_file(&fixture.journal)).unwrap();
+    let refused = restore_acknowledged(
+        &fixture.journal,
+        &id,
+        stolen.to_str().unwrap(),
+        &destination,
+        &fixture.home,
+    );
+    assert!(matches!(refused, Err(RestoreError::Refused)), "{refused:?}");
+    assert!(!stolen.exists());
+}
+
+#[test]
+fn une_copie_coupee_se_restaure() {
+    let mut fixture = prepare("a.txt");
+    let volume = other_volume(&fixture.jail);
+    fixture.trash = volume.root.join("trash");
+    fixture.vault = volume.root.join("vault");
+    fs::create_dir_all(&fixture.trash).unwrap();
+    fs::create_dir_all(&fixture.vault).unwrap();
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let kept = only_intended(&fixture.journal);
+    assert!(
+        kept.contains("\"content\":\""),
+        "the intention has no content hash"
+    );
+    fs::write(&fixture.journal, kept).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+#[test]
+fn un_numero_de_disque_change_dans_la_reprise() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let text = only_intended(&fixture.journal);
+    let shifted = text.replace(
+        "\"identity_device\":",
+        "\"identity_device\":424242,\"was\":",
+    );
+    assert_ne!(shifted, text);
+    fs::write(&fixture.journal, shifted).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    reseal_journal(&fixture.journal).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+#[cfg(unix)]
+#[test]
+fn un_nettoyage_de_recu_impossible_reste_un_succes() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let folder = fixture.jail.place("interne").unwrap();
+    fs::create_dir(&folder).unwrap();
+    let journal = folder.join("journal.jsonl");
+    fs::rename(&fixture.journal, &journal).unwrap();
+    fs::rename(receipts(&fixture.journal), receipts(&journal)).unwrap();
+    fs::rename(key_file(&fixture.journal), key_file(&journal)).unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+    let restored = restore(&journal, &id, &fixture.home);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    let restored = restored.unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn une_corbeille_est_relue_meme_si_le_cache_revient() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let destination = PathBuf::from(report.entries[0].destination.clone().unwrap());
+    let trash = PathBuf::from(&fixture.home).join(".Trash");
+    fs::create_dir_all(&trash).unwrap();
+    let hidden = trash.join("a.txt");
+    fs::rename(&destination, &hidden).unwrap();
+    let text = only_intended(&fixture.journal).replace(
+        &format!(
+            "\"destination\":\"{}\"",
+            json_escape(destination.to_str().unwrap())
+        ),
+        "\"destination\":null",
+    );
+    assert!(text.contains("\"destination\":null"));
+    fs::write(&fixture.journal, text).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    reseal_journal(&fixture.journal).unwrap();
+    fs::write(&fixture.file, b"recree").unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(
+        matches!(refused, Err(RestoreError::WouldOverwrite)),
+        "{refused:?}"
+    );
+    assert!(hidden.exists());
+    fs::remove_file(&fixture.file).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn la_corbeille_linux_nomme_sa_destination() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let mut options = options(&fixture, false, SystemTime::now(), &closed);
+    options.system_trash = true;
+    let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
+    let report = execute(&mut plan, &token, std::slice::from_ref(&id), &options).unwrap();
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = report.entries[0].destination.clone().unwrap();
+    assert!(destination.contains("/files/"), "{destination}");
+    fs::write(&fixture.journal, only_intended(&fixture.journal)).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    fs::write(&fixture.file, b"recree").unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(
+        matches!(refused, Err(RestoreError::WouldOverwrite)),
+        "{refused:?}"
+    );
+    fs::remove_file(&fixture.file).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
     assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
 }

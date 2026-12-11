@@ -314,7 +314,7 @@ fn simulate_keeps_the_file_and_apply_then_restore_matches() {
             .mode()
             & 0o7777
     };
-    let restored = restore(&sample.journal, &id).expect("restore");
+    let restored = restore(&sample.journal, &id, &sample.home).expect("restore");
     assert_eq!(restored.result, "restored");
     assert_eq!(fs::read(&sample.file).expect("bytes"), before);
     assert_eq!(
@@ -338,7 +338,7 @@ fn simulate_keeps_the_file_and_apply_then_restore_matches() {
         );
     }
     assert!(matches!(
-        restore(&sample.journal, &id),
+        restore(&sample.journal, &id, &sample.home),
         Err(RestoreError::WouldOverwrite)
     ));
 }
@@ -373,7 +373,7 @@ fn a_wrong_index_without_a_hash_is_not_restored() {
     fs::write(&journal, shifted).expect("rewrite");
     reseal_journal(&journal).expect("reseal");
     assert!(matches!(
-        restore(&journal, &id),
+        restore(&journal, &id, &fixture.home),
         Err(RestoreError::NotIdentical)
     ));
     assert!(!fixture.file.exists());
@@ -519,7 +519,7 @@ fn a_restored_directory_keeps_its_modified_time() {
         "{}",
         report.entries[0].reason.as_deref().unwrap_or("no reason")
     );
-    restore(&fixture.journal, &id).expect("restore");
+    restore(&fixture.journal, &id, &fixture.home).expect("restore");
     let after = fs::metadata(&folder_path)
         .and_then(|meta| meta.modified())
         .expect("mtime after");

@@ -111,6 +111,14 @@ pub struct PathReview<'a> {
     pub facts: &'a FsFacts,
 }
 
+/// A path a restore must refuse even when the receipt's own scope was rewritten.
+/// The home is the one the caller passes, never the home stored on the line.
+pub(crate) fn protected_place(os: OsKind, home: &str, path: &str) -> bool {
+    let path = parse(os, path);
+    let home = parse(os, home);
+    path.lexical_fault() || is_denied(&path, &home) || is_sensitive(&path, &home)
+}
+
 pub fn review_path(input: &PathReview<'_>) -> Verdict {
     let mut refusals = Vec::new();
     let path = parse(input.os, input.path);

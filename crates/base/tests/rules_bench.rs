@@ -465,7 +465,7 @@ fn exercise(rule: &Rule) {
     let saved = fs::read(&saved_path).unwrap_or_else(|error| {
         panic!("{} moved bytes: {error}", rule.id);
     });
-    restore(&journal, &id).unwrap_or_else(|error| panic!("{} restore: {error:?}", rule.id));
+    restore(&journal, &id, &home).unwrap_or_else(|error| panic!("{} restore: {error:?}", rule.id));
     assert_eq!(fs::read(&proof).expect("restored"), saved, "{}", rule.id);
     assert_eq!(
         fs::metadata(&proof)

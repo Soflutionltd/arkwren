@@ -69,6 +69,10 @@ fn sync_parent(path: &Path) -> io::Result<()> {
     directory.sync_all()
 }
 
+pub(crate) fn sync_containing_directory(path: &Path) -> io::Result<()> {
+    sync_parent(path)
+}
+
 pub(crate) fn read_text(path: &Path) -> io::Result<String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text),
