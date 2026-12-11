@@ -29,7 +29,11 @@
 | Relecture, point 1 | `2e36109` | tests locaux. La CI n'a pas démarré (facturation du compte) |
 | Relecture, point 2 | `97422c9` | tests locaux |
 | Relecture, point 3 | `6b42ee8` | tests locaux |
-| Relecture, point 4 | `8e31b0b` | tests locaux. Le second rappel du même reçu échoue, voir plus bas |
+| Relecture, point 4 | `8e31b0b` | tests locaux. Le second rappel du même reçu échoue, confirmé |
+| Reprise 1, vidage du dossier | `18d411a` | tests locaux. Windows compilé, pas exécuté |
+| Reprise 2, un seul renommage | `1e25f76` | tests locaux |
+| Reprise 4, ligne coupée | `d41eb68` | tests locaux, `q03` |
+| Reprise 5, reçus purgés | `812d16b` | tests locaux, `q04` |
 
 ## CI
 
@@ -116,11 +120,18 @@ L'étape 2 n'est pas validée. Les points 1 à 4 sont écrits. Les points 5 à 2
 - Point 1 : l'intention est écrite et synchronisée avant le déplacement. Si le journal ne s'écrit pas, le fichier reste. Une intention sans résultat est reprise au démarrage. En cas de doute, rien n'est supprimé.
 - Point 2 : l'historique peut tourner. Le reçu d'un déplacement réussi est aussi gardé à côté du journal, et la restauration le lit encore après deux rotations.
 - Point 3 : une ligne trop ancienne dont le fichier est encore à destination est gardée. La réécriture de l'historique passe par un fichier temporaire synchronisé, puis un renommage.
-- Point 4 : chaque nettoyage a son identifiant et son nom de destination. Trois nettoyages du même chemin déplacent tous les trois. La première version se restaure (`version0`). Le test d'origine exigeait aussi que le second appel sur le même reçu réussisse. Il échoue : `Err(Missing)`. La copie a été ramenée, puis le test l'a effacée. Il ne reste rien à rejouer. Cette assertion n'est pas gardée.
+- Point 4 : chaque nettoyage a son identifiant et son nom de destination. Trois nettoyages du même chemin déplacent tous les trois. `q01` ramène les trois versions, une par une. Le second rappel du même reçu reste un échec : la copie n'est plus à destination. Confirmé.
+- Reprise 1 : sous Windows le dossier du journal est ouvert avec `GENERIC_WRITE`, exigé par `FlushFileBuffers`. L'erreur n'est pas ignorée.
+- Reprise 2 : le journal est remplacé par un seul `rename`, qui remplace déjà le fichier sous Windows.
+- Reprise 4 : une ligne sans saut de ligne final est terminée avant l'écriture suivante (`q03`).
+- Reprise 5 : un reçu restauré, ou dont le fichier n'est plus à destination, est retiré par réécriture atomique (`q04`). Une erreur de lecture ou un autre volume ne compte pas comme une absence.
+- Reprise 3 (`q02`, coupure après le déplacement) : pas faite, elle va avec le point 5.
+
+Rien de cette relecture n'est validé sous Windows ni sous Linux : la CI ne démarre pas (facturation du compte).
 
 ## Prochaine action
 
-Arrêt au point 4, en attente de la confirmation sur le second rappel du reçu. Ensuite le point 5. Pas d'étape 3.
+Plan des points 5, 6, 10 et 11, en attente du « go ». Pas d'étape 3.
 
 ## Vérifier
 
