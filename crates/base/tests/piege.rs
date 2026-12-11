@@ -474,6 +474,39 @@ fn q03_ligne_coupee_puis_nettoyage() {
     }));
 }
 
+fn receipts(journal: &Path) -> PathBuf {
+    let mut name = journal.file_name().unwrap().to_os_string();
+    name.push(".receipts");
+    journal.with_file_name(name)
+}
+
+#[test]
+fn q04_recus_purges_quand_le_fichier_n_est_plus_la() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    fs::remove_file(report.entries[0].destination.as_ref().unwrap()).unwrap();
+    fs::write(&fixture.file, b"new").unwrap();
+    make_old(&fixture.file);
+    let (env, template, _) = cache_layout(&fixture.home);
+    let later = SystemTime::now() + Duration::from_secs(400 * 86400);
+    let none = fixture.jail.place("no").unwrap();
+    let mut plan = scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &none,
+        later,
+    )
+    .unwrap();
+    let id2 = plan.candidates[0].id.clone();
+    go(&fixture, &mut plan, &id2, later, true).unwrap();
+    assert!(
+        !fs::read_to_string(receipts(&fixture.journal))
+            .unwrap()
+            .contains(&id)
+    );
+}
+
 #[test]
 fn a_second_rotation_still_restores() {
     let fixture = prepare("a.txt");

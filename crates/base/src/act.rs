@@ -193,6 +193,7 @@ pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreErr
     {
         return Err(RestoreError::NotIdentical);
     }
+    purge_receipts(journal_path).map_err(RestoreError::Io)?;
     Ok(ReceiptEntry {
         id: record.id,
         rule: record.rule,
@@ -806,6 +807,7 @@ fn disposal_label(disposal: Disposal) -> &'static str {
 fn prepare_journal(path: &Path) -> io::Result<()> {
     reconcile_journal(path)?;
     archive_receipts(path)?;
+    purge_receipts(path)?;
     internal_files::rotate_if_larger(path, JOURNAL_ROTATE_AT)?;
     if fs::symlink_metadata(path).is_err() {
         internal_files::append_line(path, "")?;
@@ -842,6 +844,7 @@ fn archive_receipts(journal: &Path) -> io::Result<()> {
             if let Ok(parsed) = serde_json::from_str::<JournalLine>(line)
                 && parsed.result == "moved"
                 && !stored.contains(&parsed.id)
+                && !matches!(receipt_is_gone(&parsed), Ok(true))
             {
                 pending.insert(parsed.id.clone(), parsed);
             }
@@ -851,6 +854,79 @@ fn archive_receipts(journal: &Path) -> io::Result<()> {
         write_journal_line(&receipts, &line)?;
     }
     Ok(())
+}
+
+/// Drop a receipt that was restored, or whose file is no longer at the
+/// destination. A volume that cannot be read is not an absence: that receipt
+/// stays. The rewrite is the same synced temporary file used for history.
+fn purge_receipts(journal: &Path) -> io::Result<()> {
+    let path = receipts_path(journal);
+    let text = internal_files::read_text(&path)?;
+    if text.is_empty() {
+        return Ok(());
+    }
+    let mut kept = String::new();
+    let mut changed = false;
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let drop_line = match serde_json::from_str::<JournalLine>(line) {
+            Ok(record) => matches!(receipt_is_gone(&record), Ok(true)),
+            Err(_) => false,
+        };
+        if drop_line {
+            changed = true;
+            continue;
+        }
+        kept.push_str(line);
+        kept.push('\n');
+    }
+    if changed {
+        internal_files::rewrite_atomically(&path, &kept)?;
+    }
+    Ok(())
+}
+
+fn receipt_is_gone(record: &JournalLine) -> io::Result<bool> {
+    let Some(destination) = record.destination.as_deref() else {
+        return Ok(true);
+    };
+    let path = Path::new(destination);
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            ancestor_says_deleted(path, record.identity_device)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// `NotFound` is a deletion only when a parent directory is still readable on
+/// the same volume. Another device, or an error while reading it, means the
+/// original disk may simply be unplugged.
+fn ancestor_says_deleted(path: &Path, expected_device: Option<u64>) -> io::Result<bool> {
+    let mut current = path;
+    while let Some(parent) = current.parent() {
+        if parent.as_os_str().is_empty() || parent == current {
+            break;
+        }
+        match fs::symlink_metadata(parent) {
+            Ok(meta) if meta.is_dir() => {
+                if let Some(expected) = expected_device {
+                    let identity = file_identity(parent)?;
+                    if identity.device != expected {
+                        return Ok(false);
+                    }
+                }
+                return Ok(true);
+            }
+            Ok(_) => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => current = parent,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(false)
 }
 
 fn latest_moved(journal: &Path, id: &str) -> Result<Option<JournalLine>, RestoreError> {

@@ -78,8 +78,7 @@ pub(crate) fn read_text(path: &Path) -> io::Result<String> {
 }
 
 /// Replace `path` by writing a temporary file in the same directory, syncing
-/// it, then renaming. The previous file is not removed until the new one is
-/// in place. The receipt file is never passed here.
+/// it, then renaming. The previous file stays until the new one is in place.
 pub(crate) fn rewrite_atomically(path: &Path, text: &str) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
