@@ -256,6 +256,18 @@ fn go(
     )
 }
 
+fn scan_plan(fixture: &Fixture) -> base::Plan {
+    let (env, template, _) = cache_layout(&fixture.home);
+    let exclusions = fixture.jail.place("no-exclusions").expect("place");
+    scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &exclusions,
+        SystemTime::now(),
+    )
+    .expect("scan")
+}
+
 fn one(fixture: &Fixture) -> (base::Plan, String) {
     let (env, template, _) = cache_layout(&fixture.home);
     let exclusions = fixture.jail.place("no-exclusions").expect("place");
@@ -589,4 +601,85 @@ fn un_doute_ne_supprime_rien() {
     assert!(destination.exists());
     let text = fs::read_to_string(&fixture.journal).expect("journal");
     assert!(text.contains("\"result\":\"needs-review\""));
+}
+
+#[test]
+fn q02_coupure_apres_deplacement() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    let only: String = text
+        .lines()
+        .filter(|line| line.contains("intended"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(&fixture.journal, only).unwrap();
+    fs::remove_file(receipts(&fixture.journal)).unwrap();
+    let restored = restore(&fixture.journal, &id);
+    println!("{restored:?} pose={}", fixture.file.exists());
+    assert!(restored.is_ok());
+}
+
+#[test]
+fn p10_modif_pendant_le_controle() {
+    let fixture = prepare("a.txt");
+    let directory = fixture.file.parent().unwrap().join("gros");
+    fs::create_dir(&directory).unwrap();
+    let big = directory.join("big");
+    File::create(&big).unwrap().set_len(3 << 30).unwrap();
+    make_old(&big);
+    let sibling = directory.join("aaa.txt");
+    fs::write(&sibling, b"v1").unwrap();
+    make_old(&sibling);
+    let mut plan = scan_plan(&fixture);
+    let id = plan
+        .candidates
+        .iter()
+        .find(|candidate| candidate.directory)
+        .unwrap()
+        .id
+        .clone();
+    let sibling_for_thread = sibling.clone();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        File::options()
+            .append(true)
+            .open(&sibling_for_thread)
+            .and_then(|mut file| file.write_all(b"travail"))
+            .is_ok()
+    });
+    let started = std::time::Instant::now();
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let elapsed = started.elapsed();
+    let wrote = writer.join().unwrap();
+    let still_here = directory.exists();
+    let restored = restore(&fixture.journal, &id);
+    println!(
+        "duree {elapsed:?} ecrit={wrote} {:?} {:?} encore_la={still_here} restauration={:?}",
+        report.entries[0].result,
+        report.entries[0].reason,
+        restored.as_ref().map(|entry| &entry.result)
+    );
+    assert!(
+        still_here || restored.is_ok(),
+        "dossier parti et non restaurable"
+    );
+}
+
+#[test]
+fn un_autre_numero_de_disque_se_restaure() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let text = fs::read_to_string(&fixture.journal).unwrap();
+    let shifted = text.replace(
+        "\"identity_device\":",
+        "\"identity_device\":424242,\"was\":",
+    );
+    assert_ne!(shifted, text);
+    fs::write(&fixture.journal, shifted).unwrap();
+    let restored = restore(&fixture.journal, &id).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
 }

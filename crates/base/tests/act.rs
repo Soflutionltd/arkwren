@@ -343,7 +343,7 @@ fn simulate_keeps_the_file_and_apply_then_restore_matches() {
 }
 
 #[test]
-fn a_missing_content_hash_does_not_count_as_identical() {
+fn a_wrong_index_without_a_hash_is_not_restored() {
     let fixture = prepare("hashed.txt");
     let mut plan = scan_plan(&fixture);
     let id = plan.candidates[0].id.clone();
@@ -364,13 +364,17 @@ fn a_missing_content_hash_does_not_count_as_identical() {
     );
     let journal = fixture.jail.place("journal.jsonl").expect("journal");
     let text = fs::read_to_string(&journal).expect("journal text");
-    let blanked = blank_hash(&text);
-    assert_ne!(blanked, text);
-    fs::write(&journal, blanked).expect("rewrite");
+    let shifted = text.replace(
+        "\"identity_index\":",
+        "\"identity_index\":0,\"dropped_index\":",
+    );
+    assert_ne!(shifted, text);
+    fs::write(&journal, shifted).expect("rewrite");
     assert!(matches!(
         restore(&journal, &id),
         Err(RestoreError::NotIdentical)
     ));
+    assert!(!fixture.file.exists());
 }
 
 #[test]
@@ -758,20 +762,4 @@ fn scan_plan(fixture: &Fixture) -> base::Plan {
         SystemTime::now(),
     )
     .expect("scan")
-}
-
-fn blank_hash(text: &str) -> String {
-    let marker = "\"content\":\"";
-    let Some(start) = text.find(marker) else {
-        return text.to_string();
-    };
-    let value = start + marker.len();
-    let Some(end) = text[value..].find('"') else {
-        return text.to_string();
-    };
-    let mut blanked = String::new();
-    blanked.push_str(&text[..start]);
-    blanked.push_str("\"content\":null");
-    blanked.push_str(&text[value + end + 1..]);
-    blanked
 }

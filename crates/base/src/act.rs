@@ -134,7 +134,11 @@ pub fn execute(
         };
         let entry = act_on(candidate, options)?;
         let stopped = entry.result == "aborted";
-        append_entry(options, &entry)?;
+        // An unconfirmed system-trash move keeps the intention open so the
+        // next run can look again. A closing line would hide it forever.
+        if entry.reason.as_deref() != Some("trash-unconfirmed") {
+            append_entry(options, &entry, candidate)?;
+        }
         report.entries.push(entry);
         if stopped {
             report.stopped = true;
@@ -167,6 +171,12 @@ pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreErr
     if fs::symlink_metadata(&destination).is_err() {
         return Err(RestoreError::Missing);
     }
+    // The disk number is only meaningful during the run that moved the file.
+    // A later restore compares the inode, the size, the date and the type.
+    // A different inode needs the content hash. Doubt does not move the file.
+    if !receipt_matches(&destination, &record).map_err(RestoreError::Io)? {
+        return Err(RestoreError::NotIdentical);
+    }
     let expected = file_identity(&destination).map_err(RestoreError::Io)?;
     move_tree(&destination, parent, name, expected).map_err(RestoreError::Io)?;
     if let Some(mode) = record.mode {
@@ -178,22 +188,21 @@ pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreErr
     if record.readonly == Some(true) {
         set_readonly(&original, true).map_err(RestoreError::Io)?;
     }
-    let hash = content_hash(&original).map_err(RestoreError::Io)?;
     let mode_now = current_mode(&original).map_err(RestoreError::Io)?;
     let modified_now = current_modified_ns(&original).map_err(RestoreError::Io)?;
-    let Some(stored_hash) = record.content.as_deref() else {
-        return Err(RestoreError::NotIdentical);
-    };
-    let Some(stored_modified) = record.modified_ns else {
-        return Err(RestoreError::NotIdentical);
-    };
-    if hash.as_deref() != Some(stored_hash)
-        || mode_now != record.mode
-        || modified_now != Some(stored_modified)
+    if record.modified_ns.is_some() && modified_now != record.modified_ns
+        || record.mode.is_some() && mode_now != record.mode
     {
         return Err(RestoreError::NotIdentical);
     }
-    purge_receipts(journal_path).map_err(RestoreError::Io)?;
+    if record.content.is_some() {
+        let hash = content_hash(&original).map_err(RestoreError::Io)?;
+        if hash.as_deref() != record.content.as_deref() {
+            return Err(RestoreError::NotIdentical);
+        }
+    }
+    // The file is already back. Failing here would report a restore that worked.
+    let _ = purge_receipts(journal_path);
     Ok(ReceiptEntry {
         id: record.id,
         rule: record.rule,
@@ -271,27 +280,34 @@ fn act_on(
     }
     let planned = planned_destination(path, candidate, options);
     record_intention(candidate, options, planned.as_deref(), &snapshot)?;
-    Ok(match place(path, candidate, options) {
+    Ok(match place(path, candidate, options, &snapshot) {
         Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
         Place::Deleted => entry(candidate, "deleted", None, None),
-        Place::Moved(destination) => {
-            if !arrival_matches(path, &destination, &snapshot, candidate) {
+        Place::Watching => entry(
+            candidate,
+            "aborted",
+            Some("trash-unconfirmed".to_string()),
+            None,
+        ),
+        Place::Moved(destination, verified_hash) => {
+            let recorded = Some(destination.display().to_string());
+            if !arrival_matches(path, &destination, &snapshot, verified_hash.as_deref()) {
                 entry(
                     candidate,
                     "aborted",
                     Some("arrival-mismatch".to_string()),
-                    Some(destination.display().to_string()),
+                    recorded,
                 )
             } else {
-                entry(
-                    candidate,
-                    "moved",
-                    None,
-                    Some(destination.display().to_string()),
-                )
+                entry(candidate, "moved", None, recorded)
             }
         }
-        Place::Abort(reason) => entry(candidate, "aborted", Some(reason), None),
+        Place::Abort(reason, destination) => entry(
+            candidate,
+            "aborted",
+            Some(reason),
+            destination.map(|path| path.display().to_string()),
+        ),
     })
 }
 
@@ -421,29 +437,43 @@ fn survey(path: &Path) -> Result<(u64, Option<SystemTime>, Vec<u64>), SurveyStop
 }
 
 struct Snapshot {
-    hash: String,
     mode: Option<u32>,
     modified_ns: Option<u64>,
     readonly: Option<bool>,
+    length: u64,
+    index: u64,
+    directory: bool,
 }
 
 fn snapshot(path: &Path) -> io::Result<Snapshot> {
+    let meta = fs::symlink_metadata(path)?;
+    let identity = file_identity(path)?;
     Ok(Snapshot {
-        hash: content_hash(path)?.unwrap_or_default(),
         mode: current_mode(path)?,
         modified_ns: current_modified_ns(path)?,
         readonly: current_readonly(path)?,
+        length: meta.len(),
+        index: identity.index,
+        directory: meta.is_dir(),
     })
 }
 
 enum Place {
     Kept(String),
-    Moved(PathBuf),
+    Moved(PathBuf, Option<String>),
     Deleted,
-    Abort(String),
+    /// The system trash may have the file, but its path is not known yet.
+    /// The intention stays open.
+    Watching,
+    Abort(String, Option<PathBuf>),
 }
 
-fn place(path: &Path, candidate: &Candidate, options: &ExecuteOptions<'_>) -> Place {
+fn place(
+    path: &Path,
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+    snapshot: &Snapshot,
+) -> Place {
     let Some(expected) = candidate.identity else {
         return Place::Kept("changed".to_string());
     };
@@ -463,18 +493,27 @@ fn place(path: &Path, candidate: &Candidate, options: &ExecuteOptions<'_>) -> Pl
         move_into(path, options.trash_dir, &name, expected)
     };
     match trash {
-        Place::Kept(reason) => match move_into(path, options.vault_dir, &name, expected) {
-            Place::Moved(destination) if action_allowed_after_backup(BackupOutcome::Saved) => {
-                Place::Moved(destination)
+        Place::Kept(reason) => {
+            let vault = options.vault_dir.join(&name);
+            if record_intention(candidate, options, Some(&vault), snapshot).is_err() {
+                return Place::Kept(reason);
             }
-            Place::Moved(destination) => {
-                let _ = destination;
-                Place::Kept("backup-failed".to_string())
+            match move_into(path, options.vault_dir, &name, expected) {
+                Place::Moved(destination, hash)
+                    if action_allowed_after_backup(BackupOutcome::Saved) =>
+                {
+                    Place::Moved(destination, hash)
+                }
+                Place::Moved(destination, _) => {
+                    let _ = destination;
+                    Place::Kept("backup-failed".to_string())
+                }
+                Place::Abort(reason, destination) => Place::Abort(reason, destination),
+                Place::Deleted => Place::Deleted,
+                Place::Watching => Place::Watching,
+                Place::Kept(_) => Place::Kept(reason),
             }
-            Place::Abort(reason) => Place::Abort(reason),
-            Place::Deleted => Place::Deleted,
-            Place::Kept(_) => Place::Kept(reason),
-        },
+        }
         other => other,
     }
 }
@@ -489,17 +528,17 @@ fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) 
     }
     match move_tree(path, directory, name.as_ref(), expected) {
         Ok(()) => match file_identity(&destination) {
-            Ok(identity) if identity == expected => Place::Moved(destination),
-            Ok(_) | Err(_) => Place::Abort("arrival-mismatch".to_string()),
+            Ok(identity) if identity == expected => Place::Moved(destination, None),
+            Ok(_) | Err(_) => Place::Abort("arrival-mismatch".to_string(), Some(destination)),
         },
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            copy_then_remove(path, &destination, expected)
+            copy_then_remove(path, &destination)
         }
         Err(error) => Place::Kept(format!("backup-failed: {error}")),
     }
 }
 
-fn copy_then_remove(path: &Path, destination: &Path, expected: FileIdentity) -> Place {
+fn copy_then_remove(path: &Path, destination: &Path) -> Place {
     if copy_tree(path, destination).is_err() {
         let _ = delete_tree(destination);
         return Place::Kept("backup-failed".to_string());
@@ -509,6 +548,7 @@ fn copy_then_remove(path: &Path, destination: &Path, expected: FileIdentity) -> 
         .flatten()
         .zip(content_hash(path).ok().flatten())
         .is_some_and(|(copied, original)| copied == original);
+    let verified = content_hash(path).ok().flatten();
     if !action_allowed_after_backup(if saved {
         BackupOutcome::Saved
     } else {
@@ -518,23 +558,20 @@ fn copy_then_remove(path: &Path, destination: &Path, expected: FileIdentity) -> 
         return Place::Kept("backup-failed".to_string());
     }
     if delete_tree(path).is_err() {
-        return Place::Abort("source-remains".to_string());
+        return Place::Abort(
+            "source-remains".to_string(),
+            Some(destination.to_path_buf()),
+        );
     }
-    match file_identity(destination) {
-        Ok(identity) if identity != expected => Place::Moved(destination.to_path_buf()),
-        _ => {
-            // A copy has a new identity. The hash already matched, and the
-            // source is gone. Stopping here would hide a completed vault copy.
-            Place::Moved(destination.to_path_buf())
-        }
-    }
+    // A copy has a new inode. The hash is what a later restore can check.
+    Place::Moved(destination.to_path_buf(), verified)
 }
 
 fn system_place(path: &Path, expected: FileIdentity, options: &ExecuteOptions<'_>) -> Place {
     match system_trash(path, expected, options.trash_dir) {
-        Ok(destination) => Place::Moved(destination),
+        Ok(destination) => Place::Moved(destination, None),
         Err(SystemTrash::NotMoved) => Place::Kept("trash-unavailable".to_string()),
-        Err(SystemTrash::Unverified) => Place::Abort("arrival-mismatch".to_string()),
+        Err(SystemTrash::Unverified) => Place::Watching,
     }
 }
 
@@ -632,30 +669,31 @@ fn arrival_matches(
     source: &Path,
     destination: &Path,
     snapshot: &Snapshot,
-    candidate: &Candidate,
+    verified_hash: Option<&str>,
 ) -> bool {
     if fs::symlink_metadata(source).is_ok() {
-        return false;
-    }
-    let Ok(Some(hash)) = content_hash(destination) else {
-        return false;
-    };
-    if hash != snapshot.hash {
         return false;
     }
     let Ok(identity) = file_identity(destination) else {
         return false;
     };
-    if candidate.identity == Some(identity) {
-        current_mode(destination).ok().flatten() == snapshot.mode
-            && current_modified_ns(destination).ok().flatten() == snapshot.modified_ns
-            && (snapshot.readonly.is_none()
-                || current_readonly(destination).ok().flatten() == snapshot.readonly)
-    } else {
-        // A copy onto another volume has a new identity. The hash matched and
-        // the source path is gone.
-        true
+    let Ok(meta) = fs::symlink_metadata(destination) else {
+        return false;
+    };
+    if identity.index == snapshot.index
+        && meta.len() == snapshot.length
+        && meta.is_dir() == snapshot.directory
+        && current_modified_ns(destination).ok().flatten() == snapshot.modified_ns
+        && current_mode(destination).ok().flatten() == snapshot.mode
+    {
+        // Same inode: the disk number is not required, and the bytes are not read.
+        return true;
     }
+    // A copy has a new inode. The content hash is then required.
+    let Some(expected) = verified_hash else {
+        return false;
+    };
+    content_hash(destination).ok().flatten().as_deref() == Some(expected)
 }
 
 fn planned_destination(
@@ -664,6 +702,7 @@ fn planned_destination(
     options: &ExecuteOptions<'_>,
 ) -> Option<PathBuf> {
     let directory = match candidate.disposal {
+        Disposal::Trash if options.system_trash => return None,
         Disposal::Trash => options.trash_dir,
         Disposal::Vault => options.vault_dir,
         Disposal::Permanent | Disposal::Native => return None,
@@ -677,10 +716,7 @@ fn record_intention(
     destination: Option<&Path>,
     snapshot: &Snapshot,
 ) -> Result<(), ExecuteError> {
-    let (identity_device, identity_index) = match candidate.identity {
-        Some(identity) => (Some(identity.device), Some(identity.index)),
-        None => (None, None),
-    };
+    let identity_device = candidate.identity.map(|identity| identity.device);
     let line = JournalLine {
         at: unix_seconds(options.now),
         id: candidate.id.clone(),
@@ -696,7 +732,9 @@ fn record_intention(
         modified_ns: snapshot.modified_ns,
         readonly: snapshot.readonly,
         identity_device,
-        identity_index,
+        identity_index: Some(snapshot.index),
+        length: Some(snapshot.length),
+        directory: snapshot.directory,
     };
     append_journal_line(options, &line)
 }
@@ -714,8 +752,9 @@ pub fn reconcile_journal(path: &Path) -> io::Result<()> {
         .collect();
     let open = open_intentions(&lines);
     for line in open {
-        let done = reconcile_one(&line);
-        write_journal_line(path, &done)?;
+        if let Some(done) = reconcile_one(&line) {
+            write_journal_line(path, &done)?;
+        }
     }
     Ok(())
 }
@@ -732,41 +771,171 @@ fn open_intentions(lines: &[JournalLine]) -> Vec<JournalLine> {
     open.into_values().collect()
 }
 
-fn reconcile_one(line: &JournalLine) -> JournalLine {
+fn reconcile_one(line: &JournalLine) -> Option<JournalLine> {
     let source = Path::new(&line.path);
     let destination = line.destination.as_deref().map(PathBuf::from);
-    let expected = match (line.identity_device, line.identity_index) {
-        (Some(device), Some(index)) => Some(FileIdentity { device, index }),
-        _ => None,
-    };
+    let source_matches = matches!(later_view(source, line), Later::Matches);
+    let destination_matches = destination
+        .as_deref()
+        .is_some_and(|path| matches!(later_view(path, line), Later::Matches));
     let source_here = fs::symlink_metadata(source).is_ok();
-    let source_id = file_identity(source).ok();
     let destination_here = destination
         .as_deref()
         .is_some_and(|path| fs::symlink_metadata(path).is_ok());
-    let destination_id = destination
-        .as_deref()
-        .and_then(|path| file_identity(path).ok());
-    let (result, reason) = if source_here
-        && !destination_here
-        && expected.is_some()
-        && source_id == expected
-    {
-        ("abandoned", None)
-    } else if !source_here && destination_here && expected.is_some() && destination_id == expected {
-        ("moved", None)
-    } else {
+    let (result, reason, found) = if source_matches && !destination_here {
+        ("abandoned", None, None)
+    } else if !source_here && destination_matches {
+        ("moved", None, None)
+    } else if source_here && destination_here {
         (
             "needs-review",
             Some("intention left without a matching file".to_string()),
+            None,
         )
+    } else if !source_here {
+        // Not in the planned place. A system trash has no path until the
+        // call returns. Look again, and leave the intention open if it is
+        // still missing.
+        let path = find_trashed(line)?;
+        ("moved", None, Some(path.display().to_string()))
+    } else {
+        return None;
     };
-    JournalLine {
+    Some(JournalLine {
         at: unix_seconds(SystemTime::now()),
         result: result.to_string(),
         reason,
+        destination: found.or_else(|| line.destination.clone()),
         ..line.clone()
+    })
+}
+
+enum Later {
+    Matches,
+    Differs,
+    Unread,
+}
+
+/// Compare a file with a receipt that may have been written in another run.
+/// The disk number is ignored: remounting a volume changes it and keeps the inode.
+fn later_view(path: &Path, line: &JournalLine) -> Later {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(_) => return Later::Unread,
+    };
+    if meta.file_type().is_symlink() {
+        return Later::Differs;
     }
+    let identity = match file_identity(path) {
+        Ok(identity) => identity,
+        Err(_) => return Later::Unread,
+    };
+    let modified = current_modified_ns(path).ok().flatten();
+    let mode = current_mode(path).ok().flatten();
+    let index_ok = line.identity_index == Some(identity.index);
+    let length_ok = line.length.is_none_or(|length| length == meta.len());
+    let time_ok = line
+        .modified_ns
+        .is_none_or(|stored| Some(stored) == modified);
+    let type_ok = line.directory == meta.is_dir();
+    let mode_ok = line.mode.is_none_or(|stored| Some(stored) == mode);
+    if index_ok && length_ok && time_ok && type_ok && mode_ok {
+        return Later::Matches;
+    }
+    if !index_ok && let Some(stored) = line.content.as_deref() {
+        return match content_hash(path) {
+            Ok(Some(hash)) if hash == stored => Later::Matches,
+            Ok(_) => Later::Differs,
+            Err(_) => Later::Unread,
+        };
+    }
+    Later::Differs
+}
+
+fn receipt_matches(path: &Path, line: &JournalLine) -> io::Result<bool> {
+    match later_view(path, line) {
+        Later::Matches => Ok(true),
+        Later::Differs => Ok(false),
+        Later::Unread => Err(io::Error::other("receipt identity unreadable")),
+    }
+}
+
+/// Look for one file that matches the receipt. Several matches, or none, leave
+/// the intention open. The walk does not follow links and does not move anything.
+fn find_trashed(line: &JournalLine) -> Option<PathBuf> {
+    let mut found = Vec::new();
+    for root in trash_roots() {
+        collect_matches(&root, line, &mut found);
+        if found.len() > 1 {
+            return None;
+        }
+    }
+    if found.len() == 1 { found.pop() } else { None }
+}
+
+fn collect_matches(root: &Path, line: &JournalLine, found: &mut Vec<PathBuf>) {
+    let mut pending = vec![root.to_path_buf()];
+    let mut seen = 0u64;
+    while let Some(directory) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                continue;
+            };
+            seen += 1;
+            if seen > WALK_LIMIT {
+                return;
+            }
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if matches!(later_view(&path, line), Later::Matches) {
+                found.push(path);
+                if found.len() > 1 {
+                    return;
+                }
+            } else if meta.is_dir() {
+                pending.push(path);
+            }
+        }
+    }
+}
+
+fn trash_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(users) = fs::read_dir("/Users") {
+            for user in users.flatten() {
+                let trash = user.path().join(".Trash");
+                if let Ok(meta) = fs::symlink_metadata(&trash)
+                    && meta.is_dir()
+                    && !meta.file_type().is_symlink()
+                {
+                    roots.push(trash);
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(items) = trash::os_limited::list() {
+            for item in items {
+                if let Some(parent) = Path::new(&item.id).parent()
+                    && !roots.iter().any(|root| root == parent)
+                {
+                    roots.push(parent.to_path_buf());
+                }
+            }
+        }
+    }
+    roots
 }
 
 fn destination_name(candidate: &Candidate, path: &Path) -> String {
@@ -832,7 +1001,8 @@ fn archive_receipts(journal: &Path) -> io::Result<()> {
     let existing = internal_files::read_text(&receipts)?;
     for line in existing.lines() {
         if let Ok(parsed) = serde_json::from_str::<JournalLine>(line)
-            && parsed.result == "moved"
+            && (parsed.result == "moved"
+                || (parsed.result == "aborted" && parsed.destination.is_some()))
         {
             stored.insert(parsed.id);
         }
@@ -842,7 +1012,8 @@ fn archive_receipts(journal: &Path) -> io::Result<()> {
         let text = internal_files::read_text(source)?;
         for line in text.lines() {
             if let Ok(parsed) = serde_json::from_str::<JournalLine>(line)
-                && parsed.result == "moved"
+                && (parsed.result == "moved"
+                    || (parsed.result == "aborted" && parsed.destination.is_some()))
                 && !stored.contains(&parsed.id)
                 && !matches!(receipt_is_gone(&parsed), Ok(true))
             {
@@ -938,7 +1109,11 @@ fn latest_moved(journal: &Path, id: &str) -> Result<Option<JournalLine>, Restore
             .lines()
             .rev()
             .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
-            .find(|line| line.id == id && line.result == "moved" && line.destination.is_some())
+            .find(|line| {
+                line.id == id
+                    && line.destination.is_some()
+                    && (line.result == "moved" || line.result == "aborted")
+            })
         {
             return Ok(Some(line));
         }
@@ -946,9 +1121,37 @@ fn latest_moved(journal: &Path, id: &str) -> Result<Option<JournalLine>, Restore
     Ok(None)
 }
 
-fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<(), ExecuteError> {
-    let path = Path::new(&entry.path);
-    let (identity_device, identity_index) = identity_parts(path);
+fn append_entry(
+    options: &ExecuteOptions<'_>,
+    entry: &ReceiptEntry,
+    candidate: &Candidate,
+) -> Result<(), ExecuteError> {
+    let described = entry
+        .destination
+        .as_deref()
+        .map(Path::new)
+        .filter(|path| fs::symlink_metadata(path).is_ok())
+        .or_else(|| {
+            let source = Path::new(&entry.path);
+            fs::symlink_metadata(source).is_ok().then_some(source)
+        });
+    let meta = described.and_then(|path| fs::symlink_metadata(path).ok());
+    let original_index = candidate.identity.map(|identity| identity.index);
+    let destination_index = entry
+        .destination
+        .as_deref()
+        .and_then(|path| file_identity(Path::new(path)).ok())
+        .map(|identity| identity.index);
+    // Same inode: do not read the bytes. A new inode is a copy, and the hash
+    // is what a later restore can check.
+    let content = if destination_index.is_some() && destination_index != original_index {
+        entry
+            .destination
+            .as_deref()
+            .and_then(|path| content_hash(Path::new(path)).ok().flatten())
+    } else {
+        None
+    };
     let line = JournalLine {
         at: unix_seconds(options.now),
         id: entry.id.clone(),
@@ -959,38 +1162,14 @@ fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<()
         result: entry.result.clone(),
         reason: entry.reason.clone(),
         destination: entry.destination.clone(),
-        content: content_hash(path).ok().flatten(),
-        mode: current_mode(path).ok().flatten(),
-        modified_ns: current_modified_ns(path).ok().flatten(),
-        readonly: current_readonly(path).ok().flatten(),
-        identity_device,
-        identity_index,
-    };
-    // After a move the source is gone. The hash was taken in `snapshot` and
-    // is not available here if the path disappeared. Re-read the destination.
-    let line = if entry.result == "moved" {
-        let Some(destination) = entry.destination.as_deref() else {
-            return append_journal_line(options, &line);
-        };
-        let destination = Path::new(destination);
-        let (identity_device, identity_index) = identity_parts(destination);
-        JournalLine {
-            content: content_hash(destination).ok().flatten().or(line.content),
-            mode: current_mode(destination).ok().flatten().or(line.mode),
-            modified_ns: current_modified_ns(destination)
-                .ok()
-                .flatten()
-                .or(line.modified_ns),
-            readonly: current_readonly(destination)
-                .ok()
-                .flatten()
-                .or(line.readonly),
-            identity_device,
-            identity_index,
-            ..line
-        }
-    } else {
-        line
+        content,
+        mode: described.and_then(|path| current_mode(path).ok().flatten()),
+        modified_ns: described.and_then(|path| current_modified_ns(path).ok().flatten()),
+        readonly: described.and_then(|path| current_readonly(path).ok().flatten()),
+        identity_device: candidate.identity.map(|identity| identity.device),
+        identity_index: original_index,
+        length: meta.as_ref().map(std::fs::Metadata::len),
+        directory: meta.as_ref().is_some_and(std::fs::Metadata::is_dir),
     };
     append_journal_line(options, &line)
 }
@@ -1000,7 +1179,7 @@ fn append_journal_line(
     line: &JournalLine,
 ) -> Result<(), ExecuteError> {
     write_journal_line(options.journal_path, line).map_err(ExecuteError::Journal)?;
-    if line.result == "moved" {
+    if line.result == "moved" || (line.result == "aborted" && line.destination.is_some()) {
         write_journal_line(&receipts_path(options.journal_path), line)
             .map_err(ExecuteError::Journal)?;
     }
@@ -1013,13 +1192,6 @@ fn write_journal_line(path: &Path, line: &JournalLine) -> io::Result<()> {
         return Err(io::Error::other("journal line contains a raw break"));
     }
     internal_files::append_line(path, &text)
-}
-
-fn identity_parts(path: &Path) -> (Option<u64>, Option<u64>) {
-    match file_identity(path) {
-        Ok(identity) => (Some(identity.device), Some(identity.index)),
-        Err(_) => (None, None),
-    }
 }
 
 fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
@@ -1080,6 +1252,10 @@ struct JournalLine {
     identity_device: Option<u64>,
     #[serde(default)]
     identity_index: Option<u64>,
+    #[serde(default)]
+    length: Option<u64>,
+    #[serde(default)]
+    directory: bool,
 }
 
 fn content_hash(path: &Path) -> io::Result<Option<String>> {
