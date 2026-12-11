@@ -324,9 +324,9 @@ fn exercise(rule: &Rule) {
             SystemTime::now(),
         )
         .unwrap_or_else(|error| panic!("{} scan: {error}", rule.id));
-        assert_eq!(plan.candidates.len(), 1, "{}", rule.id);
-        assert!(!plan.candidates[0].suggested, "{}", rule.id);
-        let id = plan.candidates[0].id.clone();
+        assert_eq!(plan.candidates().len(), 1, "{}", rule.id);
+        assert!(!plan.candidates()[0].suggested, "{}", rule.id);
+        let id = plan.candidates()[0].id.clone();
         let now = SystemTime::now();
         let token = plan
             .issue_token(std::slice::from_ref(&id))
@@ -363,10 +363,10 @@ fn exercise(rule: &Rule) {
         )
         .unwrap_or_else(|error| panic!("{} scan: {error}", rule.id));
         assert!(
-            plan.candidates.is_empty(),
+            plan.candidates().is_empty(),
             "{} selected {:?}",
             rule.id,
-            plan.candidates
+            plan.candidates()
                 .iter()
                 .filter_map(|candidate| candidate.path.clone())
                 .collect::<Vec<_>>()
@@ -383,7 +383,7 @@ fn exercise(rule: &Rule) {
     )
     .unwrap_or_else(|error| panic!("{} scan: {error}", rule.id));
     let paths: Vec<String> = plan
-        .candidates
+        .candidates()
         .iter()
         .filter_map(|candidate| candidate.path.clone())
         .collect();
@@ -403,14 +403,17 @@ fn exercise(rule: &Rule) {
         );
     }
     let id = plan
-        .candidates
+        .candidates()
         .iter()
         .find(|candidate| candidate.path.as_deref() == Some(matched_text.as_str()))
         .expect("candidate")
         .id
         .clone();
     assert!(
-        !plan.candidates.iter().any(|candidate| candidate.suggested),
+        !plan
+            .candidates()
+            .iter()
+            .any(|candidate| candidate.suggested),
         "{} is preselected",
         rule.id
     );

@@ -36,12 +36,13 @@
 | Reprise 5, reçus purgés | `812d16b` | tests locaux, `q04` |
 | Clippy Windows sur le journal | `5a9eaa1` | run vert `48778372422`, trois systèmes |
 | Relecture, points 5 et 18 | `56a6fec`, `b9dd240` | run vert `48786442771`, trois systèmes |
-| Relecture, point 6 | `54d9c03`, `a30904a`, `d362d1d`, ce commit | flux NTFS vert. Windows : deux tests créaient le même dossier, corrigé ici |
+| Relecture, point 6 | `54d9c03`, `a30904a`, `d362d1d`, `9821f84` | run vert `48796487038`, trois systèmes |
+| Relecture, point 10 | ce commit | tests locaux, `p05`. CI pas encore relue |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48786442771 (`b9dd240`, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48796487038 (`9821f84`, trois systèmes)
 - Le blocage de facturation est terminé. Les runs qui s'arrêtaient sans étape (exemple `48774424660`) ne décrivent plus l'état actuel.
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
@@ -118,7 +119,7 @@ Les outils natifs ne sont pas lancés. Une règle en attente ne produit aucun ca
 
 ## Relecture de l'étape 2 (en cours)
 
-L'étape 2 n'est pas validée. Les points 1 à 6 et le point 18 sont écrits. Les points 7 à 17, 19 et 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
+L'étape 2 n'est pas validée. Les points 1 à 6, 10 et 18 sont écrits. Les points 7 à 9, 11 à 17, 19 et 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
 
 - Point 1 : l'intention est écrite et synchronisée avant le déplacement. Si le journal ne s'écrit pas, le fichier reste. Une intention sans résultat est reprise au démarrage. En cas de doute, rien n'est supprimé.
 - Point 2 : l'historique peut tourner. Le reçu d'un déplacement réussi est aussi gardé à côté du journal, et la restauration le lit encore après deux rotations.
@@ -131,11 +132,12 @@ L'étape 2 n'est pas validée. Les points 1 à 6 et le point 18 sont écrits. Le
 - Reprise 3 (`q02`) : faite avec le point 5. Une intention sans reçu, après un vrai déplacement, se termine et se restaure.
 - Point 5 et point 18 : sur le même volume, la restauration compare l'inode (ou l'index Windows), la taille, la date et le type. Le numéro de disque n'est pas un motif de refus : il change quand le volume est remonté. Un inode différent exige le même hash de contenu. Sans hash et sans le même inode, rien n'est déplacé et le reçu reste. Le hash n'est pas calculé pour un déplacement sur le même volume, dossier compris. `p10` déplace un dossier qui contient un fichier creux de 3 Gio en 39 ms sur cette machine, puis le restaure. Un objet absent de la corbeille du système laisse l'intention ouverte. Si le fichier est revenu et que le nettoyage du reçu échoue, la restauration reste un succès.
 - Les points 1 à 5 et le point 18 sont couverts par le run vert `48786442771`.
-- Point 6 : un autre volume est copié avec les droits, la date et les attributs étendus, contrôlé, puis l'original est supprimé. La restauration refait le chemin inverse. Un lien physique, un flux NTFS nommé ou une entrée d'accès posée sur le fichier lui-même laisse l'original en place. Le test crée le second volume : `/dev/shm`, une image `hdiutil`, ou un VHD `diskpart`. S'il ne peut pas le créer, il échoue et montre l'erreur. Deux blocs unsafe, tous les deux dans `platform` : le renommage, et la lecture des flux et de la liste d'accès. Le run `48791889416` (`a30904a`) est vert sur macOS et Linux. Windows a créé le VHD et copié le fichier, mais le test du flux NTFS ne voyait plus le fichier : l'écriture du flux avait remis sa date à maintenant. `d362d1d` vieillit le fichier après cette écriture. Son run `48794279298` est vert sur macOS et Linux, et le flux NTFS passe sous Windows (17 tests). Le seul échec : deux tests de renommage ont demandé le même dossier temporaire, l'horloge Windows rendant la même valeur. Ce commit ajoute un compteur. La CI de ce commit n'est pas encore lue.
+- Point 6 : un autre volume est copié avec les droits, la date et les attributs étendus, contrôlé, puis l'original est supprimé. La restauration refait le chemin inverse. Un lien physique, un flux NTFS nommé ou une entrée d'accès posée sur le fichier lui-même laisse l'original en place. Le test crée le second volume : `/dev/shm`, une image `hdiutil`, ou un VHD `diskpart`. S'il ne peut pas le créer, il échoue et montre l'erreur. Deux blocs unsafe, tous les deux dans `platform` : le renommage, et la lecture des flux et de la liste d'accès. Le run `48796487038` (`9821f84`) est vert sur les trois systèmes, y compris le flux NTFS et le renommage d'une jonction. Deux essais Windows précédents ont échoué pour une autre raison : le flux rajeunissait le fichier (`48791889416`), puis deux tests créaient le même dossier parce que l'horloge Windows rendait le même instant (`48794279298`).
+- Point 10 : la liste du plan, son empreinte et sa clé ne sont plus modifiables de l'extérieur. La lecture de la liste reste possible. Le mode (corbeille, coffre, suppression) et le nom de destination se choisissent avant le jeton, et entrent dans l'empreinte. À l'exécution, l'empreinte est recalculée : un jeton émis avant ce choix est refusé, et le fichier reste. Le dossier de corbeille vient toujours des options d'exécution. `p05` ne compile plus s'il écrit dans la liste, et un test public change le mode après le jeton. La CI de ce commit n'est pas encore lue.
 
 ## Prochaine action
 
-Attendre une CI verte sur les trois systèmes pour le point 6, puis le point 10. Pas d'étape 3.
+Attendre une CI verte sur les trois systèmes pour le point 10, puis le point 11. Pas d'étape 3.
 
 ## Vérifier
 

@@ -117,6 +117,11 @@ pub fn execute(
 ) -> Result<Report, ExecuteError> {
     prepare_journal(options.journal_path).map_err(ExecuteError::Journal)?;
     reconcile_journal(options.journal_path).map_err(ExecuteError::Journal)?;
+    // The token covers the list as it was when the token was issued. A later
+    // change of disposal, or any other change of that list, is refused here.
+    if !plan.contents_match() {
+        return Err(ExecuteError::Token(TokenError::NotAuthentic));
+    }
     if options.simulate {
         plan.authenticate(token, selection, options.now)
             .map_err(ExecuteError::Token)?;
@@ -129,7 +134,11 @@ pub fn execute(
         stopped: false,
     };
     for id in selection {
-        let Some(candidate) = plan.candidates.iter().find(|candidate| candidate.id == *id) else {
+        let Some(candidate) = plan
+            .candidates()
+            .iter()
+            .find(|candidate| candidate.id == *id)
+        else {
             continue;
         };
         let entry = act_on(candidate, options)?;
@@ -287,7 +296,7 @@ fn act_on(
     if options.simulate {
         return Ok(entry(candidate, "simulated", None, None));
     }
-    let planned = planned_destination(path, candidate, options);
+    let planned = planned_destination(candidate, options);
     record_intention(candidate, options, planned.as_deref(), &snapshot)?;
     Ok(match place(path, candidate, options, &snapshot) {
         Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
@@ -492,7 +501,10 @@ fn place(
             Err(_) => Place::Kept("delete-failed".to_string()),
         };
     }
-    let name = destination_name(candidate, path);
+    let Some(name) = stored_relative_name(candidate) else {
+        return Place::Kept("no-destination".to_string());
+    };
+    let name = name.to_string();
     if candidate.disposal == Disposal::Vault {
         return move_into(path, options.vault_dir, &name, expected);
     }
@@ -707,18 +719,15 @@ fn arrival_matches(
     content_hash(destination).ok().flatten().as_deref() == Some(expected)
 }
 
-fn planned_destination(
-    path: &Path,
-    candidate: &Candidate,
-    options: &ExecuteOptions<'_>,
-) -> Option<PathBuf> {
+fn planned_destination(candidate: &Candidate, options: &ExecuteOptions<'_>) -> Option<PathBuf> {
     let directory = match candidate.disposal {
         Disposal::Trash if options.system_trash => return None,
         Disposal::Trash => options.trash_dir,
         Disposal::Vault => options.vault_dir,
         Disposal::Permanent | Disposal::Native => return None,
     };
-    Some(directory.join(destination_name(candidate, path)))
+    let name = stored_relative_name(candidate)?;
+    Some(directory.join(name))
 }
 
 fn record_intention(
@@ -956,12 +965,17 @@ fn trash_roots() -> Vec<PathBuf> {
     Vec::new()
 }
 
-fn destination_name(candidate: &Candidate, path: &Path) -> String {
-    let stem = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("item");
-    format!("{}-{stem}", candidate.id)
+fn stored_relative_name(candidate: &Candidate) -> Option<&str> {
+    let name = candidate.destination_name.as_deref()?;
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains(['/', '\\', ':', '\0'])
+        || name.chars().any(|character| character.is_control())
+    {
+        return None;
+    }
+    Some(name)
 }
 
 fn entry(

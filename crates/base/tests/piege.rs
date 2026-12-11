@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base::{
-    Action, AppState, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind, Rule, execute,
-    host_os, reconcile_journal, restore, scan_rules, user_environment,
+    Action, AppState, Disposal, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind,
+    Rule, TokenError, execute, host_os, reconcile_journal, restore, scan_rules, user_environment,
 };
 
 struct Jail {
@@ -201,7 +201,7 @@ fn prepare(name: &str) -> Fixture {
         SystemTime::now(),
     )
     .expect("scan");
-    assert_eq!(plan.candidates.len(), 1, "one old file");
+    assert_eq!(plan.candidates().len(), 1, "one old file");
     let trash = jail.place("trash").expect("trash");
     let vault = jail.place("vault").expect("vault");
     let journal = jail.place("journal.jsonl").expect("journal");
@@ -278,7 +278,7 @@ fn one(fixture: &Fixture) -> (base::Plan, String) {
         SystemTime::now(),
     )
     .expect("scan");
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     (plan, id)
 }
 
@@ -386,7 +386,7 @@ fn p03_retention_garde_les_recus_des_fichiers_encore_la() {
         later,
     )
     .unwrap();
-    let id2 = plan.candidates[0].id.clone();
+    let id2 = plan.candidates()[0].id.clone();
     go(&fixture, &mut plan, &id2, later, true).unwrap();
     fs::remove_file(&fixture.file).unwrap();
     println!(
@@ -495,7 +495,7 @@ fn q04_recus_purges_quand_le_fichier_n_est_plus_la() {
         later,
     )
     .unwrap();
-    let id2 = plan.candidates[0].id.clone();
+    let id2 = plan.candidates()[0].id.clone();
     go(&fixture, &mut plan, &id2, later, true).unwrap();
     assert!(
         !fs::read_to_string(receipts(&fixture.journal))
@@ -537,8 +537,8 @@ fn inflate(journal: &Path, id: &str) {
 fn une_intention_sans_deplacement_laisse_le_fichier() {
     let fixture = prepare("a.txt");
     let (plan, id) = one(&fixture);
-    let identity = plan.candidates[0].identity.expect("identity");
-    let source = PathBuf::from(plan.candidates[0].path.clone().expect("path"));
+    let identity = plan.candidates()[0].identity.expect("identity");
+    let source = PathBuf::from(plan.candidates()[0].path.clone().expect("path"));
     let absent = fixture.jail.place("absent").expect("place");
     write_intention(
         &fixture.journal,
@@ -559,8 +559,8 @@ fn une_intention_sans_deplacement_laisse_le_fichier() {
 fn une_intention_suivie_du_fichier_complete_le_recu() {
     let fixture = prepare("a.txt");
     let (plan, id) = one(&fixture);
-    let identity = plan.candidates[0].identity.expect("identity");
-    let source = PathBuf::from(plan.candidates[0].path.clone().expect("path"));
+    let identity = plan.candidates()[0].identity.expect("identity");
+    let source = PathBuf::from(plan.candidates()[0].path.clone().expect("path"));
     let destination = fixture.jail.place("trash/kept.txt").expect("place");
     fs::create_dir_all(destination.parent().expect("parent")).expect("dir");
     fs::rename(&source, &destination).expect("rename");
@@ -583,8 +583,8 @@ fn une_intention_suivie_du_fichier_complete_le_recu() {
 fn un_doute_ne_supprime_rien() {
     let fixture = prepare("a.txt");
     let (plan, id) = one(&fixture);
-    let identity = plan.candidates[0].identity.expect("identity");
-    let source = PathBuf::from(plan.candidates[0].path.clone().expect("path"));
+    let identity = plan.candidates()[0].identity.expect("identity");
+    let source = PathBuf::from(plan.candidates()[0].path.clone().expect("path"));
     let destination = fixture.jail.place("trash/copie.txt").expect("place");
     fs::create_dir_all(destination.parent().expect("parent")).expect("dir");
     fs::copy(&source, &destination).expect("copy");
@@ -634,7 +634,7 @@ fn p10_modif_pendant_le_controle() {
     make_old(&sibling);
     let mut plan = scan_plan(&fixture);
     let id = plan
-        .candidates
+        .candidates()
         .iter()
         .find(|candidate| candidate.directory)
         .unwrap()
@@ -1025,6 +1025,24 @@ fn same_volume(left: &Path, right: &Path) -> bool {
     {
         left.components().next() == right.components().next()
     }
+}
+
+#[test]
+fn p05_un_changement_de_mode_apres_le_jeton_laisse_le_fichier() {
+    let fixture = prepare("precieux.txt");
+    let mut plan = scan_plan(&fixture);
+    let id = plan.candidates()[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    plan.set_disposal(&id, Disposal::Permanent)
+        .expect("disposal");
+    let mut options = options(&fixture, false, SystemTime::now(), &closed);
+    options.permanent_confirmed = true;
+    let refused = execute(&mut plan, &token, std::slice::from_ref(&id), &options);
+    assert!(matches!(
+        refused,
+        Err(ExecuteError::Token(TokenError::NotAuthentic))
+    ));
+    assert_eq!(fs::read(&fixture.file).expect("stays"), b"cache-bytes");
 }
 
 #[test]

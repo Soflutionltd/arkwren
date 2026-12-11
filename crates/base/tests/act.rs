@@ -221,7 +221,7 @@ fn prepare(name: &str) -> Fixture {
         SystemTime::now(),
     )
     .expect("scan");
-    assert_eq!(plan.candidates.len(), 1, "one old file");
+    assert_eq!(plan.candidates().len(), 1, "one old file");
     finish(jail, home, relative.to_string(), file)
 }
 
@@ -270,7 +270,7 @@ fn closed(_: &str) -> AppState {
 fn simulate_keeps_the_file_and_apply_then_restore_matches() {
     let sample = prepare("keep.txt");
     let mut plan = scan_plan(&sample);
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let preview = execute(
@@ -346,7 +346,7 @@ fn simulate_keeps_the_file_and_apply_then_restore_matches() {
 fn a_wrong_index_without_a_hash_is_not_restored() {
     let fixture = prepare("hashed.txt");
     let mut plan = scan_plan(&fixture);
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let applied = execute(
@@ -382,7 +382,7 @@ fn a_file_changed_replaced_or_moved_is_kept() {
     let changed = prepare("changed.txt");
     let mut plan = scan_plan(&changed);
     fs::write(&changed.file, b"rewritten-longer").expect("rewrite");
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let report = execute(
@@ -404,7 +404,7 @@ fn a_file_changed_replaced_or_moved_is_kept() {
     fs::write(&target, b"other").expect("other");
     fs::remove_file(&replaced.file).expect("remove");
     link_to(&target, &replaced.file);
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let report = execute(
         &mut plan,
@@ -433,7 +433,7 @@ fn a_file_changed_replaced_or_moved_is_kept() {
         .place(&format!("{}/aside.txt", moved.relative))
         .expect("aside");
     fs::rename(&moved.file, &aside).expect("rename");
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let report = execute(
         &mut plan,
@@ -461,7 +461,7 @@ fn a_failed_backup_leaves_the_source() {
     )
     .expect("block");
     let mut plan = scan_plan(&fixture);
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let report = execute(
@@ -492,15 +492,15 @@ fn a_restored_directory_keeps_its_modified_time() {
         SystemTime::now(),
     )
     .expect("scan");
-    assert_eq!(plan.candidates.len(), 1);
-    assert!(plan.candidates[0].directory);
+    assert_eq!(plan.candidates().len(), 1);
+    assert!(plan.candidates()[0].directory);
     let folder_path = jail.place(&folder).expect("folder");
     let when = SystemTime::now() - Duration::from_secs(3 * 24 * 60 * 60);
     set_directory_time(&folder_path, when);
     let before = fs::metadata(&folder_path)
         .and_then(|meta| meta.modified())
         .expect("mtime before");
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let fixture = finish(jail, home, relative.to_string(), PathBuf::new());
@@ -545,9 +545,9 @@ fn a_directory_moves_and_a_symlink_inside_keeps_it() {
         SystemTime::now(),
     )
     .expect("scan");
-    assert_eq!(plan.candidates.len(), 1);
-    assert!(plan.candidates[0].directory);
-    let id = plan.candidates[0].id.clone();
+    assert_eq!(plan.candidates().len(), 1);
+    assert!(plan.candidates()[0].directory);
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let fixture = finish(jail, home, relative.to_string(), PathBuf::new());
@@ -584,7 +584,7 @@ fn a_directory_moves_and_a_symlink_inside_keeps_it() {
     let target = jail.place(&format!("{folder}/old.txt")).expect("target");
     let link = jail.place(&format!("{folder}/link")).expect("link");
     link_to(&target, &link);
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let fixture = finish(jail, home, relative.to_string(), PathBuf::new());
     let report = execute(
@@ -608,8 +608,9 @@ fn a_directory_moves_and_a_symlink_inside_keeps_it() {
 fn permanent_needs_a_second_confirmation_and_native_is_not_run() {
     let fixture = prepare("permanent.txt");
     let mut plan = scan_plan(&fixture);
-    plan.candidates[0].disposal = Disposal::Permanent;
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
+    plan.set_disposal(&id, Disposal::Permanent)
+        .expect("disposal");
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let held = execute(
@@ -627,8 +628,9 @@ fn permanent_needs_a_second_confirmation_and_native_is_not_run() {
 
     let fixture = prepare("gone.txt");
     let mut plan = scan_plan(&fixture);
-    plan.candidates[0].disposal = Disposal::Permanent;
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
+    plan.set_disposal(&id, Disposal::Permanent)
+        .expect("disposal");
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let deleted = execute(
         &mut plan,
@@ -657,7 +659,7 @@ fn permanent_needs_a_second_confirmation_and_native_is_not_run() {
         SystemTime::now(),
     )
     .expect("native scan");
-    let id = plan.candidates[0].id.clone();
+    let id = plan.candidates()[0].id.clone();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let fixture = finish(jail, home, String::new(), PathBuf::new());
     let report = execute(
@@ -673,11 +675,12 @@ fn permanent_needs_a_second_confirmation_and_native_is_not_run() {
 #[test]
 fn an_open_app_expired_reused_and_foreign_token_are_refused() {
     let fixture = prepare("open.txt");
-    let mut plan = scan_plan(&fixture);
-    plan.candidates[0]
-        .requires_closed
-        .push("Example".to_string());
-    let id = plan.candidates[0].id.clone();
+    let (env, template, _) = cache_layout(&fixture.home);
+    let exclusions = fixture.jail.place("no-exclusions").expect("place");
+    let mut chosen = rule("host.app.act", template, Action::Trash);
+    chosen.requires_closed = vec!["Example".to_string()];
+    let mut plan = scan_rules(&[chosen], &env, &exclusions, SystemTime::now()).expect("scan");
+    let id = plan.candidates()[0].id.clone();
     let now = SystemTime::now();
     let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
     let running = |_: &str| AppState::Running;
@@ -692,7 +695,7 @@ fn an_open_app_expired_reused_and_foreign_token_are_refused() {
     assert!(fixture.file.is_file());
 
     let mut fresh = scan_plan(&fixture);
-    let fresh_id = fresh.candidates[0].id.clone();
+    let fresh_id = fresh.candidates()[0].id.clone();
     let fresh_token = fresh
         .issue_token(std::slice::from_ref(&fresh_id))
         .expect("fresh token");
@@ -736,10 +739,10 @@ fn an_open_app_expired_reused_and_foreign_token_are_refused() {
     let other = prepare("other.txt");
     let other_plan = scan_plan(&other);
     let foreign = other_plan
-        .issue_token(std::slice::from_ref(&other_plan.candidates[0].id))
+        .issue_token(std::slice::from_ref(&other_plan.candidates()[0].id))
         .expect("foreign");
     let mut untouched = scan_plan(&other);
-    let untouched_id = untouched.candidates[0].id.clone();
+    let untouched_id = untouched.candidates()[0].id.clone();
     let refused = execute(
         &mut untouched,
         &foreign,

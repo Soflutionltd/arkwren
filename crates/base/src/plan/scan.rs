@@ -397,6 +397,7 @@ fn accept(
         scope: Some(scope.to_string()),
         requires_closed: rule.requires_closed.clone(),
         directory: meta.is_dir(),
+        destination_name: None,
     })
 }
 
@@ -504,6 +505,7 @@ fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
         scope: None,
         requires_closed: Vec::new(),
         directory: false,
+        destination_name: None,
     }
 }
 

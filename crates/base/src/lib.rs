@@ -10,7 +10,9 @@ pub use act::{
     execute, reconcile_journal, restore,
 };
 
-pub use plan::{Candidate, Disposal, FileIdentity, Plan, ScanError, TokenError, scan_rules};
+pub use plan::{
+    Candidate, Disposal, DisposalError, FileIdentity, Plan, ScanError, TokenError, scan_rules,
+};
 pub use product::PRODUCT;
 pub use product::ProductIdentity;
 pub use rules::{

@@ -214,7 +214,7 @@ fn scan_keeps_fresh_files_symlinks_and_nested_rules() {
     let exclusions = jail.place("no-exclusions").expect("place");
     let plan = scan_rules(&[parent, child], &env, &exclusions, SystemTime::now()).expect("scan");
     let paths: Vec<&str> = plan
-        .candidates
+        .candidates()
         .iter()
         .filter_map(|candidate| candidate.path.as_deref())
         .collect();
@@ -231,7 +231,7 @@ fn scan_keeps_fresh_files_symlinks_and_nested_rules() {
         "{paths:?}"
     );
     let inner = plan
-        .candidates
+        .candidates()
         .iter()
         .find(|candidate| {
             candidate
@@ -241,7 +241,11 @@ fn scan_keeps_fresh_files_symlinks_and_nested_rules() {
         })
         .expect("inner");
     assert_eq!(inner.rule, "host.app.child");
-    assert!(plan.candidates.iter().all(|candidate| !candidate.suggested));
+    assert!(
+        plan.candidates()
+            .iter()
+            .all(|candidate| !candidate.suggested)
+    );
     jail.close().expect("close");
 }
 
@@ -278,7 +282,7 @@ fn mono_rule_does_not_take_a_unity_engine() {
     let exclusions = jail.place("no-exclusions").expect("place");
     let plan = scan_rules(&[rule], &env, &exclusions, SystemTime::now()).expect("scan");
     let paths: Vec<&str> = plan
-        .candidates
+        .candidates()
         .iter()
         .filter_map(|candidate| candidate.path.as_deref())
         .collect();
@@ -311,7 +315,7 @@ fn an_empty_variable_adds_no_candidate() {
     );
     let exclusions = jail.place("no-exclusions").expect("place");
     let plan = scan_rules(&[rule], &env, &exclusions, SystemTime::now()).expect("scan");
-    assert!(plan.candidates.is_empty());
+    assert!(plan.candidates().is_empty());
     jail.close().expect("close");
 }
 
@@ -351,8 +355,8 @@ fn digest_changes_when_the_file_changes_and_tokens_are_bound() {
     let exclusions = jail.place("no-exclusions").expect("place");
     let now = SystemTime::now();
     let mut first = scan_rules(std::slice::from_ref(&rule), &env, &exclusions, now).expect("first");
-    assert_eq!(first.candidates.len(), 1);
-    let id = first.candidates[0].id.clone();
+    assert_eq!(first.candidates().len(), 1);
+    let id = first.candidates()[0].id.clone();
     let token = first.issue_token(std::slice::from_ref(&id)).expect("token");
     assert!(first.issue_token(&[]).is_err());
     assert_eq!(
@@ -367,7 +371,7 @@ fn digest_changes_when_the_file_changes_and_tokens_are_bound() {
     jail.write(&file, b"one-plus").expect("rewrite");
     make_old(&jail.place(&file).expect("place"));
     let mut second = scan_rules(&[rule], &env, &exclusions, now).expect("second");
-    assert_ne!(first.digest, second.digest);
+    assert_ne!(first.digest(), second.digest());
     let late = now + Duration::from_secs(16 * 60);
     assert_eq!(
         first.consume(&token, std::slice::from_ref(&id), late),
@@ -377,7 +381,7 @@ fn digest_changes_when_the_file_changes_and_tokens_are_bound() {
         .consume(&token, std::slice::from_ref(&id), now)
         .expect("apply");
     assert_eq!(first.consume(&token, &[id], now), Err(TokenError::Reused));
-    let second_id = second.candidates[0].id.clone();
+    let second_id = second.candidates()[0].id.clone();
     assert_eq!(
         second.consume(&token, &[second_id], now),
         Err(TokenError::NotAuthentic)
@@ -406,10 +410,10 @@ fn native_tools_are_listed_and_held_rules_are_not() {
     );
     let exclusions = jail.place("no-exclusions").expect("place");
     let plan = scan_rules(&[native, held], &env, &exclusions, SystemTime::now()).expect("scan");
-    assert_eq!(plan.candidates.len(), 1);
-    assert_eq!(plan.candidates[0].disposal, Disposal::Native);
-    assert!(!plan.candidates[0].restorable);
-    assert!(!plan.candidates[0].suggested);
-    assert!(plan.candidates[0].path.is_none());
+    assert_eq!(plan.candidates().len(), 1);
+    assert_eq!(plan.candidates()[0].disposal, Disposal::Native);
+    assert!(!plan.candidates()[0].restorable);
+    assert!(!plan.candidates()[0].suggested);
+    assert!(plan.candidates()[0].path.is_none());
     jail.close().expect("close");
 }

@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -36,17 +37,33 @@ pub struct Candidate {
     pub scope: Option<String>,
     pub requires_closed: Vec<String>,
     pub directory: bool,
+    /// File name inside the trash directory or the vault. The directory itself
+    /// is chosen at execution. Permanent deletion and a native tool have none.
+    pub destination_name: Option<String>,
 }
 
+/// A cleanup plan. The candidate list is readable and not replaceable.
+///
+/// ```compile_fail
+/// fn sneak(plan: &mut base::Plan) {
+///     plan.candidates.clear();
+/// }
+/// ```
 #[derive(Debug)]
 pub struct Plan {
     pub id: String,
     pub created_at: SystemTime,
     pub expires_at: SystemTime,
-    pub candidates: Vec<Candidate>,
-    pub digest: [u8; 32],
+    candidates: Vec<Candidate>,
+    digest: [u8; 32],
     key: [u8; 32],
     consumed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisposalError {
+    UnknownCandidate,
+    NativeSeparate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +84,10 @@ impl Plan {
         key: [u8; 32],
     ) -> Self {
         candidates.sort_by(|left, right| left.id.cmp(&right.id));
+        for candidate in &mut candidates {
+            let name = relative_destination(candidate);
+            candidate.destination_name = name;
+        }
         let digest = digest_of(&candidates);
         let id = blake3::hash(&digest).to_hex().as_str().to_string();
         Self {
@@ -78,6 +99,48 @@ impl Plan {
             key,
             consumed: false,
         }
+    }
+
+    /// Read the list. The list, the digest and the key cannot be replaced
+    /// from outside this crate.
+    pub fn candidates(&self) -> &[Candidate] {
+        &self.candidates
+    }
+
+    pub fn digest(&self) -> &[u8; 32] {
+        &self.digest
+    }
+
+    /// True when the stored digest is still the digest of the current list.
+    pub(crate) fn contents_match(&self) -> bool {
+        digest_of(&self.candidates) == self.digest
+    }
+
+    /// Choose trash, vault or permanent deletion before issuing a token.
+    /// Stores the relative destination name and rebuilds the digest, so a
+    /// token issued earlier no longer matches.
+    pub fn set_disposal(&mut self, id: &str, disposal: Disposal) -> Result<(), DisposalError> {
+        if disposal == Disposal::Native {
+            return Err(DisposalError::NativeSeparate);
+        }
+        let Some(candidate) = self
+            .candidates
+            .iter_mut()
+            .find(|candidate| candidate.id == id)
+        else {
+            return Err(DisposalError::UnknownCandidate);
+        };
+        if candidate.disposal == Disposal::Native {
+            return Err(DisposalError::NativeSeparate);
+        }
+        candidate.disposal = disposal;
+        if disposal == Disposal::Permanent {
+            candidate.restorable = false;
+        }
+        let name = relative_destination(candidate);
+        candidate.destination_name = name;
+        self.digest = digest_of(&self.candidates);
+        Ok(())
     }
 
     /// Opaque token for this exact set of candidate ids. The interface does
@@ -176,7 +239,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             None => String::new(),
         };
         let line = format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
             candidate.rule,
             candidate.risk,
@@ -189,10 +252,35 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             candidate.scope.as_deref().unwrap_or(""),
             candidate.requires_closed.join(","),
             u8::from(candidate.directory),
+            candidate.destination_name.as_deref().unwrap_or(""),
         );
         encoded.extend(line.as_bytes());
     }
     *blake3::hash(&encoded).as_bytes()
+}
+
+fn relative_destination(candidate: &Candidate) -> Option<String> {
+    match candidate.disposal {
+        Disposal::Permanent | Disposal::Native => None,
+        Disposal::Trash | Disposal::Vault => {
+            let stem = candidate
+                .path
+                .as_deref()
+                .and_then(|path| Path::new(path).file_name())
+                .and_then(|name| name.to_str())
+                .filter(|name| plain_component(name))
+                .unwrap_or("item");
+            Some(format!("{}-{stem}", candidate.id))
+        }
+    }
+}
+
+fn plain_component(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':', '\0', '\t', '\n', '\r'])
+        && !name.chars().any(|character| character.is_control())
 }
 
 fn disposal_name(disposal: Disposal) -> &'static str {
