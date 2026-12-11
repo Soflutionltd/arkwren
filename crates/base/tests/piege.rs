@@ -810,8 +810,15 @@ fn un_flux_ntfs_reste_sur_place() {
     fixture.vault = volume.root.join("vault");
     fs::create_dir_all(&fixture.trash).expect("trash");
     fs::create_dir_all(&fixture.vault).expect("vault");
-    let stream = format!("{}:arkextra", fixture.file.display());
-    fs::write(&stream, b"hidden").expect("stream");
+    // A verbatim \\?\ path does not parse the stream colon. Writing the
+    // stream also refreshes the file date, so the scan would skip it.
+    let plain = fixture
+        .file
+        .to_str()
+        .expect("utf-8")
+        .trim_start_matches(r"\\?\");
+    fs::write(format!("{plain}:arkextra"), b"hidden").expect("stream");
+    make_old(&fixture.file);
     let (mut plan, id) = one(&fixture);
     let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
     assert_eq!(report.entries[0].result, "kept", "{report:?}");
@@ -953,12 +960,18 @@ fn other_volume(jail: &Jail) -> OtherVolume {
             cleanup: Some(Box::new(move || {
                 let body = format!("select vdisk file=\"{detach_image}\"\r\ndetach vdisk\r\n");
                 let _ = fs::write(&detach_script, body);
-                if let Some(path) = detach_script.to_str() {
-                    let _ = std::process::Command::new(r"C:\Windows\System32\diskpart.exe")
-                        .args(["/s", path])
-                        .output();
+                let script = detach_script.to_str().map(str::to_string);
+                for _ in 0..8 {
+                    if let Some(path) = script.as_deref() {
+                        let _ = std::process::Command::new(r"C:\Windows\System32\diskpart.exe")
+                            .args(["/s", path])
+                            .output();
+                    }
+                    if fs::remove_file(&image).is_ok() || fs::symlink_metadata(&image).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
                 }
-                let _ = fs::remove_file(&image);
             })),
         }
     }
