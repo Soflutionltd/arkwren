@@ -1623,11 +1623,50 @@ fn restrict_key(path: &Path) -> io::Result<()> {
     let plain = text.trim_start_matches(r"\\?\");
     // The star tells icacls this is a SID, not an account name.
     let grant = format!("*{sid}:(R,W)");
+    let account = current_account()?;
     run_bounded(
         r"C:\Windows\System32\icacls.exe",
         &[plain, "/inheritance:r", "/grant:r", &grant],
     )?;
+    // Inheritance removal leaves entries that were already on the file.
+    // Anything that is not this user is removed. If that fails, the caller
+    // deletes the key instead of leaving it readable by another account.
+    let others = listed_trustees(plain)?;
+    for trustee in trustees_to_remove(&others, &account, &sid)? {
+        let starred;
+        let target = if is_sid(&trustee) {
+            starred = format!("*{trustee}");
+            starred.as_str()
+        } else {
+            trustee.as_str()
+        };
+        run_bounded(
+            r"C:\Windows\System32\icacls.exe",
+            &[plain, "/remove", target],
+        )?;
+    }
+    let remaining = trustees_to_remove(&listed_trustees(plain)?, &account, &sid)?;
+    if !remaining.is_empty() {
+        return Err(io::Error::other("access list still names another user"));
+    }
     Ok(())
+}
+
+#[cfg(windows)]
+fn current_account() -> io::Result<String> {
+    let output = run_bounded(r"C:\Windows\System32\whoami.exe", &[])?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let account = text.trim();
+    if account.is_empty() || !account.contains('\\') {
+        return Err(io::Error::other("user account is missing"));
+    }
+    Ok(account.to_string())
+}
+
+#[cfg(windows)]
+fn listed_trustees(path: &str) -> io::Result<String> {
+    let output = run_bounded(r"C:\Windows\System32\icacls.exe", &[path])?;
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(windows)]
@@ -1642,6 +1681,56 @@ fn current_user_sid() -> io::Result<String> {
         .find(|token| is_sid(token))
         .map(str::to_string)
         .ok_or_else(|| io::Error::other("user sid is missing"))
+}
+
+#[cfg(any(windows, test))]
+fn trustees_to_remove(listing: &str, account: &str, sid: &str) -> io::Result<Vec<String>> {
+    let mut saw_entry = false;
+    let mut others = Vec::new();
+    for line in listing.lines() {
+        let line = line.trim();
+        let Some((trustee, _)) = line.split_once(":(") else {
+            continue;
+        };
+        let trustee = trustee.trim();
+        if trustee.is_empty() {
+            continue;
+        }
+        saw_entry = true;
+        if same_account(trustee, account, sid) {
+            continue;
+        }
+        if others
+            .iter()
+            .any(|known: &String| known.eq_ignore_ascii_case(trustee))
+        {
+            continue;
+        }
+        others.push(trustee.to_string());
+    }
+    if !saw_entry {
+        return Err(io::Error::other("access list could not be read"));
+    }
+    Ok(others)
+}
+
+#[cfg(any(windows, test))]
+fn same_account(trustee: &str, account: &str, sid: &str) -> bool {
+    if trustee.eq_ignore_ascii_case(account) || trustee.eq_ignore_ascii_case(sid) {
+        return true;
+    }
+    if trustee
+        .strip_prefix('*')
+        .is_some_and(|bare| bare.eq_ignore_ascii_case(sid))
+    {
+        return true;
+    }
+    if !trustee.contains('\\')
+        && let Some(name) = account.rsplit('\\').next()
+    {
+        return trustee.eq_ignore_ascii_case(name);
+    }
+    false
 }
 
 #[cfg(windows)]
@@ -2517,6 +2606,31 @@ mod tests {
         let text = serde_json::json!({ "reason": "line\nbreak\u{0001}" }).to_string();
         assert!(!text.contains('\n'));
         assert!(text.contains("\\n"));
+    }
+
+    #[test]
+    fn a_key_listing_drops_every_account_but_the_user() {
+        let listing = "\
+C:\\key\n  \
+NT AUTHORITY\\SYSTEM:(F)\n  \
+BUILTIN\\Administrators:(F)\n  \
+HOST\\admin:(R,W)\n\n\
+Successfully processed 1 files; Failed processing 0 files\n";
+        let others = super::trustees_to_remove(listing, "HOST\\admin", "S-1-5-21-1-500").unwrap();
+        assert_eq!(
+            others,
+            vec![
+                "NT AUTHORITY\\SYSTEM".to_string(),
+                "BUILTIN\\Administrators".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn the_user_entry_is_kept_under_either_name() {
+        let listing = "  admin:(R,W)\n  *S-1-5-21-1-500:(R,W)\n";
+        let others = super::trustees_to_remove(listing, "HOST\\admin", "S-1-5-21-1-500").unwrap();
+        assert!(others.is_empty());
     }
 
     #[test]

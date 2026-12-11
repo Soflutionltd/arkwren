@@ -1494,13 +1494,32 @@ foreach ($ace in @($acl.Access)) {
     for ace in &aces {
         let mut parts = ace.split('|');
         let sid = parts.next().unwrap_or("");
-        let _rights = parts.next().unwrap_or("");
+        let rights = parts.next().unwrap_or("");
         let inherited = parts.next().unwrap_or("");
+        assert!(
+            only_read_and_write(rights),
+            "rights are too wide:\n{output}"
+        );
         let kind = parts.next().unwrap_or("");
         assert_eq!(sid, me, "entry is not the current user:\n{output}");
         assert_eq!(inherited, "False", "entry is inherited:\n{output}");
         assert_eq!(kind, "Allow", "entry is not a grant:\n{output}");
     }
+}
+
+#[cfg(windows)]
+fn only_read_and_write(rights: &str) -> bool {
+    let mut read = false;
+    let mut write = false;
+    for token in rights.split(',') {
+        match token.trim() {
+            "Read" => read = true,
+            "Write" => write = true,
+            "Synchronize" => {}
+            _ => return false,
+        }
+    }
+    read && write
 }
 
 #[cfg(windows)]
