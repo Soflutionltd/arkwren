@@ -24,12 +24,13 @@
 | 2.2 Règles et import Kudu | `8c99a92` | run vert `48707505026` |
 | 2.2 Run enregistré | `445c387` | inclus dans le run de 2.3 |
 | 2.3 Plan et jeton | `ce68416`, correctif `59630eb` | run `48710080098` rouge, puis run vert `48710849072` |
-| 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a`, `8e49621`, appel NT | Windows pas encore vert |
+| 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a`, `8e49621`, `0c21701`, `145f466` | run vert `48764291597` |
+| 2.5 Banc de règles | ce commit | CI pas encore lancée |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48710849072 (plan et jeton, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48764291597 (exécution, trois systèmes)
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
@@ -92,14 +93,20 @@ Limites assumées :
 - Les tests n'appellent ni la corbeille macOS ni la corbeille Windows. `system_trash` est faux dans les tests : le fichier est renommé dans un dossier du bac à sable. L'accès complet au disque n'est pas vérifié.
 - Sur macOS, l'appel système prend un chemin. L'identité est revérifiée juste avant, et la destination est revérifiée à l'arrivée. Il reste une fenêtre entre les deux. Un écart à l'arrivée arrête tout le plan.
 - Sur Windows, la corbeille prend un chemin, pas le descripteur. Le renommage par descripteur sert au coffre et à la restauration. Même fenêtre, même arrêt si l'arrivée ne correspond pas.
-- Trois runs Windows étaient rouges avec `SetFileInformationByHandle` : `48715217594`, `48716776103`, `48718009076`. Cet appel ne honore pas un descripteur de dossier (erreur 87). Il est remplacé par `NtSetInformationFile` (`FileRenameInformation`) : un seul bloc, le dossier est ouvert sans suivre un lien, refusé si c'est un lien ou une jonction, et le nom est résolu sur ce descripteur. Pas de repli par chemin. La date d'un dossier restauré est corrigée dans `8e49621`.
+- Trois runs Windows étaient rouges avec `SetFileInformationByHandle` : `48715217594`, `48716776103`, `48718009076`. Cet appel ne honore pas un descripteur de dossier (erreur 87). Il est remplacé par `NtSetInformationFile` (`FileRenameInformation`) : un seul bloc, le dossier est ouvert sans suivre un lien, refusé si c'est un lien ou une jonction, et le nom est résolu sur ce descripteur. Pas de repli par chemin. La date d'un dossier restauré est corrigée dans `8e49621` et `145f466`. Run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48764291597
 - `cargo test` lance `--no-fail-fast`, pour que les tests de `platform` tournent même si ceux de `base` échouent.
 - Aucune sonde de processus en production. Si l'état d'une application est inconnu, le fichier est gardé. Les tests injectent l'état.
 - Un vrai point de montage imbriqué n'est pas créé dans la CI (droits manquants). Le moteur appelle le contrôle sur les numéros de volume lus sans suivre les liens. Un lien apparu dans le dossier après le plan fait garder le dossier.
 
+## 2.5
+
+Chaque règle du système en cours est plantée dans un dossier temporaire, avec un fichier ancien, un fichier récent, un voisin et un lien. Le scan doit retenir le bon chemin et écarter les autres. Rien n'est présélectionné. Une simulation ne déplace rien. L'application déplace dans la corbeille du bac à sable, et la restauration ramène le même contenu, les mêmes droits et la même date. Une règle sans essai fait échouer ce test. Les règles des autres systèmes ne sont pas plantées ici : chaque job de CI couvre le sien.
+
+Les outils natifs ne sont pas lancés. Une règle en attente ne produit aucun candidat.
+
 ## Prochaine action
 
-Attendre le run vert de cet appel sur les trois systèmes. S'il échoue sur Windows, s'arrêter au premier échec et relever le NTSTATUS. Ensuite seulement, 2.5. Pas d'étape 3.
+Attendre le run vert du banc sur les trois systèmes, puis s'arrêter. Pas d'étape 3.
 
 ## Vérifier
 
