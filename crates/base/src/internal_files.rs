@@ -15,7 +15,29 @@ pub(crate) fn append_line(path: &Path, line: &str) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     file.write_all(line.as_bytes())?;
     file.write_all(b"\n")?;
-    Ok(())
+    file.sync_all()?;
+    sync_parent(path)
+}
+
+/// The directory entry has to reach disk too, otherwise a crash can lose the
+/// line that was just synced inside the file.
+fn sync_parent(path: &Path) -> io::Result<()> {
+    let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    else {
+        return Ok(());
+    };
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    let directory = options.open(parent)?;
+    directory.sync_all()
 }
 
 pub(crate) fn read_text(path: &Path) -> io::Result<String> {

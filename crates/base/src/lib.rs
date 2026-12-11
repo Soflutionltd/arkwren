@@ -7,7 +7,7 @@ mod safety;
 
 pub use act::{
     AppState, ExecuteError, ExecuteOptions, ReceiptEntry, Report, RestoreError, erase_journal,
-    execute, restore,
+    execute, reconcile_journal, restore,
 };
 
 pub use plan::{Candidate, Disposal, FileIdentity, Plan, ScanError, TokenError, scan_rules};

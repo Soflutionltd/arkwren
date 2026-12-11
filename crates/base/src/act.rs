@@ -116,6 +116,7 @@ pub fn execute(
     options: &ExecuteOptions<'_>,
 ) -> Result<Report, ExecuteError> {
     prepare_journal(options.journal_path).map_err(ExecuteError::Journal)?;
+    reconcile_journal(options.journal_path).map_err(ExecuteError::Journal)?;
     if options.simulate {
         plan.authenticate(token, selection, options.now)
             .map_err(ExecuteError::Token)?;
@@ -131,7 +132,7 @@ pub fn execute(
         let Some(candidate) = plan.candidates.iter().find(|candidate| candidate.id == *id) else {
             continue;
         };
-        let entry = act_on(candidate, options);
+        let entry = act_on(candidate, options)?;
         let stopped = entry.result == "aborted";
         append_entry(options, &entry)?;
         report.entries.push(entry);
@@ -149,6 +150,7 @@ pub fn erase_journal(path: &Path) -> io::Result<()> {
 }
 
 pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreError> {
+    reconcile_journal(journal_path).map_err(RestoreError::Io)?;
     let text = internal_files::read_text(journal_path).map_err(RestoreError::Io)?;
     let record = text
         .lines()
@@ -208,70 +210,93 @@ pub fn restore(journal_path: &Path, id: &str) -> Result<ReceiptEntry, RestoreErr
     })
 }
 
-fn act_on(candidate: &Candidate, options: &ExecuteOptions<'_>) -> ReceiptEntry {
+fn act_on(
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+) -> Result<ReceiptEntry, ExecuteError> {
     if candidate.disposal == Disposal::Native {
-        return entry(candidate, "kept", Some("native-separate".to_string()), None);
+        return Ok(entry(
+            candidate,
+            "kept",
+            Some("native-separate".to_string()),
+            None,
+        ));
     }
     if candidate.disposal == Disposal::Permanent && !options.permanent_confirmed {
-        return entry(
+        return Ok(entry(
             candidate,
             "kept",
             Some("second-confirmation".to_string()),
             None,
-        );
+        ));
     }
     let Some(path_text) = candidate.path.as_deref() else {
-        return entry(candidate, "kept", Some("no-path".to_string()), None);
+        return Ok(entry(candidate, "kept", Some("no-path".to_string()), None));
     };
     for app in &candidate.requires_closed {
         match (options.app_state)(app) {
             AppState::Closed => {}
             AppState::Running => {
-                return entry(candidate, "kept", Some("app-open".to_string()), None);
+                return Ok(entry(candidate, "kept", Some("app-open".to_string()), None));
             }
             AppState::Unknown => {
-                return entry(candidate, "kept", Some("app-unknown".to_string()), None);
+                return Ok(entry(
+                    candidate,
+                    "kept",
+                    Some("app-unknown".to_string()),
+                    None,
+                ));
             }
         }
     }
     let path = Path::new(path_text);
     let Some(scope) = candidate.scope.as_deref() else {
-        return entry(candidate, "kept", Some("no-scope".to_string()), None);
+        return Ok(entry(candidate, "kept", Some("no-scope".to_string()), None));
     };
     if let Some(reason) = replay(path_text, scope, options) {
-        return entry(candidate, "kept", Some(reason), None);
+        return Ok(entry(candidate, "kept", Some(reason), None));
     }
     if let Some(reason) = still_the_same(path, candidate) {
-        return entry(candidate, "kept", Some(reason), None);
+        return Ok(entry(candidate, "kept", Some(reason), None));
     }
     let snapshot = match snapshot(path) {
         Ok(snapshot) => snapshot,
-        Err(_) => return entry(candidate, "kept", Some("unreadable".to_string()), None),
+        Err(_) => {
+            return Ok(entry(
+                candidate,
+                "kept",
+                Some("unreadable".to_string()),
+                None,
+            ));
+        }
     };
     if options.simulate {
-        return entry(candidate, "simulated", None, None);
+        return Ok(entry(candidate, "simulated", None, None));
     }
-    match place(path, candidate, options) {
+    let planned = planned_destination(path, candidate, options);
+    record_intention(candidate, options, planned.as_deref(), &snapshot)?;
+    Ok(match place(path, candidate, options) {
         Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
         Place::Deleted => entry(candidate, "deleted", None, None),
         Place::Moved(destination) => {
             if !arrival_matches(path, &destination, &snapshot, candidate) {
-                return entry(
+                entry(
                     candidate,
                     "aborted",
                     Some("arrival-mismatch".to_string()),
                     Some(destination.display().to_string()),
-                );
+                )
+            } else {
+                entry(
+                    candidate,
+                    "moved",
+                    None,
+                    Some(destination.display().to_string()),
+                )
             }
-            entry(
-                candidate,
-                "moved",
-                None,
-                Some(destination.display().to_string()),
-            )
         }
         Place::Abort(reason) => entry(candidate, "aborted", Some(reason), None),
-    }
+    })
 }
 
 fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>) -> Option<String> {
@@ -637,6 +662,117 @@ fn arrival_matches(
     }
 }
 
+fn planned_destination(
+    path: &Path,
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+) -> Option<PathBuf> {
+    let directory = match candidate.disposal {
+        Disposal::Trash => options.trash_dir,
+        Disposal::Vault => options.vault_dir,
+        Disposal::Permanent | Disposal::Native => return None,
+    };
+    Some(directory.join(destination_name(candidate, path)))
+}
+
+fn record_intention(
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+    destination: Option<&Path>,
+    snapshot: &Snapshot,
+) -> Result<(), ExecuteError> {
+    let (identity_device, identity_index) = match candidate.identity {
+        Some(identity) => (Some(identity.device), Some(identity.index)),
+        None => (None, None),
+    };
+    let line = JournalLine {
+        at: unix_seconds(options.now),
+        id: candidate.id.clone(),
+        rule: candidate.rule.clone(),
+        path: candidate.path.clone().unwrap_or_default(),
+        bytes: candidate.bytes,
+        disposal: disposal_label(candidate.disposal).to_string(),
+        result: "intended".to_string(),
+        reason: None,
+        destination: destination.map(|path| path.display().to_string()),
+        content: None,
+        mode: snapshot.mode,
+        modified_ns: snapshot.modified_ns,
+        readonly: snapshot.readonly,
+        identity_device,
+        identity_index,
+    };
+    append_journal_line(options, &line)
+}
+
+/// Close an intention that never received a result.
+///
+/// The file is never deleted here. A matching file still at the source drops
+/// the intention. A matching file only at the planned destination completes
+/// the receipt. Anything else is left in place and marked for a person to see.
+pub fn reconcile_journal(path: &Path) -> io::Result<()> {
+    let text = internal_files::read_text(path)?;
+    let lines: Vec<JournalLine> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
+        .collect();
+    let open = open_intentions(&lines);
+    for line in open {
+        let done = reconcile_one(&line);
+        write_journal_line(path, &done)?;
+    }
+    Ok(())
+}
+
+fn open_intentions(lines: &[JournalLine]) -> Vec<JournalLine> {
+    let mut open = std::collections::HashMap::<String, JournalLine>::new();
+    for line in lines {
+        if line.result == "intended" {
+            open.insert(line.id.clone(), line.clone());
+        } else {
+            open.remove(&line.id);
+        }
+    }
+    open.into_values().collect()
+}
+
+fn reconcile_one(line: &JournalLine) -> JournalLine {
+    let source = Path::new(&line.path);
+    let destination = line.destination.as_deref().map(PathBuf::from);
+    let expected = match (line.identity_device, line.identity_index) {
+        (Some(device), Some(index)) => Some(FileIdentity { device, index }),
+        _ => None,
+    };
+    let source_here = fs::symlink_metadata(source).is_ok();
+    let source_id = file_identity(source).ok();
+    let destination_here = destination
+        .as_deref()
+        .is_some_and(|path| fs::symlink_metadata(path).is_ok());
+    let destination_id = destination
+        .as_deref()
+        .and_then(|path| file_identity(path).ok());
+    let (result, reason) = if source_here
+        && !destination_here
+        && expected.is_some()
+        && source_id == expected
+    {
+        ("abandoned", None)
+    } else if !source_here && destination_here && expected.is_some() && destination_id == expected {
+        ("moved", None)
+    } else {
+        (
+            "needs-review",
+            Some("intention left without a matching file".to_string()),
+        )
+    };
+    JournalLine {
+        at: unix_seconds(SystemTime::now()),
+        result: result.to_string(),
+        reason,
+        ..line.clone()
+    }
+}
+
 fn destination_name(candidate: &Candidate, path: &Path) -> String {
     let stem = path
         .file_name()
@@ -683,6 +819,7 @@ fn prepare_journal(path: &Path) -> io::Result<()> {
 
 fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<(), ExecuteError> {
     let path = Path::new(&entry.path);
+    let (identity_device, identity_index) = identity_parts(path);
     let line = JournalLine {
         at: unix_seconds(options.now),
         id: entry.id.clone(),
@@ -697,6 +834,8 @@ fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<()
         mode: current_mode(path).ok().flatten(),
         modified_ns: current_modified_ns(path).ok().flatten(),
         readonly: current_readonly(path).ok().flatten(),
+        identity_device,
+        identity_index,
     };
     // After a move the source is gone. The hash was taken in `snapshot` and
     // is not available here if the path disappeared. Re-read the destination.
@@ -705,6 +844,7 @@ fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<()
             return append_journal_line(options, &line);
         };
         let destination = Path::new(destination);
+        let (identity_device, identity_index) = identity_parts(destination);
         JournalLine {
             content: content_hash(destination).ok().flatten().or(line.content),
             mode: current_mode(destination).ok().flatten().or(line.mode),
@@ -716,6 +856,8 @@ fn append_entry(options: &ExecuteOptions<'_>, entry: &ReceiptEntry) -> Result<()
                 .ok()
                 .flatten()
                 .or(line.readonly),
+            identity_device,
+            identity_index,
             ..line
         }
     } else {
@@ -728,14 +870,22 @@ fn append_journal_line(
     options: &ExecuteOptions<'_>,
     line: &JournalLine,
 ) -> Result<(), ExecuteError> {
-    let text = serde_json::to_string(line)
-        .map_err(|error| ExecuteError::Journal(io::Error::other(error)))?;
+    write_journal_line(options.journal_path, line).map_err(ExecuteError::Journal)
+}
+
+fn write_journal_line(path: &Path, line: &JournalLine) -> io::Result<()> {
+    let text = serde_json::to_string(line).map_err(io::Error::other)?;
     if text.contains('\n') || text.contains('\r') {
-        return Err(ExecuteError::Journal(io::Error::other(
-            "journal line contains a raw break",
-        )));
+        return Err(io::Error::other("journal line contains a raw break"));
     }
-    internal_files::append_line(options.journal_path, &text).map_err(ExecuteError::Journal)
+    internal_files::append_line(path, &text)
+}
+
+fn identity_parts(path: &Path) -> (Option<u64>, Option<u64>) {
+    match file_identity(path) {
+        Ok(identity) => (Some(identity.device), Some(identity.index)),
+        Err(_) => (None, None),
+    }
 }
 
 fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
@@ -784,6 +934,10 @@ struct JournalLine {
     mode: Option<u32>,
     modified_ns: Option<u64>,
     readonly: Option<bool>,
+    #[serde(default)]
+    identity_device: Option<u64>,
+    #[serde(default)]
+    identity_index: Option<u64>,
 }
 
 fn content_hash(path: &Path) -> io::Result<Option<String>> {
