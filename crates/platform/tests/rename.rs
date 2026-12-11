@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::os::windows::fs::{OpenOptionsExt, symlink_file};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use platform::rename_opened_no_replace;
 
@@ -24,15 +25,24 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Self {
+        // Windows often reports the same clock value for tests that start
+        // together. A counter keeps each scratch directory distinct.
+        static TICK: AtomicU64 = AtomicU64::new(0);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock")
             .as_nanos();
+        let tick = TICK.fetch_add(1, Ordering::Relaxed);
         let base = std::env::var_os("CARGO_TARGET_TMPDIR")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         fs::create_dir_all(&base).expect("temp");
-        let root = base.join(format!("arkwren-platform-{}-{}", std::process::id(), nanos));
+        let root = base.join(format!(
+            "arkwren-platform-{}-{}-{}",
+            std::process::id(),
+            nanos,
+            tick
+        ));
         fs::create_dir(&root).expect("scratch");
         Self {
             root: fs::canonicalize(&root).expect("canonical"),
