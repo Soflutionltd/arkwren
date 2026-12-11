@@ -1621,12 +1621,12 @@ fn restrict_key(path: &Path) -> io::Result<()> {
     let sid = current_user_sid()?;
     let text = path.to_string_lossy();
     let plain = text.trim_start_matches(r"\\?\");
-    // The star tells icacls this is a SID, not an account name.
-    let grant = format!("*{sid}:(R,W)");
     let account = current_account()?;
+    // Drop inherited entries first, while this user can still change the list.
+    // Narrowing the grant before that removal leaves no right to edit it.
     run_bounded(
         r"C:\Windows\System32\icacls.exe",
-        &[plain, "/inheritance:r", "/grant:r", &grant],
+        &[plain, "/inheritance:r"],
     )?;
     // Inheritance removal leaves entries that were already on the file.
     // Anything that is not this user is removed. If that fails, the caller
@@ -1645,6 +1645,12 @@ fn restrict_key(path: &Path) -> io::Result<()> {
             &[plain, "/remove", target],
         )?;
     }
+    // The star tells icacls this is a SID, not an account name.
+    let grant = format!("*{sid}:(R,W)");
+    run_bounded(
+        r"C:\Windows\System32\icacls.exe",
+        &[plain, "/grant:r", &grant],
+    )?;
     let remaining = trustees_to_remove(&listed_trustees(plain)?, &account, &sid)?;
     if !remaining.is_empty() {
         return Err(io::Error::other("access list still names another user"));
@@ -1767,7 +1773,11 @@ fn run_bounded(program: &str, args: &[&str]) -> io::Result<std::process::Output>
                 if status.success() {
                     return Ok(output);
                 }
-                let note = String::from_utf8_lossy(&output.stderr);
+                let note = format!(
+                    "{} {}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
                 let note: String = note.chars().take(200).collect();
                 return Err(io::Error::other(format!("{program} failed: {note}")));
             }
