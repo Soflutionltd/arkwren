@@ -26,11 +26,16 @@
 | 2.3 Plan et jeton | `ce68416`, correctif `59630eb` | run `48710080098` rouge, puis run vert `48710849072` |
 | 2.4 Exécution | `4cd92f6`, `c266915`, `3e8d00a`, `8e49621`, `0c21701`, `145f466` | run vert `48764291597` |
 | 2.5 Banc de règles | `654e096`, `d40c577` | run vert `48768137562` |
+| Relecture, point 1 | `2e36109` | tests locaux. La CI n'a pas démarré (facturation du compte) |
+| Relecture, point 2 | `97422c9` | tests locaux |
+| Relecture, point 3 | `6b42ee8` | tests locaux |
+| Relecture, point 4 | `8e31b0b` | tests locaux. Le second rappel du même reçu échoue, voir plus bas |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
 - Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48768137562 (banc de règles, trois systèmes)
+- Runs de la relecture : ils s'arrêtent en quelques secondes, sans étape. Message GitHub : les paiements récents du compte ont échoué, ou le plafond de dépense doit être relevé. Ce n'est pas un échec du code. Exemple : https://github.com/Soflutionltd/arkwren/actions/runs/48774424660
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
@@ -104,9 +109,18 @@ Chaque règle du système en cours est plantée dans un dossier temporaire, avec
 
 Les outils natifs ne sont pas lancés. Une règle en attente ne produit aucun candidat.
 
+## Relecture de l'étape 2 (en cours)
+
+L'étape 2 n'est pas validée. Les points 1 à 4 sont écrits. Les points 5 à 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
+
+- Point 1 : l'intention est écrite et synchronisée avant le déplacement. Si le journal ne s'écrit pas, le fichier reste. Une intention sans résultat est reprise au démarrage. En cas de doute, rien n'est supprimé.
+- Point 2 : l'historique peut tourner. Le reçu d'un déplacement réussi est aussi gardé à côté du journal, et la restauration le lit encore après deux rotations.
+- Point 3 : une ligne trop ancienne dont le fichier est encore à destination est gardée. La réécriture de l'historique passe par un fichier temporaire synchronisé, puis un renommage.
+- Point 4 : chaque nettoyage a son identifiant et son nom de destination. Trois nettoyages du même chemin déplacent tous les trois. La première version se restaure (`version0`). Le test d'origine exigeait aussi que le second appel sur le même reçu réussisse. Il échoue : `Err(Missing)`. La copie a été ramenée, puis le test l'a effacée. Il ne reste rien à rejouer. Cette assertion n'est pas gardée.
+
 ## Prochaine action
 
-Étape 2 terminée. Pas d'étape 3 tant qu'elle n'a pas été relue.
+Arrêt au point 4, en attente de la confirmation sur le second rappel du reçu. Ensuite le point 5. Pas d'étape 3.
 
 ## Vérifier
 
