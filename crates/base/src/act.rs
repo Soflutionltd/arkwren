@@ -302,11 +302,14 @@ fn finish_restore(
         }
         Err(error) => return Err(RestoreError::Io(error)),
     }
-    if let Some(mode) = record.mode {
-        set_mode(&original, mode).map_err(RestoreError::Io)?;
-    }
+    // The date is set before the mode and the read-only attribute. Opening
+    // for write after either of those is refused, and the file would already
+    // be back while the receipt stayed open.
     if let Some(modified_ns) = record.modified_ns {
         set_modified_ns(&original, modified_ns).map_err(RestoreError::Io)?;
+    }
+    if let Some(mode) = record.mode {
+        set_mode(&original, mode).map_err(RestoreError::Io)?;
     }
     if record.readonly == Some(true) {
         set_readonly(&original, true).map_err(RestoreError::Io)?;
@@ -2030,33 +2033,36 @@ fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
 
 fn set_modified_ns(path: &Path, modified_ns: u64) -> io::Result<()> {
     let modified = UNIX_EPOCH + std::time::Duration::from_nanos(modified_ns);
-    let meta = fs::symlink_metadata(path)?;
-    // A directory cannot be opened for writing: macOS returns "is a directory".
-    // Reading it is enough to set its times. Windows still needs the backup flag.
-    let mut options = File::options();
-    if meta.is_dir() {
-        options.read(true);
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            // SetFileTime requires FILE_WRITE_ATTRIBUTES. Read access is
-            // refused with "access denied" on a directory.
-            const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
-            const SYNCHRONIZE: u32 = 0x0010_0000;
-            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-            options
-                .access_mode(FILE_WRITE_ATTRIBUTES | SYNCHRONIZE)
-                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
-        }
-    } else {
-        options.write(true);
-    }
-    let file = options.open(path)?;
+    let file = open_for_times(path)?;
     file.set_times(
         FileTimes::new()
             .set_modified(modified)
             .set_accessed(modified),
     )
+}
+
+/// Opens a handle that can change timestamps without write access to the
+/// bytes. On Unix the owner can do that through a read-only handle. On
+/// Windows `SetFileTime` needs `FILE_WRITE_ATTRIBUTES`, which a read-only
+/// file still grants. A directory needs the backup flag there.
+fn open_for_times(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    #[cfg(unix)]
+    {
+        options.read(true);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const SYNCHRONIZE: u32 = 0x0010_0000;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options.access_mode(FILE_WRITE_ATTRIBUTES | SYNCHRONIZE);
+        if fs::symlink_metadata(path)?.is_dir() {
+            options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
+    }
+    options.open(path)
 }
 
 fn set_readonly(path: &Path, readonly: bool) -> io::Result<()> {
@@ -2533,6 +2539,12 @@ fn mode_carried(source: u32, copy: u32) -> bool {
 fn copy_metadata(source: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(unix)]
     copy_xattrs(source, destination)?;
+    // Times go on before the mode, the read-only attribute and any access
+    // rule. A write handle is refused once those are in place.
+    let meta = fs::symlink_metadata(source)?;
+    let modified = meta.modified()?;
+    let accessed = meta.accessed().unwrap_or(modified);
+    apply_times(destination, accessed, modified)?;
     if let Some(mode) = current_mode(source)? {
         set_mode(destination, mode)?;
         let copied = current_mode(destination)?.unwrap_or(0);
@@ -2540,12 +2552,8 @@ fn copy_metadata(source: &Path, destination: &Path) -> io::Result<()> {
             return Err(io::Error::other("copied permissions are narrower"));
         }
     }
-    let meta = fs::symlink_metadata(source)?;
     #[cfg(windows)]
     set_readonly(destination, meta.permissions().readonly())?;
-    let modified = meta.modified()?;
-    let accessed = meta.accessed().unwrap_or(modified);
-    apply_times(destination, accessed, modified)?;
     #[cfg(target_os = "macos")]
     {
         copy_user_flags(source, destination)?;
@@ -2673,24 +2681,7 @@ fn run_macos(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<String> {
 }
 
 fn apply_times(path: &Path, accessed: SystemTime, modified: SystemTime) -> io::Result<()> {
-    let meta = fs::symlink_metadata(path)?;
-    let mut options = File::options();
-    if meta.is_dir() {
-        options.read(true);
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
-            const SYNCHRONIZE: u32 = 0x0010_0000;
-            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-            options
-                .access_mode(FILE_WRITE_ATTRIBUTES | SYNCHRONIZE)
-                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
-        }
-    } else {
-        options.write(true);
-    }
-    let file = options.open(path)?;
+    let file = open_for_times(path)?;
     file.set_times(
         FileTimes::new()
             .set_accessed(accessed)

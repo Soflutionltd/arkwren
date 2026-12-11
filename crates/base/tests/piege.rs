@@ -764,6 +764,132 @@ fn p11_autre_volume() {
     }
 }
 
+fn verrouiller_lecture_seule(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o444)).expect("mode");
+    }
+    #[cfg(windows)]
+    {
+        let mut permissions = fs::metadata(path).expect("meta").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(path, permissions).expect("readonly");
+    }
+}
+
+#[cfg(unix)]
+fn vieillir_sans_ecrire(path: &Path) {
+    let when = SystemTime::now() - Duration::from_secs(10 * 24 * 60 * 60);
+    File::options()
+        .read(true)
+        .open(path)
+        .expect("open for time")
+        .set_times(std::fs::FileTimes::new().set_modified(when))
+        .expect("mtime");
+}
+
+fn droits_lecture_seule(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(path).expect("meta").permissions().mode() & 0o777,
+            0o444
+        );
+    }
+    #[cfg(windows)]
+    {
+        assert!(fs::metadata(path).expect("meta").permissions().readonly());
+    }
+}
+
+fn un_fichier_verrouille_revient(cross: bool, lock: impl Fn(&Path), check: impl Fn(&Path)) {
+    let mut fixture = prepare("a.txt");
+    let held = cross.then(|| other_volume(&fixture.jail));
+    if let Some(volume) = &held {
+        fixture.trash = volume.root.join("trash");
+        fixture.vault = volume.root.join("vault");
+        fs::create_dir_all(&fixture.trash).expect("trash");
+        fs::create_dir_all(&fixture.vault).expect("vault");
+        assert!(
+            !same_volume(&fixture.file, &fixture.trash),
+            "the second folder is on the same volume"
+        );
+    }
+    lock(&fixture.file);
+    #[cfg(unix)]
+    vieillir_sans_ecrire(&fixture.file);
+    let modified = fs::metadata(&fixture.file)
+        .expect("meta")
+        .modified()
+        .expect("mtime");
+    let bytes = fs::read(&fixture.file).expect("bytes");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).expect("move");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let destination = PathBuf::from(report.entries[0].destination.clone().expect("destination"));
+    let restored = restore(&fixture.journal, &id, &fixture.home).expect("restore");
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).expect("bytes"), bytes);
+    assert_eq!(
+        fs::metadata(&fixture.file)
+            .expect("meta")
+            .modified()
+            .expect("mtime"),
+        modified
+    );
+    check(&fixture.file);
+    assert!(!destination.exists(), "the copy is still in the trash");
+    // A copy on another volume is not treated as gone: its disk number is not
+    // the one recorded for the original, so the receipt stays. On the same
+    // disk the receipt is removed, which is what failed when the date could
+    // not be set.
+    if !cross {
+        let kept = fs::read_to_string(receipts(&fixture.journal)).unwrap_or_default();
+        assert!(!kept.contains(&id), "the receipt stayed open:\n{kept}");
+    }
+}
+
+#[test]
+fn un_fichier_en_lecture_seule_revient_du_meme_disque() {
+    un_fichier_verrouille_revient(false, verrouiller_lecture_seule, droits_lecture_seule);
+}
+
+#[test]
+fn un_fichier_en_lecture_seule_revient_d_un_autre_volume() {
+    un_fichier_verrouille_revient(true, verrouiller_lecture_seule, droits_lecture_seule);
+}
+
+#[cfg(target_os = "macos")]
+fn interdire_l_ecriture(path: &Path) {
+    let text = path.to_str().expect("path");
+    tool("/bin/chmod", &["+a", "group:staff deny write", text]);
+}
+
+#[cfg(target_os = "macos")]
+fn la_regle_est_revenue(path: &Path) {
+    let listing = tool("/bin/ls", &["-le", path.to_str().expect("path")]);
+    let text = String::from_utf8_lossy(&listing.stdout);
+    assert!(text.contains("group:staff deny write"), "{text}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn une_regle_qui_interdit_l_ecriture_revient_du_meme_disque() {
+    un_fichier_verrouille_revient(false, interdire_l_ecriture, la_regle_est_revenue);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn une_regle_qui_interdit_l_ecriture_revient_d_un_autre_volume() {
+    un_fichier_verrouille_revient(true, interdire_l_ecriture, la_regle_est_revenue);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn un_drapeau_utilisateur_est_copie() {
