@@ -19,12 +19,14 @@
 | 1.4 CI, deny, gitleaks | `405efa8` | run vert `48696185773` |
 | 1.5 Essai échec CI | `9b71d2b`, revert `92cbad4` | run rouge `48695951671` (`cargo fmt`) |
 | CI frontend | `22318b7` | run vert `48700581649` |
-| 2.1 Contrôles de chemin | ce commit | corpus, proptest, fuzz, `check-deletions` |
+| 2.1 Contrôles de chemin | `cb617c3` | run vert `48702720641` |
+| 2.1 Essai `check-deletions` | `9ea748a`, revert dans ce commit | run rouge `48703524230` (`cargo test`, sonde refusée) |
 
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48700581649 (build du frontend et typage de `vite.config.ts`)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48702720641 (contrôles de chemin, trois systèmes)
+- Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
 
 ## Relecture de l'étape 1 (Claude, 2026-12-11)
@@ -55,11 +57,11 @@ Limites assumées :
 - Linux n'a pas de drapeau « fichier nuage » dans l'API sûre. Les dossiers de synchro connus sont refusés. On ne lit pas le fichier, donc on ne le télécharge pas.
 - Un ancêtre qui est un lien est résolu, et cette résolution ne peut qu'ajouter un refus. Sur macOS, `/var` et `/tmp` sont des liens vers `/private`. Le chemin résolu est revu. L'ouverture sans suivre le lien se fera à l'exécution.
 - L'identité Windows (volume et index) est lue par `winapi-util`, pas par la crate `windows`. Le déplacement par descripteur sans suivre un point de reparse n'est pas encore écrit : s'il est impossible sans `unsafe`, l'étape 2.4 s'arrête.
-- L'essai volontaire qui fait échouer `check-deletions` n'est pas encore poussé.
+- L'essai `9ea748a` a fait échouer les trois systèmes. Le fichier a été retiré.
 
 ## Prochaine action
 
-Pousser 2.1, attendre la CI verte sur les trois systèmes, puis l'essai d'échec de `check-deletions`, puis 2.2. Pas d'étape 3.
+Attendre le run vert du revert, puis 2.2. Pas d'étape 3.
 
 ## Vérifier
 
