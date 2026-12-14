@@ -9,4 +9,7 @@ paths = [
     '''^crates/app/node_modules/''',
     '''^crates/app/dist/''',
     '''^crates/app/src-tauri/gen/''',
+    # YARA-X compiler test dumps: "hash: 0x..." is an expression hash, not a
+    # key. The copy is unchanged, checked by vendor/yara-x.blake3.
+    '''^vendor/yara-x/src/compiler/ir/tests/testdata/[^/]+\.ir$''',
 ]
