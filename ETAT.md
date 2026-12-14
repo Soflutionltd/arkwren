@@ -201,6 +201,8 @@ Une relecture indépendante (sous-agent sans mon contexte, verdict dans `VERDICT
 
 Preuves sur macOS : `cargo fmt`, `clippy`, 138 tests, les quatre `xtask` et `cargo deny` passent.
 
+CI : le run `49208288010` (`d60725f`) a échoué sur Linux et Windows (import `restore` inutilisé hors macOS dans le fichier des pièges, corrigé par `c2bb28e`), puis le run `49208814463` sur Windows seul (préfixe `\\?\` du dossier d'essai, corrigé par `b6cd411`). Le run `49210243291` (`b6cd411`) est vert sur Ubuntu, macOS et Windows.
+
 ## Prochaine action
 
 Les points 1 à 20 de la relecture sont faits. L'étape 2 attend la relecture d'Antoine. L'étape 3 reste interdite.
