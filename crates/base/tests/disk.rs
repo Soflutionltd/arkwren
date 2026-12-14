@@ -22,7 +22,9 @@ impl Scratch {
     }
 
     fn file(&self, relative: &str, bytes: usize) -> PathBuf {
-        let path = self.root.join(relative);
+        let path = relative
+            .split('/')
+            .fold(self.root.clone(), |path, part| path.join(part));
         fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
         let content: Vec<u8> = (0..bytes).map(|index| (index % 251) as u8).collect();
         fs::write(&path, content).expect("write");
