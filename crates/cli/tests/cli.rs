@@ -682,3 +682,36 @@ fn security_extensions_reads_the_browser_folders_of_the_home_only() {
     assert_eq!(list[0]["farReaching"][0], "cookies");
     jail.close().expect("close");
 }
+
+#[test]
+fn security_permissions_reads_the_consent_database_of_the_home() {
+    let jail = Jail::create().expect("jail");
+    if cfg!(target_os = "macos") {
+        let database = jail.path("Library/Application Support/com.apple.TCC/TCC.db");
+        std::fs::create_dir_all(database.parent().expect("parent")).expect("folder");
+        let made = Command::new("/usr/bin/sqlite3")
+            .arg(&database)
+            .arg(
+                "CREATE TABLE access (service TEXT, client TEXT, client_type INTEGER, \
+                 auth_value INTEGER, last_modified INTEGER); \
+                 INSERT INTO access VALUES ('kTCCServiceScreenCapture', 'com.example.share', 0, 2, 1);",
+            )
+            .status()
+            .expect("sqlite3");
+        assert!(made.success());
+        let (code, value) = jail.json(&["security", "permissions"]);
+        assert_eq!(code, 0, "{value}");
+        let list = value["permissions"].as_array().expect("list");
+        let item = list
+            .iter()
+            .find(|item| item["client"] == "com.example.share")
+            .expect("the pretend decision");
+        assert_eq!(item["kind"], "screen-recording");
+        assert_eq!(item["decision"], "allowed");
+        assert_eq!(item["sensitive"], true);
+    } else {
+        let (code, value) = jail.json(&["security", "permissions"]);
+        assert_eq!(code, 3, "refused off macOS: {value}");
+    }
+    jail.close().expect("close");
+}

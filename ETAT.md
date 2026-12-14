@@ -548,6 +548,17 @@ achats, actions irréversibles.
   réglages sûrs à changer par système (beaucoup demandent les droits administrateur ou sont réécrits par
   l'application ouverte) ; à proposer à Antoine avant de coder.
 
+## Étape 5, sous-étape 5.9 : vue des autorisations des apps (2026-12-14)
+
+- `base::app_permissions(racine, dossier personnel)`, lecture seule, macOS : bases de consentement (`TCC.db`) de la
+  personne et du système, lues par `/usr/bin/sqlite3 -readonly -json` (ajouté à la liste fermée des programmes).
+  Chaque décision : service, type (caméra, micro, disque complet, écran, clavier, automatisation…), app ou chemin,
+  accordée, refusée, limitée ou non décidée, date, et si elle porte loin. Schéma de macOS 11 et plus (`auth_value` :
+  0 refusé, 1 inconnu, 2 accordé, 3 limité ; source : guides publics d'analyse de TCC, Apple ne documente pas la
+  base). Base illisible (sans accès complet au disque) : signalée avec la raison, jamais devinée.
+- Commande `arkwren security permissions` ; refus propre hors macOS. Windows (registre `ConsentStore`) noté pour
+  plus tard.
+
 ## Étape 5, sous-étape 5.10 : second avis de Microsoft Defender (2026-12-14)
 
 - `base::defender_opinion(chemin)` (Windows) : `MpCmdRun.exe -Scan -ScanType 3 -File <chemin> -DisableRemediation`,

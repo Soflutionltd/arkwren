@@ -305,6 +305,8 @@ pub enum SecurityAction {
     Startup,
     /// Browser extensions and what they may reach.
     Extensions,
+    /// What apps were allowed or refused: camera, microphone, full disk access (macOS).
+    Permissions,
     /// Ask Microsoft Defender about one file (Windows).
     Defender {
         /// The file to ask about.

@@ -21,13 +21,15 @@ pub(crate) struct Ran {
     pub cut: bool,
 }
 
-/// The only programs this module starts. Each one only reads; Defender is
+/// The only programs this module starts. Each one only reads (`sqlite3`
+/// is always given `-readonly`); Defender is
 /// always started with `-DisableRemediation`, so it acts on nothing.
 #[cfg(not(test))]
 const PROGRAMS: &[&str] = &[
     "/usr/bin/mdfind",
     "/usr/bin/mdls",
     "/usr/bin/codesign",
+    "/usr/bin/sqlite3",
     DEFENDER,
 ];
 #[cfg(test)]
@@ -35,6 +37,7 @@ const PROGRAMS: &[&str] = &[
     "/usr/bin/mdfind",
     "/usr/bin/mdls",
     "/usr/bin/codesign",
+    "/usr/bin/sqlite3",
     DEFENDER,
     "/bin/cat",
     "/bin/sleep",

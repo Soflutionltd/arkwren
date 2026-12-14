@@ -23,6 +23,7 @@ pub(super) fn security(
         SecurityAction::Scan { paths, run } => scan(context, paths, run, json),
         SecurityAction::Startup => startup(context),
         SecurityAction::Extensions => extensions(context),
+        SecurityAction::Permissions => permissions(context),
         SecurityAction::Defender { file } => defender(context, file),
         SecurityAction::Pack { action } => pack(context, action),
     }
@@ -331,6 +332,84 @@ fn extensions(context: &Context) -> Result<Done, Failure> {
                 "enabled": extension.enabled,
                 "permissions": extension.permissions,
                 "farReaching": extension.far_reaching,
+            })).collect::<Vec<_>>(),
+        }),
+        text,
+    })
+}
+
+fn permissions(context: &Context) -> Result<Done, Failure> {
+    let lang = context.lang;
+    if context.os != base::OsKind::Macos {
+        return Err(Failure::Refused(match lang {
+            Lang::En => "The permissions view exists on macOS only.".to_string(),
+            Lang::Fr => "La vue des autorisations n'existe que sur macOS.".to_string(),
+        }));
+    }
+    let loaded = load(context)?;
+    let root = system_root(context)?;
+    let (found, unreadable) = base::app_permissions(&root, Path::new(&loaded.home));
+    let sensitive = found
+        .iter()
+        .filter(|item| item.sensitive && item.decision == base::Decision::Allowed)
+        .count();
+    let mut text = vec![match lang {
+        Lang::En => format!(
+            "{} decisions; {sensitive} apps hold a far-reaching permission (camera, microphone, full disk, screen, keyboard). Nothing was changed.",
+            found.len()
+        ),
+        Lang::Fr => format!(
+            "{} décisions ; {sensitive} autorisations à large portée accordées (caméra, micro, disque complet, écran, clavier). Rien n'a été modifié.",
+            found.len()
+        ),
+    }];
+    for item in &found {
+        let decision = match (lang, &item.decision) {
+            (Lang::En, base::Decision::Allowed) => "allowed",
+            (Lang::En, base::Decision::Denied) => "refused",
+            (Lang::En, base::Decision::Limited) => "limited",
+            (Lang::En, base::Decision::Unknown) => "not decided",
+            (Lang::Fr, base::Decision::Allowed) => "accordée",
+            (Lang::Fr, base::Decision::Denied) => "refusée",
+            (Lang::Fr, base::Decision::Limited) => "limitée",
+            (Lang::Fr, base::Decision::Unknown) => "non décidée",
+        };
+        let mark = if item.sensitive { "!" } else { " " };
+        text.push(format!(
+            "  {mark} {} {}: {decision}",
+            item.kind, item.client
+        ));
+    }
+    for item in &unreadable {
+        text.push(match lang {
+            Lang::En => format!(
+                "Could not read {} ({}). Full disk access is needed to read it.",
+                item.source.display(),
+                item.reason
+            ),
+            Lang::Fr => format!(
+                "Lecture impossible de {} ({}). Il faut l'accès complet au disque pour la lire.",
+                item.source.display(),
+                item.reason
+            ),
+        });
+    }
+    Ok(Done {
+        code: OK,
+        json: json!({
+            "permissions": found.iter().map(|item| json!({
+                "service": item.service,
+                "kind": item.kind,
+                "client": item.client,
+                "isPath": item.is_path,
+                "decision": format!("{:?}", item.decision).to_lowercase(),
+                "changed": item.changed,
+                "sensitive": item.sensitive,
+                "source": item.source,
+            })).collect::<Vec<_>>(),
+            "unreadable": unreadable.iter().map(|item| json!({
+                "source": item.source,
+                "reason": item.reason,
             })).collect::<Vec<_>>(),
         }),
         text,

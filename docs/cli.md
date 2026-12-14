@@ -178,6 +178,11 @@ the apps, which do it themselves.
 - `security extensions`: browser extensions per profile (Chrome, Brave,
   Edge, Chromium, Vivaldi, Opera, Firefox) and the permissions that reach
   far. Nothing is changed.
+- `security permissions` (macOS): what apps were allowed or refused
+  (camera, microphone, full disk access, screen recording, keyboard and the
+  rest), read from the consent databases with `sqlite3 -readonly`. Reading
+  them needs full disk access; a database that cannot be read is listed as
+  such. Nothing is changed.
 - `security defender FILE` (Windows): Microsoft Defender's opinion on one
   file, without letting it act. Its answer "threat or scan error" is shown
   as such: Defender does not tell the two apart.
