@@ -182,7 +182,7 @@ Preuves :
 
 ## Après le dossier de relecture (2026-12-14)
 
-- `79bb8bd` : les règles `gaming` et `steam` exigent aussi la liste des apps à fermer, comme `app` et `browser` (contrôle de validation et garde à l'exécution). Les 31 règles de jeux et les 2 règles Steam ne nettoient donc rien avant leur vérification. Les caches graphiques (`gpu`) restent hors de cette règle : tous les programmes qui affichent quelque chose les utilisent, et le pilote recrée une entrée manquante. Les 32 règles `database` sont toutes en `hold`. Preuves : un test de validation (jeux et Steam refusés, cache graphique accepté), un test `p20` pour les jeux et Steam, le banc mis à jour. Sur macOS : 129 tests, les quatre `xtask` et `cargo deny` passent.
+- `79bb8bd` : les règles `gaming` et `steam` exigent aussi la liste des apps à fermer, comme `app` et `browser` (contrôle de validation et garde à l'exécution). Les 31 règles de jeux et les 2 règles Steam ne nettoient donc rien avant leur vérification. Les caches graphiques (`gpu`) restent hors de cette règle : tous les programmes qui affichent quelque chose les utilisent, et le pilote recrée une entrée manquante. Les 32 règles `database` sont toutes en `hold`. Preuves : un test de validation (jeux et Steam refusés, cache graphique accepté), un test `p20` pour les jeux et Steam, le banc mis à jour. Sur macOS : 129 tests, les quatre `xtask` et `cargo deny` passent. Run CI `49202266737` (`c2cc35c`) vert sur Ubuntu, macOS et Windows.
 - Demande d'Antoine : interface graphique en Rust aussi, au lieu de Svelte. La bibliothèque (Slint, iced, egui, Dioxus ou autre) se choisit au début de l'étape de l'interface, sur une comparaison sourcée. La licence de chacune est à vérifier, aucune GPL.
 
 ## Prochaine action
