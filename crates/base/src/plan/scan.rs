@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::plan::identity::file_identity;
-use crate::plan::model::{Candidate, Disposal, Plan, candidate_id, links_digest};
+use crate::plan::model::{Candidate, Disposal, Plan, candidate_id, tree_digest, tree_entry};
 use crate::rules::{Action, Match, Rule};
 use crate::safety::logical::{OsKind, host_os, parse, same_path, strictly_inside};
 use crate::safety::{
@@ -362,7 +362,7 @@ fn accept(
         return None;
     }
     let meta = fs::symlink_metadata(file).ok()?;
-    let (bytes, modified, links) = if meta.is_dir() {
+    let (bytes, modified, contents) = if meta.is_dir() {
         survey_directory(
             file,
             scope,
@@ -399,7 +399,7 @@ fn accept(
         category: rule.category.clone(),
         directory: meta.is_dir(),
         destination_name: None,
-        links,
+        contents,
     })
 }
 
@@ -413,7 +413,7 @@ fn survey_directory(
     min_age_days: u32,
 ) -> Option<(u64, SystemTime, String)> {
     let mut bytes = 0u64;
-    let mut links = Vec::new();
+    let mut tree = Vec::new();
     let mut newest = None;
     let mut files = 0usize;
     let mut pending = vec![directory.to_path_buf()];
@@ -432,21 +432,17 @@ fn survey_directory(
             let carried_link = meta.file_type().is_symlink() && cfg!(unix);
             if carried_link {
                 // Like a folder, a link is structure: its size and date do
-                // not count.
+                // not count toward the totals.
                 if !link_entry_allowed(text, home, scope, exclusions, os) {
                     return None;
                 }
-                let place = entry.strip_prefix(directory).ok()?;
-                let target = fs::read_link(&entry).ok()?;
-                links.push((
-                    place.as_os_str().as_encoded_bytes().to_vec(),
-                    target.as_os_str().as_encoded_bytes().to_vec(),
-                ));
+                tree.push(tree_entry(directory, &entry, &meta)?);
                 continue;
             }
             if link_or_cloud(&entry) || !path_allowed(text, home, &[scope], exclusions, os) {
                 return None;
             }
+            tree.push(tree_entry(directory, &entry, &meta)?);
             if meta.is_dir() {
                 pending.push(entry);
                 continue;
@@ -467,7 +463,7 @@ fn survey_directory(
     if files == 0 || !old_enough(modified, now, min_age_days) {
         return None;
     }
-    Some((bytes, modified, links_digest(links)))
+    Some((bytes, modified, tree_digest(tree)))
 }
 
 fn usable_directory(path: &str) -> bool {
@@ -548,7 +544,7 @@ fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
         category: rule.category.clone(),
         directory: false,
         destination_name: None,
-        links: String::new(),
+        contents: String::new(),
     }
 }
 

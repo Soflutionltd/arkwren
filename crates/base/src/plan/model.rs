@@ -42,24 +42,53 @@ pub struct Candidate {
     /// File name inside the trash directory or the vault. The directory itself
     /// is chosen at execution. Permanent deletion and a native tool have none.
     pub destination_name: Option<String>,
-    /// Digest of the links a folder holds (where each sits, what it names),
-    /// empty when it holds none. A link added, removed or retargeted after
-    /// the preview stops the action.
-    pub links: String,
+    /// Digest of everything a folder holds, empty for a file: each entry's
+    /// place, kind, and for a file its size, date and number, for a link what
+    /// it names. Anything added, removed or changed after the preview stops
+    /// the action.
+    pub contents: String,
+}
+
+/// One entry of a folder, as the scan and the check before acting both see
+/// it. `None` when its date cannot be read: the folder is then kept.
+pub(crate) fn tree_entry(
+    folder: &Path,
+    entry: &Path,
+    meta: &std::fs::Metadata,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let place = entry.strip_prefix(folder).ok()?;
+    let mut payload = Vec::new();
+    if meta.file_type().is_symlink() {
+        payload.push(b'l');
+        payload.extend(
+            std::fs::read_link(entry)
+                .ok()?
+                .as_os_str()
+                .as_encoded_bytes(),
+        );
+    } else if meta.is_dir() {
+        payload.push(b'd');
+    } else {
+        payload.push(b'f');
+        payload.extend(meta.len().to_le_bytes());
+        let since = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        payload.extend(since.as_nanos().to_le_bytes());
+        #[cfg(unix)]
+        payload.extend(std::os::unix::fs::MetadataExt::ino(meta).to_le_bytes());
+    }
+    Some((place.as_os_str().as_encoded_bytes().to_vec(), payload))
 }
 
 /// Same digest for the scan and for the check before acting.
-pub(crate) fn links_digest(mut links: Vec<(Vec<u8>, Vec<u8>)>) -> String {
-    if links.is_empty() {
-        return String::new();
-    }
-    links.sort();
+pub(crate) fn tree_digest(mut entries: Vec<(Vec<u8>, Vec<u8>)>) -> String {
+    entries.sort();
     let mut hasher = blake3::Hasher::new();
-    for (place, target) in links {
+    hasher.update(b"tree-v1");
+    for (place, payload) in entries {
         hasher.update(&(place.len() as u64).to_le_bytes());
         hasher.update(&place);
-        hasher.update(&(target.len() as u64).to_le_bytes());
-        hasher.update(&target);
+        hasher.update(&(payload.len() as u64).to_le_bytes());
+        hasher.update(&payload);
     }
     hasher.finalize().to_hex().to_string()
 }
@@ -276,7 +305,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             candidate.category,
             u8::from(candidate.directory),
             candidate.destination_name.as_deref().unwrap_or(""),
-            candidate.links,
+            candidate.contents,
         );
         encoded.extend(line.as_bytes());
     }

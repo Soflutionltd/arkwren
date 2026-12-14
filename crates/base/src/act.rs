@@ -585,14 +585,17 @@ fn still_the_same(path: &Path, candidate: &Candidate) -> Option<String> {
         return Some("changed".to_string());
     }
     if candidate.directory {
-        let (bytes, newest, devices, links) = match survey(path) {
+        let (bytes, newest, devices, contents) = match survey(path) {
             Ok(survey) => survey,
             Err(SurveyStop::Keep) => return Some("nested-mount".to_string()),
         };
         if nested_mount_blocks(&devices) {
             return Some("nested-mount".to_string());
         }
-        if bytes != candidate.bytes || newest != candidate.modified || links != candidate.links {
+        if bytes != candidate.bytes
+            || newest != candidate.modified
+            || contents != candidate.contents
+        {
             return Some("changed".to_string());
         }
     } else {
@@ -621,7 +624,7 @@ type Survey = (u64, Option<SystemTime>, Vec<u64>, String);
 
 fn survey(path: &Path) -> Result<Survey, SurveyStop> {
     let mut bytes = 0u64;
-    let mut links = Vec::new();
+    let mut tree = Vec::new();
     let mut newest = None;
     let mut devices = Vec::new();
     let mut seen = 0u64;
@@ -653,15 +656,10 @@ fn survey(path: &Path) -> Result<Survey, SurveyStop> {
                 return Err(SurveyStop::Keep);
             };
             devices.push(device);
+            // Counted like the scan counts it, entry by entry.
+            tree.push(crate::plan::tree_entry(path, &child, &meta).ok_or(SurveyStop::Keep)?);
             if meta.file_type().is_symlink() {
-                // Counted like the scan counts it: structure, no size, no date,
-                // and the digest of where it sits and what it names.
-                let place = child.strip_prefix(path).map_err(|_| SurveyStop::Keep)?;
-                let target = fs::read_link(&child).map_err(|_| SurveyStop::Keep)?;
-                links.push((
-                    place.as_os_str().as_encoded_bytes().to_vec(),
-                    target.as_os_str().as_encoded_bytes().to_vec(),
-                ));
+                // Structure: no size, no date toward the totals.
                 continue;
             }
             if meta.is_dir() {
@@ -678,7 +676,7 @@ fn survey(path: &Path) -> Result<Survey, SurveyStop> {
             }
         }
     }
-    Ok((bytes, newest, devices, crate::plan::links_digest(links)))
+    Ok((bytes, newest, devices, crate::plan::tree_digest(tree)))
 }
 
 struct Snapshot {
