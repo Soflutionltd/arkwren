@@ -14,6 +14,7 @@ mod pack_store;
 mod permissions;
 mod persistence;
 mod plan;
+mod privacy;
 mod processes;
 mod product;
 mod quarantine;
@@ -24,9 +25,10 @@ mod startup;
 mod verdict_cache;
 
 pub use act::{
-    AppState, ExecuteError, ExecuteOptions, HistoryEntry, Quarantine, ReceiptEntry, Report,
-    RestoreError, erase_journal, execute, execute_until, history, reconcile_journal,
-    reseal_journal, restore, restore_acknowledged, restore_quarantined,
+    AppState, ExecuteError, ExecuteOptions, GSettings, HistoryEntry, Quarantine, ReceiptEntry,
+    Report, RestoreError, SettingError, SettingRecord, SettingStore, change_setting, erase_journal,
+    execute, execute_until, history, reconcile_journal, reseal_journal, restore,
+    restore_acknowledged, restore_quarantined, setting_changes, undo_setting,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
@@ -57,6 +59,9 @@ pub use persistence::{
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,
+};
+pub use privacy::{
+    PRIVACY_CHOICES, PrivacyChoice, PrivacySetting, privacy_choice, privacy_settings,
 };
 pub use processes::{EndRefusal, ProcessInfo, end_process, list_processes};
 pub use product::PRODUCT;

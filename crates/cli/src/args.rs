@@ -307,6 +307,11 @@ pub enum SecurityAction {
     Extensions,
     /// What apps were allowed or refused: camera, microphone, full disk access (macOS).
     Permissions,
+    /// Privacy settings that can be changed and set back (Linux, GNOME).
+    Privacy {
+        #[command(subcommand)]
+        action: PrivacyAction,
+    },
     /// Ask Microsoft Defender about one file (Windows).
     Defender {
         /// The file to ask about.
@@ -316,6 +321,31 @@ pub enum SecurityAction {
     Pack {
         #[command(subcommand)]
         action: PackAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PrivacyAction {
+    /// Each setting, its value now and the value suggested.
+    List,
+    /// Change settings to the suggested value. Without --apply, only shows what would change.
+    Change {
+        /// Only this setting, by its name (repeatable).
+        #[arg(long = "item", value_name = "SETTING")]
+        items: Vec<String>,
+        /// Really change them.
+        #[arg(long)]
+        apply: bool,
+        /// Confirm without a prompt.
+        #[arg(long, requires = "apply")]
+        yes: bool,
+    },
+    /// Changes made, and whether they were set back.
+    History,
+    /// Set one change back to the value before.
+    Undo {
+        /// The change id, as the history shows it.
+        id: String,
     },
 }
 

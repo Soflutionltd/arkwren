@@ -3420,6 +3420,246 @@ fn percent_encode(path: &Path) -> String {
     encoded
 }
 
+/// Reads and changes a user setting. The real one runs `/usr/bin/gsettings`;
+/// tests give a store in memory. Only this door changes a setting, and only
+/// one on the closed list of `crate::privacy`.
+pub trait SettingStore {
+    fn read_value(&self, schema: &str, key: &str) -> Result<String, String>;
+    fn put_value(&self, schema: &str, key: &str, value: &str) -> Result<(), String>;
+}
+
+/// The GSettings of the session, through `/usr/bin/gsettings`.
+#[derive(Debug, Default)]
+pub struct GSettings {
+    /// Extra environment for the program, such as a test backend.
+    env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+}
+
+impl GSettings {
+    pub fn session() -> Self {
+        Self::default()
+    }
+
+    pub fn with_env(env: Vec<(std::ffi::OsString, std::ffi::OsString)>) -> Self {
+        Self { env }
+    }
+
+    fn run(&self, args: &[&str]) -> Result<String, String> {
+        const PROGRAM: &str = "/usr/bin/gsettings";
+        let mut child = std::process::Command::new(PROGRAM)
+            .args(args)
+            .envs(self.env.iter().map(|(name, value)| (name, value)))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|error| format!("{PROGRAM}: {error}"))?;
+        let started = std::time::Instant::now();
+        loop {
+            if started.elapsed() > std::time::Duration::from_secs(10) {
+                let _ = child.kill();
+                return Err(format!("{PROGRAM} exceeded 10 seconds"));
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let output = child
+                        .wait_with_output()
+                        .map_err(|error| format!("{PROGRAM}: {error}"))?;
+                    let text = |bytes: &[u8]| -> String {
+                        String::from_utf8_lossy(bytes)
+                            .trim()
+                            .chars()
+                            .take(400)
+                            .collect()
+                    };
+                    return if status.success() {
+                        Ok(text(&output.stdout))
+                    } else {
+                        Err(text(&output.stderr))
+                    };
+                }
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(error) => return Err(format!("{PROGRAM}: {error}")),
+            }
+        }
+    }
+}
+
+impl SettingStore for GSettings {
+    fn read_value(&self, schema: &str, key: &str) -> Result<String, String> {
+        self.run(&["get", schema, key])
+    }
+
+    fn put_value(&self, schema: &str, key: &str, value: &str) -> Result<(), String> {
+        self.run(&["set", schema, key, value]).map(|_| ())
+    }
+}
+
+/// One setting change in the log, and whether it was set back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingRecord {
+    pub id: String,
+    pub schema: String,
+    pub key: String,
+    pub before: String,
+    pub after: String,
+    /// Seconds since 1970.
+    pub at: u64,
+    #[serde(default)]
+    pub undone: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingError {
+    /// Not on the closed list of settings this tool may change.
+    NotOffered,
+    /// The value is no longer the one shown or recorded: nothing was changed.
+    Changed {
+        now: String,
+    },
+    UnknownChange,
+    AlreadyUndone,
+    Failed(String),
+}
+
+#[derive(Serialize, Deserialize)]
+struct UndoLine {
+    undone: String,
+}
+
+fn append_line(log: &Path, line: &str) -> Result<(), SettingError> {
+    let failed = |error: io::Error| SettingError::Failed(format!("{}: {error}", log.display()));
+    if let Some(parent) = log.parent() {
+        fs::create_dir_all(parent).map_err(failed)?;
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .map_err(failed)?;
+    file.write_all(format!("{line}\n").as_bytes())
+        .map_err(failed)?;
+    file.sync_all().map_err(failed)
+}
+
+/// Every change in the log, oldest first, with the ones set back marked.
+pub fn setting_changes(log: &Path) -> Result<Vec<SettingRecord>, String> {
+    let text = match fs::read_to_string(log) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("{}: {error}", log.display())),
+    };
+    let mut records: Vec<SettingRecord> = Vec::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        if let Ok(record) = serde_json::from_str::<SettingRecord>(line) {
+            records.push(record);
+        } else if let Ok(undo) = serde_json::from_str::<UndoLine>(line) {
+            if let Some(record) = records.iter_mut().find(|record| record.id == undo.undone) {
+                record.undone = true;
+            }
+        } else {
+            return Err(format!("{}: unreadable line", log.display()));
+        }
+    }
+    Ok(records)
+}
+
+/// Sets one setting of the closed list from `from`, the value shown to the
+/// person, to the suggested value. The log line with the value before is
+/// written first; the value is read back after.
+pub fn change_setting(
+    log: &Path,
+    store: &dyn SettingStore,
+    schema: &str,
+    key: &str,
+    from: &str,
+) -> Result<SettingRecord, SettingError> {
+    let Some(choice) = crate::privacy::privacy_choice(schema, key) else {
+        return Err(SettingError::NotOffered);
+    };
+    let now = store
+        .read_value(schema, key)
+        .map_err(SettingError::Failed)?;
+    if now != from {
+        return Err(SettingError::Changed { now });
+    }
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| SettingError::Failed(error.to_string()))?;
+    let record = SettingRecord {
+        id: format!("{:x}", at.as_nanos()),
+        schema: schema.to_string(),
+        key: key.to_string(),
+        before: now,
+        after: choice.suggested.to_string(),
+        at: at.as_secs(),
+        undone: false,
+    };
+    let line =
+        serde_json::to_string(&record).map_err(|error| SettingError::Failed(error.to_string()))?;
+    append_line(log, &line)?;
+    store
+        .put_value(schema, key, choice.suggested)
+        .map_err(SettingError::Failed)?;
+    let read_back = store
+        .read_value(schema, key)
+        .map_err(SettingError::Failed)?;
+    if read_back != choice.suggested {
+        return Err(SettingError::Failed(format!(
+            "{schema} {key} reads {read_back} after the change"
+        )));
+    }
+    Ok(record)
+}
+
+/// Sets a change back to the value before, only when the setting still has
+/// the value this tool gave it.
+pub fn undo_setting(
+    log: &Path,
+    store: &dyn SettingStore,
+    id: &str,
+) -> Result<SettingRecord, SettingError> {
+    let records = setting_changes(log).map_err(SettingError::Failed)?;
+    let Some(record) = records.into_iter().find(|record| record.id == id) else {
+        return Err(SettingError::UnknownChange);
+    };
+    if record.undone {
+        return Err(SettingError::AlreadyUndone);
+    }
+    if crate::privacy::privacy_choice(&record.schema, &record.key).is_none() {
+        return Err(SettingError::NotOffered);
+    }
+    let now = store
+        .read_value(&record.schema, &record.key)
+        .map_err(SettingError::Failed)?;
+    if now != record.after && now != record.before {
+        return Err(SettingError::Changed { now });
+    }
+    if now == record.after {
+        store
+            .put_value(&record.schema, &record.key, &record.before)
+            .map_err(SettingError::Failed)?;
+        let read_back = store
+            .read_value(&record.schema, &record.key)
+            .map_err(SettingError::Failed)?;
+        if read_back != record.before {
+            return Err(SettingError::Failed(format!(
+                "{} {} reads {read_back} after setting it back",
+                record.schema, record.key
+            )));
+        }
+    }
+    let line = serde_json::to_string(&UndoLine {
+        undone: record.id.clone(),
+    })
+    .map_err(|error| SettingError::Failed(error.to_string()))?;
+    append_line(log, &line)?;
+    Ok(SettingRecord {
+        undone: true,
+        ..record
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::percent_encode;

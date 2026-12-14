@@ -3,13 +3,15 @@
 //! scan acts, and only through the same preview, confirmation and receipt
 //! as cleaning: a threat is sealed into the quarantine, never deleted.
 
+use std::hash::{Hash, Hasher};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use serde_json::json;
 
 use super::{Context, Done, Failure, INTERRUPTED, Loaded, OK, Offer, interrupt_flag, load, offer};
-use crate::args::{PackAction, SecurityAction, Selection};
+use crate::args::{PackAction, PrivacyAction, SecurityAction, Selection};
 use crate::text::Lang;
 
 const PACK_LIMIT: u64 = 256 * 1024 * 1024;
@@ -24,6 +26,7 @@ pub(super) fn security(
         SecurityAction::Startup => startup(context),
         SecurityAction::Extensions => extensions(context),
         SecurityAction::Permissions => permissions(context),
+        SecurityAction::Privacy { action } => privacy(context, action, json),
         SecurityAction::Defender { file } => defender(context, file),
         SecurityAction::Pack { action } => pack(context, action),
     }
@@ -413,6 +416,230 @@ fn permissions(context: &Context) -> Result<Done, Failure> {
             })).collect::<Vec<_>>(),
         }),
         text,
+    })
+}
+
+fn privacy_log(loaded: &Loaded) -> PathBuf {
+    loaded.places.data_dir.join("privacy-changes.jsonl")
+}
+
+fn setting_error(lang: Lang, error: base::SettingError) -> Failure {
+    match error {
+        base::SettingError::NotOffered => Failure::Refused(match lang {
+            Lang::En => "This setting is not one this tool changes.".to_string(),
+            Lang::Fr => "Ce réglage ne fait pas partie de ceux que l'outil modifie.".to_string(),
+        }),
+        base::SettingError::Changed { now } => Failure::Refused(match lang {
+            Lang::En => {
+                format!("The setting changed since (it is now {now}). Nothing was changed.")
+            }
+            Lang::Fr => format!(
+                "Le réglage a changé entre-temps (il vaut maintenant {now}). Rien n'a été modifié."
+            ),
+        }),
+        base::SettingError::UnknownChange => Failure::Usage(match lang {
+            Lang::En => "No change has this id.".to_string(),
+            Lang::Fr => "Aucun changement ne porte cet identifiant.".to_string(),
+        }),
+        base::SettingError::AlreadyUndone => Failure::Refused(match lang {
+            Lang::En => "This change was already set back.".to_string(),
+            Lang::Fr => "Ce changement a déjà été annulé.".to_string(),
+        }),
+        base::SettingError::Failed(reason) => Failure::Error(reason),
+    }
+}
+
+fn privacy(context: &Context, action: &PrivacyAction, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    let log = privacy_log(&loaded);
+    let store = base::GSettings::session();
+    match action {
+        PrivacyAction::History => {
+            let records = base::setting_changes(&log).map_err(Failure::Error)?;
+            let mut text = vec![match lang {
+                Lang::En => format!("{} changes.", records.len()),
+                Lang::Fr => format!("{} changements.", records.len()),
+            }];
+            for record in &records {
+                let state = match (lang, record.undone) {
+                    (Lang::En, true) => " (set back)",
+                    (Lang::Fr, true) => " (annulé)",
+                    (_, false) => "",
+                };
+                text.push(format!(
+                    "  {} {} {}: {} -> {}{state}",
+                    record.id, record.schema, record.key, record.before, record.after
+                ));
+            }
+            return Ok(Done {
+                code: OK,
+                json: json!({ "changes": records.iter().map(record_json).collect::<Vec<_>>() }),
+                text,
+            });
+        }
+        PrivacyAction::Undo { id } => {
+            let record =
+                base::undo_setting(&log, &store, id).map_err(|error| setting_error(lang, error))?;
+            return Ok(Done {
+                code: OK,
+                json: record_json(&record),
+                text: vec![match lang {
+                    Lang::En => format!(
+                        "{} {} is back to {}.",
+                        record.schema, record.key, record.before
+                    ),
+                    Lang::Fr => format!(
+                        "{} {} est revenu à {}.",
+                        record.schema, record.key, record.before
+                    ),
+                }],
+            });
+        }
+        PrivacyAction::List | PrivacyAction::Change { .. } => {}
+    }
+    let Some(settings) = base::privacy_settings(context.os, &store) else {
+        return Err(Failure::Refused(match lang {
+            Lang::En => "No privacy setting is offered on this system: Apple and Microsoft document them for administrators only.".to_string(),
+            Lang::Fr => "Aucun réglage de confidentialité n'est proposé sur ce système : Apple et Microsoft ne les documentent que pour les administrateurs.".to_string(),
+        }));
+    };
+    let describe = |setting: &base::PrivacySetting| -> String {
+        let now = match &setting.current {
+            Ok(value) => value.clone(),
+            Err(reason) => match lang {
+                Lang::En => format!("unreadable ({reason})"),
+                Lang::Fr => format!("illisible ({reason})"),
+            },
+        };
+        format!(
+            "  {} ({} {}): {now} -> {}",
+            setting.choice.id, setting.choice.schema, setting.choice.key, setting.choice.suggested
+        )
+    };
+    let setting_json = |setting: &base::PrivacySetting| {
+        json!({
+            "id": setting.choice.id,
+            "schema": setting.choice.schema,
+            "key": setting.choice.key,
+            "current": setting.current.as_ref().ok(),
+            "unreadable": setting.current.as_ref().err(),
+            "suggested": setting.choice.suggested,
+            "worthChanging": setting.worth_changing(),
+        })
+    };
+    let PrivacyAction::Change { items, apply, yes } = action else {
+        let mut text = vec![match lang {
+            Lang::En => "Privacy settings this tool can change and set back. Nothing was changed.".to_string(),
+            Lang::Fr => "Réglages de confidentialité que l'outil peut changer puis annuler. Rien n'a été modifié.".to_string(),
+        }];
+        text.extend(settings.iter().map(describe));
+        return Ok(Done {
+            code: OK,
+            json: json!({ "settings": settings.iter().map(setting_json).collect::<Vec<_>>() }),
+            text,
+        });
+    };
+    if let Some(unknown) = items.iter().find(|item| {
+        !settings
+            .iter()
+            .any(|setting| setting.choice.id == item.as_str())
+    }) {
+        return Err(Failure::Usage(format!("{unknown}: unknown setting")));
+    }
+    let chosen: Vec<&base::PrivacySetting> = settings
+        .iter()
+        .filter(|setting| setting.worth_changing())
+        .filter(|setting| items.is_empty() || items.iter().any(|item| item == setting.choice.id))
+        .collect();
+    let preview: Vec<String> = chosen.iter().map(|setting| describe(setting)).collect();
+    if chosen.is_empty() {
+        return Ok(Done {
+            code: OK,
+            json: json!({ "simulated": !*apply, "settings": [] }),
+            text: vec![match lang {
+                Lang::En => "Every setting already has the suggested value, or could not be read. Nothing was changed.".to_string(),
+                Lang::Fr => "Chaque réglage a déjà la valeur proposée, ou n'a pas pu être lu. Rien n'a été modifié.".to_string(),
+            }],
+        });
+    }
+    if !*apply {
+        let mut text = vec![match lang {
+            Lang::En => format!(
+                "{} settings would change. Simulation: nothing was changed. Add --apply to change them.",
+                chosen.len()
+            ),
+            Lang::Fr => format!(
+                "{} réglages changeraient. Simulation : rien n'a été modifié. Ajoutez --apply pour les changer.",
+                chosen.len()
+            ),
+        }];
+        text.extend(preview);
+        return Ok(Done {
+            code: OK,
+            json: json!({ "simulated": true, "settings": chosen.iter().map(|setting| setting_json(setting)).collect::<Vec<_>>() }),
+            text,
+        });
+    }
+    if !*yes {
+        if !std::io::stdin().is_terminal() {
+            return Err(Failure::Refused(match lang {
+                Lang::En => "Without a terminal, add --yes to confirm.".to_string(),
+                Lang::Fr => "Sans terminal, ajoutez --yes pour confirmer.".to_string(),
+            }));
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        preview.hash(&mut hasher);
+        let code = format!("{:016x}", hasher.finish());
+        if !super::confirmed(lang, &preview, &code[..super::CONFIRM_CODE], json) {
+            return Err(Failure::Refused(lang.cancelled().to_string()));
+        }
+    }
+    let mut changed = Vec::new();
+    for setting in chosen {
+        let Ok(from) = &setting.current else { continue };
+        let record = base::change_setting(
+            &log,
+            &store,
+            setting.choice.schema,
+            setting.choice.key,
+            from,
+        )
+        .map_err(|error| setting_error(lang, error))?;
+        changed.push(record);
+    }
+    let mut text = vec![match lang {
+        Lang::En => format!(
+            "{} settings changed. Each can be set back with: security privacy undo ID",
+            changed.len()
+        ),
+        Lang::Fr => format!(
+            "{} réglages changés. Chacun s'annule avec : security privacy undo ID",
+            changed.len()
+        ),
+    }];
+    text.extend(changed.iter().map(|record| {
+        format!(
+            "  {} {} {}: {} -> {}",
+            record.id, record.schema, record.key, record.before, record.after
+        )
+    }));
+    Ok(Done {
+        code: OK,
+        json: json!({ "simulated": false, "changes": changed.iter().map(record_json).collect::<Vec<_>>() }),
+        text,
+    })
+}
+
+fn record_json(record: &base::SettingRecord) -> serde_json::Value {
+    json!({
+        "id": record.id,
+        "schema": record.schema,
+        "key": record.key,
+        "before": record.before,
+        "after": record.after,
+        "at": record.at,
+        "undone": record.undone,
     })
 }
 

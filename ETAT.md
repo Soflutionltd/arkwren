@@ -559,6 +559,19 @@ achats, actions irréversibles.
 - Commande `arkwren security permissions` ; refus propre hors macOS. Windows (registre `ConsentStore`) noté pour
   plus tard.
 
+## Étape 5, sous-étape 5.9 : réglages de confidentialité annulables (2026-12-14)
+
+- Choix fait seul (Antoine : « tu n'as pas besoin de mon accord ») : seuls les réglages par personne documentés par
+  leur éditeur, sans droits administrateur. Linux GNOME : `remember-recent-files`, `remember-app-usage`,
+  `send-software-usage-stats`, `report-technical-problems` de `org.gnome.desktop.privacy` (source : le fichier
+  `gschema.xml` officiel de gsettings-desktop-schemas, lu le 2026-12-14). macOS et Windows : rien, Apple et
+  Microsoft ne documentent ces réglages que pour les administrateurs (profils MDM, stratégies de groupe).
+- Le changement passe par la porte unique (`act.rs`) : `change_setting` vérifie que la valeur est celle montrée,
+  écrit d'abord la ligne du journal (valeur d'avant), change, relit ; `undo_setting` remet la valeur d'avant
+  seulement si le réglage a encore la valeur donnée par l'outil. Lecture et écriture par `/usr/bin/gsettings`.
+- Commande `arkwren security privacy list|change|history|undo`. Tests sur un magasin en mémoire ; le vrai
+  `gsettings` n'est jamais modifié par un test (la commande réelle n'est pas essayée en écriture en CI).
+
 ## Étape 5, sous-étape 5.10 : second avis de Microsoft Defender (2026-12-14)
 
 - `base::defender_opinion(chemin)` (Windows) : `MpCmdRun.exe -Scan -ScanType 3 -File <chemin> -DisableRemediation`,

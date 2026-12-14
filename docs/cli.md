@@ -183,6 +183,14 @@ the apps, which do it themselves.
   rest), read from the consent databases with `sqlite3 -readonly`. Reading
   them needs full disk access; a database that cannot be read is listed as
   such. Nothing is changed.
+- `security privacy list|change|history|undo ID` (Linux, GNOME): four
+  privacy settings of `org.gnome.desktop.privacy` (recent files, app usage,
+  install statistics, problem reports). `change` only shows what would
+  change unless `--apply` is given, and asks for a code unless `--yes`.
+  Each change logs the value before; `undo` sets it back only when the
+  setting still has the value this tool gave it. Apple and Microsoft
+  document their privacy switches for administrators only, so nothing is
+  offered on macOS or Windows.
 - `security defender FILE` (Windows): Microsoft Defender's opinion on one
   file, without letting it act. Its answer "threat or scan error" is shown
   as such: Defender does not tell the two apart.

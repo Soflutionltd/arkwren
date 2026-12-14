@@ -715,3 +715,19 @@ fn security_permissions_reads_the_consent_database_of_the_home() {
     }
     jail.close().expect("close");
 }
+
+#[test]
+fn security_privacy_is_offered_on_linux_only_and_its_history_starts_empty() {
+    let jail = Jail::create().expect("jail");
+    let (code, value) = jail.json(&["security", "privacy", "history"]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["changes"].as_array().map(Vec::len), Some(0));
+    let (code, value) = jail.json(&["security", "privacy", "list"]);
+    if cfg!(target_os = "linux") {
+        assert_eq!(code, 0, "{value}");
+        assert_eq!(value["settings"].as_array().map(Vec::len), Some(4));
+    } else {
+        assert_eq!(code, 3, "refused: {value}");
+    }
+    jail.close().expect("close");
+}
