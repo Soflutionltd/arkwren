@@ -91,6 +91,13 @@ impl Drop for Jail {
     }
 }
 
+/// A path as a person writes it: without the `\\?\` form Windows gives
+/// a canonical path.
+fn plain_text(path: &Path) -> String {
+    let text = path.to_str().expect("utf-8 temp path");
+    text.strip_prefix(r"\\?\").unwrap_or(text).to_string()
+}
+
 fn home_text(jail: &Jail) -> String {
     let text = jail.root.to_str().expect("utf-8 temp path");
     text.strip_prefix(r"\\?\").unwrap_or(text).to_string()
@@ -2260,7 +2267,7 @@ fn p07_une_exclusion_accentuee_sous_l_autre_forme_est_respectee() {
     make_old(&decomposed);
     let composed = folder.join("DONN\u{c9}ES.txt");
     let list = fixture.jail.place("exclusions").unwrap();
-    fs::write(&list, format!("{}\n", composed.display())).unwrap();
+    fs::write(&list, format!("{}\n", plain_text(&composed))).unwrap();
     let (env, template, _) = cache_layout(&fixture.home);
     let plan = scan_rules(
         &[rule("host.app.act", template, Action::Trash)],
@@ -2300,7 +2307,7 @@ fn p14_une_exclusion_ajoutee_apres_l_apercu_protege_le_dossier() {
         .id
         .clone();
     let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
-    let kept_text = kept.display().to_string();
+    let kept_text = plain_text(&kept);
     let exclusions = [kept_text.as_str()];
     let mut options = options(&fixture, false, SystemTime::now(), &closed);
     options.exclusions = &exclusions;
@@ -2314,7 +2321,7 @@ fn p14_un_dossier_qui_contient_une_exclusion_n_est_pas_propose() {
     let fixture = prepare("a.txt");
     let kept = folder_with_kept_file(&fixture);
     let list = fixture.jail.place("exclusions").unwrap();
-    fs::write(&list, format!("{}\n", kept.display())).unwrap();
+    fs::write(&list, format!("{}\n", plain_text(&kept))).unwrap();
     let (env, template, _) = cache_layout(&fixture.home);
     let plan = scan_rules(
         &[rule("host.app.act", template, Action::Trash)],
