@@ -9,8 +9,7 @@
   "preselected": false,
   "restorable": true,
   "roots": [
-    "${HOME}/.claude/cache",
-    "${HOME}/.claude/plugins/cache"
+    "${HOME}/.claude/cache"
   ],
   "match": {
     "kind": "children",

@@ -413,6 +413,10 @@ fn keep_roots(id: &str, platform: &str, roots: &[String]) -> (Vec<String>, Vec<V
             skipped.push(skip(id, "SYSTEMDRIVE is not a controlled variable"));
             continue;
         }
+        if let Some(reason) = not_a_cache(root) {
+            skipped.push(skip(id, &format!("{root}: {reason}")));
+            continue;
+        }
         if let Err(error) = rule_root_template(root) {
             skipped.push(skip(id, &format!("{root}: {error}")));
             continue;
@@ -424,6 +428,16 @@ fn keep_roots(id: &str, platform: &str, roots: &[String]) -> (Vec<String>, Vec<V
         kept.push(root.clone());
     }
     (kept, skipped)
+}
+
+/// Roots that Kudu files as caches but that hold installed software.
+fn not_a_cache(root: &str) -> Option<&'static str> {
+    // Claude Code's `installed_plugins.json` gives each installed plugin an
+    // `installPath` inside this folder.
+    if root.ends_with("/.claude/plugins/cache") {
+        return Some("holds the installed Claude Code plugins, not a cache");
+    }
+    None
 }
 
 fn dedupe_roots(rules: &mut Vec<Rule>, skipped: &mut Vec<Value>) {

@@ -19,6 +19,10 @@
       "id": "darwin.app.bitwarden"
     },
     {
+      "detail": "${HOME}/.claude/plugins/cache: holds the installed Claude Code plugins, not a cache",
+      "id": "darwin.app.claude"
+    },
+    {
       "detail": "${APP_SUPPORT}/1Password/Cache/Cache_Data: expanded scope is denied or sensitive",
       "id": "darwin.app.1password"
     },
@@ -183,6 +187,10 @@
       "id": "linux.app.bitwarden"
     },
     {
+      "detail": "${HOME}/.claude/plugins/cache: holds the installed Claude Code plugins, not a cache",
+      "id": "linux.app.claude"
+    },
+    {
       "detail": "${HOME}/.aws/cli/cache: expanded scope is denied or sensitive",
       "id": "linux.app.aws-cli"
     },
@@ -329,6 +337,10 @@
     {
       "detail": "trash path and event-log names are not deletion rules",
       "id": "linux"
+    },
+    {
+      "detail": "${HOME}/.claude/plugins/cache: holds the installed Claude Code plugins, not a cache",
+      "id": "win32.app.claude-code-cache"
     },
     {
       "detail": "${HOME}/.aws/cli/cache: expanded scope is denied or sensitive",
