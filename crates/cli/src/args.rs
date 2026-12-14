@@ -56,6 +56,10 @@ pub enum Request {
         #[command(subcommand)]
         action: RulesAction,
     },
+    Security {
+        #[command(subcommand)]
+        action: SecurityAction,
+    },
     Config {
         #[command(subcommand)]
         action: ConfigAction,
@@ -288,6 +292,45 @@ pub enum RulesAction {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum SecurityAction {
+    /// Look for threats in files and folders. Flagged files can go to the encrypted quarantine.
+    Scan {
+        /// Files or folders to check.
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<std::path::PathBuf>,
+        #[command(flatten)]
+        run: Selection,
+    },
+    /// What starts on its own, with the clues that call for a closer look.
+    Startup,
+    /// Browser extensions and what they may reach.
+    Extensions,
+    /// Ask Microsoft Defender about one file (Windows).
+    Defender {
+        /// The file to ask about.
+        file: std::path::PathBuf,
+    },
+    /// The signed rule pack.
+    Pack {
+        #[command(subcommand)]
+        action: PackAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PackAction {
+    /// The pack in use.
+    Status,
+    /// Check a pack's signature and put it in use; the previous one is kept.
+    Install {
+        /// The pack file.
+        file: std::path::PathBuf,
+    },
+    /// Go back to the previous pack.
+    Rollback,
+}
+
+#[derive(Debug, Subcommand)]
 pub enum ConfigAction {
     Show,
     Set { key: String, value: String },
@@ -330,6 +373,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("startup", |command| command.about(help.startup))
         .mut_subcommand("processes", |command| command.about(help.processes))
         .mut_subcommand("rules", |command| command.about(help.rules))
+        .mut_subcommand("security", |command| command.about(help.security))
         .mut_subcommand("config", |command| command.about(help.config))
 }
 

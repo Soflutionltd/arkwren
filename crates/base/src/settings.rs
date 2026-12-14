@@ -28,6 +28,10 @@ pub struct Places {
     pub system_trash: PathBuf,
     /// Saved disk maps, to compare two measures of a folder.
     pub indexes: PathBuf,
+    /// The signed rule packs in use and before.
+    pub rule_packs: PathBuf,
+    /// Sealed threats.
+    pub quarantine: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +126,8 @@ pub fn places(os: OsKind, env: &EnvMap) -> Result<Places, PlacesError> {
         journal: data_dir.join("journal.jsonl"),
         vault: data_dir.join("vault"),
         indexes: data_dir.join("indexes"),
+        rule_packs: data_dir.join("rules"),
+        quarantine: data_dir.join("quarantine"),
         system_trash: system_trash.unwrap_or_else(|| folder_trash.clone()),
         folder_trash,
         data_dir,

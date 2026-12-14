@@ -157,6 +157,33 @@ Not done, on purpose: flushing the DNS cache needs administrator rights
 (left to the privileged service), and compacting app databases is left to
 the apps, which do it themselves.
 
+## Security
+
+- `security pack install FILE`: checks the pack's signature and hash, refuses
+  a pack older than the one in use, and keeps the previous one.
+  `security pack status` shows the pack in use; `security pack rollback`
+  goes back to the previous one, still checked.
+- `security scan PATH...`: reads the files with the rule pack. A file that
+  is too large, unreadable, encrypted or timed out is listed as not
+  scanned, never as clean. Flagged files are shown as a plan, like
+  cleaning: with `--item` or `--all` it simulates, with `--apply` (and the
+  confirmation code, or `--plan` and `--yes`) each one is sealed into the
+  encrypted quarantine, never deleted. The quarantine key is made on first
+  use and kept in the system keychain. `restore ITEM` brings a quarantined
+  file back with that key, never over an existing file.
+- `security startup`: everything that starts on its own, with the clues
+  that call for a closer look (no or broken signature, injected libraries,
+  temporary or hidden places, missing program, new since the last check).
+  Nothing is changed.
+- `security extensions`: browser extensions per profile (Chrome, Brave,
+  Edge, Chromium, Vivaldi, Opera, Firefox) and the permissions that reach
+  far. Nothing is changed.
+- `security defender FILE` (Windows): Microsoft Defender's opinion on one
+  file, without letting it act. Its answer "threat or scan error" is shown
+  as such: Defender does not tell the two apart.
+
+No detection rate is given: it has not been measured.
+
 ## Settings
 
 | Key              | Values                  | Default |

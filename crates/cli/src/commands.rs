@@ -19,6 +19,8 @@ use crate::args::{
 };
 use crate::text::Lang;
 
+mod security;
+
 pub const OK: u8 = 0;
 pub const ERROR: u8 = 1;
 pub const USAGE: u8 = 2;
@@ -90,6 +92,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Startup { .. } => "startup",
         Request::Processes { .. } => "processes",
         Request::Rules { .. } => "rules",
+        Request::Security { .. } => "security",
         Request::Config { .. } => "config",
     }
 }
@@ -109,6 +112,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Startup { action } => startup(context, action, json),
         Request::Processes { action } => processes(context, action),
         Request::Rules { action } => rules(context, action),
+        Request::Security { action } => security::security(context, action, json),
         Request::Config { action } => config(context, action),
     };
     match outcome {
@@ -488,6 +492,16 @@ fn run_selection(
         Ok(running) => running.state(name),
         Err(_) => AppState::Unknown,
     };
+    // A threat is sealed with the quarantine key, made on first real use.
+    let sealing = confirmation.apply
+        && plan.candidates().iter().any(|candidate| {
+            selection.contains(&candidate.id) && candidate.disposal == Disposal::Quarantine
+        });
+    let quarantine_key = if sealing {
+        Some(security::quarantine_key()?)
+    } else {
+        None
+    };
     let mut options = ExecuteOptions {
         simulate: !confirmation.apply,
         now: SystemTime::now(),
@@ -500,7 +514,10 @@ fn run_selection(
         permanent_confirmed: confirmation.permanent,
         retention: Duration::from_secs(u64::from(loaded.settings.retention_days) * 86_400),
         app_state: &app_state,
-        quarantine: None,
+        quarantine: quarantine_key.as_ref().map(|key| base::Quarantine {
+            dir: &loaded.places.quarantine,
+            key,
+        }),
     };
     let token = plan
         .issue_token(selection)
@@ -672,7 +689,19 @@ fn restore(context: &Context, args: &RestoreArgs) -> Result<Done, Failure> {
             destination,
             &loaded.home,
         ),
-        _ => base::restore(&loaded.places.journal, &id, &loaded.home),
+        _ => match base::restore(&loaded.places.journal, &id, &loaded.home) {
+            // A quarantined item opens with the key in the system keychain.
+            Err(base::RestoreError::NeedsKey) => {
+                match base::quarantine_key(&base::SystemKeychain, false) {
+                    Ok(Some(key)) => {
+                        base::restore_quarantined(&loaded.places.journal, &id, &loaded.home, &key)
+                    }
+                    Ok(None) => Err(base::RestoreError::NeedsKey),
+                    Err(error) => Err(base::RestoreError::Io(error)),
+                }
+            }
+            other => other,
+        },
     };
     match result {
         Ok(entry) => {

@@ -559,6 +559,19 @@ achats, actions irréversibles.
   dossiers versionnés de ProgramData). Microsoft indique que l'outil demande une invite administrateur : sans elle,
   l'avis peut revenir « indisponible » ou « menace ou erreur » ; à vérifier sur un vrai Windows à l'étape 6.
 
+## Étape 5 : commande `arkwren security` (2026-12-14)
+
+- `security pack install|status|rollback`, `security scan` (détection puis plan, simulation, puis quarantaine
+  chiffrée avec code de confirmation, comme le nettoyage), `security startup`, `security extensions`,
+  `security defender`. `restore` rouvre un élément en quarantaine avec la clé du trousseau.
+- La clé publique des paquets dans le produit est pour l'instant la clé de DÉVELOPPEMENT (son secret est dans
+  `xtask`) : n'importe qui peut signer un paquet avec. Elle doit être remplacée par la vraie clé, créée par
+  Antoine, avant toute publication (étape 8). Un test de `xtask` vérifie le lien pour qu'on ne l'oublie pas.
+- Tests de bout en bout sur dossier personnel simulé : pas de paquet (refus), installation, paquet plus ancien
+  refusé, EICAR assemblé pendant le test et trouvé, fichier ordinaire non signalé, simulation qui ne déplace
+  rien, extensions lues dans le dossier simulé. La mise en quarantaine réelle n'est pas testée par la ligne de
+  commande (elle écrirait dans le vrai trousseau) ; elle l'est dans `base` avec une clé de test.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

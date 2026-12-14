@@ -222,3 +222,16 @@ pub fn measure(pack: &Path, folder: &Path) -> Result<Vec<String>, String> {
     }
     Ok(lines)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_product_checks_packs_against_the_development_key_until_release() {
+        assert_eq!(
+            security::PACK_PUBLIC_KEY,
+            security::public_key(&DEVELOPMENT_SECRET)
+        );
+    }
+}

@@ -351,6 +351,15 @@ pub fn build_pack(
 }
 
 /// The public key matching a secret, to embed in the program.
+/// The key the product checks rule packs against. This is the development
+/// key, whose secret is in `xtask`: anyone can sign with it. It is replaced
+/// by the release key before any release (step 8); a test in `xtask` fails
+/// until then if they ever differ unnoticed.
+pub const PACK_PUBLIC_KEY: [u8; 32] = [
+    0xdb, 0x99, 0x5f, 0xe2, 0x51, 0x69, 0xd1, 0x41, 0xca, 0xb9, 0xbb, 0xba, 0x92, 0xba, 0xa0, 0x1f,
+    0x9f, 0x2e, 0x1e, 0xce, 0x7d, 0xf4, 0xcb, 0x2a, 0xc0, 0x51, 0x90, 0xf3, 0x7f, 0xcc, 0x1f, 0x9d,
+];
+
 pub fn public_key(secret: &[u8; 32]) -> [u8; 32] {
     SigningKey::from_bytes(secret).verifying_key().to_bytes()
 }

@@ -591,3 +591,94 @@ fn startup_and_processes_answer_and_refuse_a_stale_process() {
     let (code, _) = jail.json(&["processes", "end", "1", "--started", "1", "--yes"]);
     assert_eq!(code, 3);
 }
+
+/// The 68-byte EICAR test string, put together from pieces.
+fn eicar() -> Vec<u8> {
+    let pieces = [
+        "X5O!P%@AP[4\\PZX54(P^)7CC)7}",
+        "$EICAR-STANDARD-",
+        "ANTIVIRUS-TEST-FILE!",
+        "$H+H*",
+    ];
+    pieces.concat().into_bytes()
+}
+
+/// A pack of Arkwren's own rules, signed with the development key the
+/// program checks packs against.
+fn own_pack(jail: &Jail, version: u64, name: &str) -> PathBuf {
+    let (bytes, _) = security::build_pack(
+        &[security::SourceFile {
+            origin: "arkwren",
+            file: "arkwren.yar",
+            text: security::OWN_RULES,
+            licence: security::LicenceOrigin::Repository("MIT".to_string()),
+            denied: &[],
+        }],
+        security::ALLOWED_IN_MAIN_PACK,
+        version,
+        &[0x41; 32],
+    )
+    .expect("pack");
+    let path = jail.path(name);
+    fs::write(&path, bytes).expect("write pack");
+    path
+}
+
+#[test]
+fn security_scan_flags_a_threat_and_only_simulates_its_quarantine() {
+    let jail = Jail::create().expect("jail");
+    let (code, _) = jail.json(&["security", "scan", jail.root.to_str().expect("utf-8")]);
+    assert_eq!(code, 3, "no pack installed: refused");
+    let pack = own_pack(&jail, 2, "pack-2.bin");
+    let (code, value) = jail.json(&["security", "pack", "install", pack.to_str().expect("utf-8")]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["version"], 2);
+    let older = own_pack(&jail, 1, "pack-1.bin");
+    let (code, _) = jail.json(&[
+        "security",
+        "pack",
+        "install",
+        older.to_str().expect("utf-8"),
+    ]);
+    assert_eq!(code, 3, "an older pack is refused");
+    let threat = jail
+        .write_old("Downloads/sample.com", &eicar())
+        .expect("threat");
+    jail.write_old("Downloads/notes.txt", b"ordinary text")
+        .expect("plain");
+    let folder = jail.path("Downloads");
+    let (code, value) = jail.json(&["security", "scan", folder.to_str().expect("utf-8"), "--all"]);
+    assert_eq!(code, 0, "{value}");
+    let result = &value;
+    assert_eq!(result["filesRead"], 2);
+    assert_eq!(result["detections"].as_array().expect("list").len(), 1);
+    let candidates = result["candidates"].as_array().expect("candidates");
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["disposal"], "quarantine");
+    assert_eq!(result["action"]["entries"][0]["result"], "simulated");
+    assert!(threat.is_file(), "a simulation moves nothing");
+    jail.close().expect("close");
+}
+
+#[test]
+fn security_extensions_reads_the_browser_folders_of_the_home_only() {
+    let jail = Jail::create().expect("jail");
+    let relative = if cfg!(target_os = "macos") {
+        "Library/Application Support/Google/Chrome/Default/Extensions/abc/1.0_0/manifest.json"
+    } else if cfg!(target_os = "windows") {
+        "AppData/Local/Google/Chrome/User Data/Default/Extensions/abc/1.0_0/manifest.json"
+    } else {
+        ".config/google-chrome/Default/Extensions/abc/1.0_0/manifest.json"
+    };
+    jail.write_old(
+        relative,
+        br#"{"name":"Helper","version":"1.0","permissions":["cookies"]}"#,
+    )
+    .expect("manifest");
+    let (code, value) = jail.json(&["security", "extensions"]);
+    assert_eq!(code, 0, "{value}");
+    let list = value["extensions"].as_array().expect("list");
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["farReaching"][0], "cookies");
+    jail.close().expect("close");
+}

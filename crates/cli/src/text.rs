@@ -31,7 +31,7 @@ impl Lang {
         }
     }
 
-    fn pick(self, en: &'static str, fr: &'static str) -> &'static str {
+    pub(crate) fn pick(self, en: &'static str, fr: &'static str) -> &'static str {
         match self {
             Self::En => en,
             Self::Fr => fr,
@@ -112,6 +112,10 @@ impl Lang {
             rules: self.pick(
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
+            ),
+            security: self.pick(
+                "Threats, what starts on its own, browser extensions, rule pack.",
+                "Menaces, lancements automatiques, extensions de navigateur, paquet de règles.",
             ),
             config: self.pick(
                 "Show or change the settings.",
@@ -831,6 +835,7 @@ pub struct HelpTexts {
     pub startup: &'static str,
     pub processes: &'static str,
     pub rules: &'static str,
+    pub security: &'static str,
     pub config: &'static str,
     pub json: &'static str,
     pub lang: &'static str,

@@ -620,14 +620,6 @@ fn act_on(
             None,
         ));
     }
-    if candidate.disposal == Disposal::Quarantine && options.quarantine.is_none() {
-        return Ok(entry(
-            candidate,
-            "kept",
-            Some("no-quarantine-key".to_string()),
-            None,
-        ));
-    }
     if candidate.disposal == Disposal::Permanent && !options.permanent_confirmed {
         return Ok(entry(
             candidate,
@@ -693,6 +685,14 @@ fn act_on(
     };
     if options.simulate {
         return Ok(entry(candidate, "simulated", None, None));
+    }
+    if candidate.disposal == Disposal::Quarantine && options.quarantine.is_none() {
+        return Ok(entry(
+            candidate,
+            "kept",
+            Some("no-quarantine-key".to_string()),
+            None,
+        ));
     }
     let planned = planned_destination(candidate, options);
     if let Err(error) = record_intention(candidate, options, planned.as_deref(), &snapshot) {
