@@ -2,7 +2,7 @@
   "$schema": "../schema/rule.schema.json",
   "schemaVersion": 1,
   "id": "darwin.system.7",
-  "revision": 1,
+  "revision": 2,
   "platform": "darwin",
   "category": "app",
   "risk": "regenerable",
@@ -13,7 +13,7 @@
   ],
   "match": {
     "kind": "children",
-    "minAgeDays": 1
+    "minAgeDays": 30
   },
   "action": {
     "kind": "trash"
