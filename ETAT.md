@@ -454,7 +454,7 @@ achats, actions irréversibles.
   batterie, température), le retrait des tranches Intel avec vérification de signature, les métadonnées Finder sur
   disque externe, les sauvegardes Time Machine ratées, les firmwares iOS en cache, Homebrew et simulateurs Xcode par
   leur propre commande, mise à jour et retrait de l'outil, complétion du shell. Écartés (risque) : Touch ID dans PAM,
-  remise à zéro réseau, réparation des permissions. Proposition : étape « entretien et état » après l'étape 5.
+  remise à zéro réseau, réparation des permissions. Décision d'Antoine (2026-12-14) : étape 5 bis « entretien et état de l'ordinateur » ajoutée au plan, après l'étape 5.
 
 - Antoine, 2026-12-14 : visuel d'un concurrent (pas en Rust) donné **pour les fonctions seulement**, pas comme modèle.
   Rien n'est repris (ni textes, ni mise en page, ni icônes). Fonctions qu'il montre et qui nous manquent encore :

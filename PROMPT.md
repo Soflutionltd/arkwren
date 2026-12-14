@@ -436,6 +436,34 @@ Cible manquée : donner le chiffre réel et la cause, sans maquiller la mesure.
 
 Ne jamais annoncer un taux de détection : il n'a pas été mesuré.
 
+### Étape 5 bis : entretien et état de l'ordinateur
+
+Ajoutée le 2026-12-14 à la demande d'Antoine. Inspirée des fonctions décrites dans `docs/etude/notes/mole.md`
+(salle blanche : jamais leur code). Mêmes garde-fous que le reste : aperçu, confirmation, retour arrière quand c'est
+possible, rien sans preuve, tests dans un `HOME` simulé.
+
+- **5b.1 Tâches d'entretien macOS**, chacune avec son aperçu et sa raison : rafraîchir vignettes et cache d'icônes,
+  vider le cache DNS, reconstruire l'index Spotlight seulement s'il est jugé lent, compacter les bases de Mail,
+  Safari et Messages uniquement quand ces apps sont fermées, effacer les états de fenêtres de plus de 30 jours,
+  signaler les préférences illisibles (un fichier illisible est gardé), lancer les tâches périodiques en retard,
+  vérifier le disque (lecture seule), signaler les éléments de connexion cassés, purger les anciennes notifications.
+  Équivalents Windows et Linux quand ils existent, sinon la tâche n'est pas proposée.
+- **5b.2 Tableau d'état en direct** : processeur, carte graphique, mémoire et pression mémoire, disques, réseau,
+  batterie, température, processus gourmands, score de santé expliqué. Lecture seule, sortie JSON et suivi continu.
+- **5b.3 Alléger les apps** (Mac Apple Silicon) : retirer la partie Intel des apps de l'utilisateur, sur une copie
+  vérifiée, signature contrôlée après coup, original gardé en corbeille ; jamais une app Apple ni une app système.
+- **5b.4 Nettoyages précis** : métadonnées du Finder sur un disque externe (jamais réseau), sauvegardes Time
+  Machine ratées seulement si Time Machine est inactif, firmwares iPhone et iPad en cache, Homebrew et simulateurs
+  Xcode par leur propre commande avec aperçu, instantanés du disque affichés pour information sans suppression.
+- **5b.5 Confort** : désinstallation propre de l'outil (le journal est gardé), complétion des commandes du terminal.
+  La mise à jour automatique est faite à l'étape 8 avec la signature.
+- **Écartés volontairement** : Touch ID dans la configuration des droits administrateur, remise à zéro du réseau,
+  réparation des permissions du dossier personnel (une erreur peut bloquer la machine).
+
+**Fini quand** : chaque tâche a un test dans un `HOME` simulé ou un dossier temporaire, un aperçu en français et en
+anglais, et un refus propre sur les systèmes qui ne l'ont pas ; aucune commande lancée par un test ne touche le vrai
+système.
+
 ### Étape 6 : `service`
 
 - macOS : daemon via `SMAppService`. Windows : service système. Linux : unité et minuterie systemd, actions polkit.
