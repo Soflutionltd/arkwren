@@ -120,7 +120,7 @@ Les outils natifs ne sont pas lancés. Une règle en attente ne produit aucun ca
 
 ## Relecture de l'étape 2 (en cours)
 
-L'étape 2 n'est pas validée. Les points 1 à 6, 10, 11 et 18 sont écrits. Les points 7 à 9, 12 à 17, 19 et 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
+L'étape 2 n'est pas validée. Les points 1 à 12 et 18 sont écrits. Les points 13 à 17, 19 et 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
 
 - Point 1 : l'intention est écrite et synchronisée avant le déplacement. Si le journal ne s'écrit pas, le fichier reste. Une intention sans résultat est reprise au démarrage. En cas de doute, rien n'est supprimé.
 - Point 2 : l'historique peut tourner. Le reçu d'un déplacement réussi est aussi gardé à côté du journal, et la restauration le lit encore après deux rotations.
@@ -148,9 +148,23 @@ L'ordre est dans `GO-SEPT-TROUS.md`. Cinq envois. L'étape 3 n'est pas commencé
 - Envoi 5 : le contrôle voit un bloc placé après le caractère '"', et une chaîne brute ne compte ni ne cache un bloc. Le run `48878281058` (`860bba2`) est vert sur les trois systèmes.
 - Envoi 6 : un fichier en lecture seule, ou interdit d'écriture par une règle macOS, revient avec la réponse « restored ». La date est remise sans ouvrir le fichier en écriture, et avant les droits. Le run `48883369995` (`8590e66`) est vert sur macOS et Linux, rouge sur Windows : vider un descripteur qui ne peut changer que les attributs est refusé, donc toute copie vers un autre volume s'arrêtait. `55a8825` vide ensuite par un second descripteur quand le fichier l'accepte, sinon il synchronise le dossier. Le run `48885469165` est vert sur les trois systèmes. Arrêt ici.
 
+## Points 7, 8, 9 et 12 (2026-12-14)
+
+- Point 7 (`e22c7ca`, `fc94296`) : si le dossier d'origine a disparu, la restauration recrée les dossiers manquants, de haut en bas, chacun strictement dans le dossier personnel. Un ancêtre qui n'est pas un dossier bloque. Si le retour échoue, les dossiers créés pour lui sont retirés. Une racine protégée comme `~/.cache` peut être recréée vide : la liste protégée vise les suppressions, et le chemin complet du fichier y passe toujours.
+- Point 8 (`d94ca36`) : la corbeille Linux réserve le nom en créant `info/<nom>.trashinfo` sans remplacer, avant l'intention, avec la vraie date en heure locale (`jiff` 1.1.1, Linux seulement). Un nom pris reçoit un numéro (`a.txt.2`). Un déplacement raté retire la réservation. La restauration retire la description. Un fuseau illisible arrête la réservation : le fichier va au coffre, sans date inventée.
+- Point 9 (`ef293d8`) : sous Windows, la corbeille lit tous les éléments venus du même chemin et ne retient que celui qui a l'identité du fichier déplacé.
+- Point 12 (`03ce375`) : le renommage `NOREPLACE` était déjà là sur macOS. Il est isolé dans une fonction, et un test échoue si le drapeau est retiré.
+
+Preuves :
+
+- macOS : `cargo fmt`, `clippy`, `cargo test --workspace`, les quatre `xtask` et `cargo deny` passent.
+- Linux : dans un conteneur `rust:1.100.1` (arm64) avec le petit volume monté, `clippy` et `cargo test --workspace --exclude app` passent. Les trois tests `p08` échouent avec l'ancien code.
+- Windows : non vérifié. `clippy` pour Windows depuis le Mac s'arrête sur la compilation C de `blake3`.
+- CI : les runs `49184205690`, `49184855853` et `49185127655` n'ont pas démarré. GitHub refuse les jobs : paiement en échec ou limite de dépenses. Aucun résultat sur les trois systèmes tant que la facturation n'est pas réglée.
+
 ## Prochaine action
 
-L'envoi 6 est vert. Les points 7, 8, 9 et 12 attendent la vérification d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
+Régler la facturation GitHub, relancer la CI sur `03ce375`, et corriger ce que Windows remonte. Si les trois systèmes sont verts, l'étape 2 attend la relecture d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
 
 ## Vérifier
 
