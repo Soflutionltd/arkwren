@@ -1,12 +1,59 @@
-# Tokens that delete or rename a file. Matched as whole identifiers.
+# Calls that delete, move, empty or overwrite a file. Only the designated
+# door (crates/base/src/act.rs) and the internal files module may use them.
+#
+#   name          whole identifier or path, e.g. remove_file, File::create
+#   name*         any identifier that starts with name, e.g. renameat_with
+#   fs:name       name reached through a `fs::` path or import group,
+#                 e.g. fs::rename, use std::fs::{self, rename}
+#   cmd:name      a string literal naming this program, e.g. "rm", "/bin/rm"
+
 remove_file
 remove_dir
 remove_dir_all
-fs::rename
-renameat
-unlinkat
-trashItemAtURL
-removeItemAtURL
-DeleteFile
-RemoveDirectory
-MoveFileEx
+renameat*
+unlink
+unlinkat*
+trashItemAtURL*
+removeItemAtURL*
+moveItemAtURL*
+replaceItemAtURL*
+DeleteFile*
+RemoveDirectory*
+MoveFile*
+ReplaceFile*
+SHFileOperation*
+IFileOperation
+trash::
+File::create
+set_len
+truncate(true)
+
+fs:rename
+fs:write
+fs:copy
+fs:hard_link
+fs:remove_file
+fs:remove_dir
+fs:remove_dir_all
+
+cmd:rm
+cmd:rmdir
+cmd:unlink
+cmd:mv
+cmd:shred
+cmd:srm
+cmd:trash
+cmd:del
+cmd:erase
+cmd:rd
+cmd:move
+cmd:robocopy
+cmd:Remove-Item
+cmd:Move-Item
+cmd:osascript
+cmd:sh
+cmd:bash
+cmd:zsh
+cmd:cmd
+cmd:powershell
+cmd:pwsh

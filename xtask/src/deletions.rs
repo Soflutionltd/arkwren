@@ -6,7 +6,25 @@ const ALLOWED: &[&str] = &[
     "crates/base/src/internal_files.rs",
 ];
 
-const SKIP_DIRECTORIES: &[&str] = &[".git", "target", "node_modules", "dist", "gen", "tests"];
+/// `xtask` and build scripts never ship: they write generated files only.
+const SKIP_DIRECTORIES: &[&str] = &[
+    ".git",
+    "target",
+    "node_modules",
+    "dist",
+    "gen",
+    "tests",
+    "xtask",
+];
+const SKIP_FILES: &[&str] = &["build.rs"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Needle {
+    Token(String),
+    Prefix(String),
+    FsItem(String),
+    Command(String),
+}
 
 pub fn scan_workspace(root: &Path) -> Result<(), String> {
     let needles = load_needles(root)?;
@@ -19,23 +37,47 @@ pub fn scan_workspace(root: &Path) -> Result<(), String> {
     }
 }
 
-pub fn load_needles(root: &Path) -> Result<Vec<String>, String> {
+pub fn load_needles(root: &Path) -> Result<Vec<Needle>, String> {
     let path = root.join("xtask/deletion-needles.txt");
     let text = fs::read_to_string(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let needles: Vec<String> = text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(str::to_string)
-        .collect();
+    let needles = parse_needles(&text)?;
     if needles.is_empty() {
         return Err(format!("{} has no entries", path.display()));
     }
     Ok(needles)
 }
 
-fn walk(root: &Path, dir: &Path, needles: &[String], hits: &mut Vec<String>) -> Result<(), String> {
+pub fn parse_needles(text: &str) -> Result<Vec<Needle>, String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let needle = if let Some(name) = line.strip_prefix("fs:") {
+                Needle::FsItem(name.to_string())
+            } else if let Some(name) = line.strip_prefix("cmd:") {
+                Needle::Command(name.to_string())
+            } else if let Some(name) = line.strip_suffix('*') {
+                Needle::Prefix(name.to_string())
+            } else {
+                Needle::Token(line.to_string())
+            };
+            match &needle {
+                Needle::Token(name)
+                | Needle::Prefix(name)
+                | Needle::FsItem(name)
+                | Needle::Command(name)
+                    if name.is_empty() =>
+                {
+                    Err(format!("empty needle in line {line:?}"))
+                }
+                _ => Ok(needle),
+            }
+        })
+        .collect()
+}
+
+fn walk(root: &Path, dir: &Path, needles: &[Needle], hits: &mut Vec<String>) -> Result<(), String> {
     let entries =
         fs::read_dir(dir).map_err(|error| format!("cannot read {}: {error}", dir.display()))?;
     for entry in entries {
@@ -51,7 +93,9 @@ fn walk(root: &Path, dir: &Path, needles: &[String], hits: &mut Vec<String>) -> 
             walk(root, &path, needles, hits)?;
             continue;
         }
-        if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
+        if path.extension().and_then(|ext| ext.to_str()) != Some("rs")
+            || SKIP_FILES.contains(&name.as_ref())
+        {
             continue;
         }
         let relative = relative_to(root, &path);
@@ -62,40 +106,112 @@ fn walk(root: &Path, dir: &Path, needles: &[String], hits: &mut Vec<String>) -> 
     Ok(())
 }
 
-pub fn scan_text(relative: &str, source: &str, needles: &[String]) -> Vec<String> {
+pub fn scan_text(relative: &str, source: &str, needles: &[Needle]) -> Vec<String> {
     if ALLOWED.contains(&relative) {
         return Vec::new();
     }
-    let mut hits = Vec::new();
-    for (index, line) in source.lines().enumerate() {
-        let code = match line.find("//") {
+    let code: String = source
+        .lines()
+        .map(|line| match line.find("//") {
             Some(position) => &line[..position],
             None => line,
-        };
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut lines = std::collections::BTreeSet::new();
+    for (index, line) in code.lines().enumerate() {
+        let literals = string_literals(line);
         for needle in needles {
-            if contains_token(code, needle) {
-                hits.push(format!(
-                    "{relative}:{}: forbidden filesystem call",
-                    index + 1
-                ));
+            let found = match needle {
+                Needle::Token(name) => contains_token(line, name, false),
+                Needle::Prefix(name) => contains_token(line, name, true),
+                Needle::Command(name) => literals
+                    .iter()
+                    .any(|literal| names_program(line, literal, name)),
+                Needle::FsItem(_) => false,
+            };
+            if found {
+                lines.insert(index + 1);
             }
         }
     }
-    hits
+    let fs_items: Vec<&str> = needles
+        .iter()
+        .filter_map(|needle| match needle {
+            Needle::FsItem(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    lines.extend(fs_item_lines(&code, &fs_items));
+    lines
+        .into_iter()
+        .map(|line| format!("{relative}:{line}: forbidden filesystem call"))
+        .collect()
 }
 
-fn contains_token(line: &str, needle: &str) -> bool {
+/// Lines where `fs::` reaches a forbidden item, as a path (`fs::rename`) or
+/// in an import group that may span lines (`use std::fs::{self, rename}`).
+fn fs_item_lines(code: &str, forbidden: &[&str]) -> Vec<usize> {
+    let mut lines = Vec::new();
+    let mut search = 0;
+    while let Some(found) = code[search..].find("fs::") {
+        let position = search + found;
+        search = position + 4;
+        if code[..position].chars().next_back().is_some_and(is_ident) {
+            continue;
+        }
+        let rest = code[search..].trim_start();
+        let items: Vec<&str> = if let Some(group) = rest.strip_prefix('{') {
+            let Some(end) = group.find('}') else {
+                continue;
+            };
+            group[..end].split(',').collect()
+        } else {
+            vec![rest]
+        };
+        let hit = items.iter().any(|item| {
+            let name: String = item
+                .trim_start()
+                .chars()
+                .take_while(|c| is_ident(*c))
+                .collect();
+            forbidden.contains(&name.as_str())
+        });
+        if hit {
+            lines.push(code[..position].matches('\n').count() + 1);
+        }
+    }
+    lines
+}
+
+fn string_literals(line: &str) -> Vec<&str> {
+    line.split('"').skip(1).step_by(2).collect()
+}
+
+/// A program path (`"/bin/rm"`, `r"C:\\Windows\\robocopy.exe"`) or a bare
+/// name given straight to `Command::new("rm")`. A bare word elsewhere is a
+/// label (`"trash"` names a disposal), not a program.
+fn names_program(line: &str, literal: &str, program: &str) -> bool {
+    let path = literal.contains(['/', '\\']);
+    let launched = line.contains(&format!("Command::new(\"{literal}\")"))
+        || line.contains(&format!("Command::new(r\"{literal}\")"));
+    if !path && !launched {
+        return false;
+    }
+    let last = literal.rsplit(['/', '\\']).next().unwrap_or(literal);
+    let last = last.strip_suffix(".exe").unwrap_or(last);
+    last.eq_ignore_ascii_case(program)
+}
+
+fn contains_token(line: &str, needle: &str, prefix: bool) -> bool {
+    let check_before = needle.chars().next().is_some_and(is_ident);
+    let check_after = !prefix && needle.chars().next_back().is_some_and(is_ident);
     let mut rest = line;
     while let Some(position) = rest.find(needle) {
-        let before = if position == 0 {
-            None
-        } else {
-            rest[..position].chars().next_back()
-        };
-        let after_index = position + needle.len();
-        let after = rest[after_index..].chars().next();
-        if before.is_none_or(|character| !is_ident(character))
-            && after.is_none_or(|character| !is_ident(character))
+        let before = rest[..position].chars().next_back();
+        let after = rest[position + needle.len()..].chars().next();
+        if (!check_before || before.is_none_or(|character| !is_ident(character)))
+            && (!check_after || after.is_none_or(|character| !is_ident(character)))
         {
             return true;
         }
@@ -129,35 +245,90 @@ fn normalize(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
-    fn file_token() -> String {
-        concat!("remove", "_file").to_string()
+    fn needles() -> Vec<Needle> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        load_needles(&root).expect("needles")
+    }
+
+    fn flagged(source: &str) -> bool {
+        !scan_text("crates/base/src/bad.rs", source, &needles()).is_empty()
     }
 
     #[test]
     fn detects_a_forbidden_call() {
-        let token = file_token();
-        let source = format!("fn bad() {{ std::fs::{token}(path)?; }}\n");
-        let hits = scan_text("crates/base/src/bad.rs", &source, &[token]);
-        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert!(flagged("fn bad() { std::fs::remove_file(path)?; }"));
     }
 
     #[test]
     fn ignores_a_longer_name() {
-        let needle = concat!("remove", "_dir").to_string();
-        let source = format!(
-            "fn keep() {{ let _ = {}; }}\n",
-            concat!("remove", "_directory")
-        );
-        let hits = scan_text("crates/base/src/keep.rs", &source, &[needle]);
-        assert!(hits.is_empty(), "{hits:?}");
+        assert!(!flagged("fn keep() { let _ = remove_directory; }"));
     }
 
     #[test]
     fn allows_the_designated_door() {
-        let token = file_token();
-        let source = format!("fn act() {{ std::fs::{token}(path)?; }}\n");
-        let hits = scan_text("crates/base/src/act.rs", &source, &[token]);
-        assert!(hits.is_empty(), "{hits:?}");
+        let source = "fn act() { std::fs::remove_file(path)?; }";
+        assert!(scan_text("crates/base/src/act.rs", source, &needles()).is_empty());
+    }
+
+    #[test]
+    fn detects_a_rename_imported_alone() {
+        assert!(flagged("use std::fs::rename;\nfn bad() { rename(a, b)?; }"));
+        assert!(flagged("use std::fs::{self, rename as r};"));
+        assert!(flagged(
+            "use std::{\n    fs::{\n        self,\n        rename,\n    },\n};"
+        ));
+        assert!(flagged("fn bad() { fs::rename(a, b)?; }"));
+    }
+
+    #[test]
+    fn detects_a_rename_with_flags() {
+        assert!(flagged("fn bad() { renameat_with(a, b, c, d, flags)?; }"));
+    }
+
+    #[test]
+    fn detects_the_trash_crate() {
+        assert!(flagged("fn bad() { trash::delete(path)?; }"));
+        assert!(flagged("use trash::delete;"));
+    }
+
+    #[test]
+    fn detects_a_cocoa_selector_with_arguments() {
+        assert!(flagged(
+            "unsafe { manager.trashItemAtURL_resultingItemURL_error(url, None) }"
+        ));
+    }
+
+    #[test]
+    fn detects_an_external_deletion_command() {
+        assert!(flagged("fn bad() { Command::new(\"rm\").arg(path); }"));
+        assert!(flagged("fn bad() { Command::new(\"/bin/rm\").arg(path); }"));
+        assert!(flagged(
+            "fn bad() { Command::new(r\"C:\\Windows\\robocopy.exe\"); }"
+        ));
+        assert!(flagged(
+            "fn bad() { Command::new(\"/bin/sh\").args([\"-c\", line]); }"
+        ));
+        assert!(!flagged("fn keep() { let label = \"rm-cache\"; }"));
+        assert!(!flagged("fn keep() -> &str { \"trash\" }"));
+    }
+
+    #[test]
+    fn detects_a_write_that_empties_a_file() {
+        assert!(flagged("fn bad() { fs::write(path, b\"\")?; }"));
+        assert!(flagged("use std::fs::write;"));
+        assert!(flagged("fn bad() { File::create(path)?; }"));
+        assert!(flagged("fn bad() { file.set_len(0)?; }"));
+        assert!(flagged(
+            "fn bad() { OpenOptions::new().write(true).truncate(true).open(p)?; }"
+        ));
+    }
+
+    #[test]
+    fn ignores_harmless_fs_items() {
+        assert!(!flagged("use std::fs::{self, File, OpenOptions};"));
+        assert!(!flagged("use std::os::unix::fs::PermissionsExt;"));
+        assert!(!flagged("fn keep() { fs::read_to_string(path)?; }"));
+        assert!(!flagged("#[serde(rename = \"$schema\")]"));
     }
 
     #[test]
