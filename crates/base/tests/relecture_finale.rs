@@ -519,3 +519,49 @@ fn r5_profils_de_navigateur_snap_et_flatpak_proteges() {
     println!("profils acceptes comme cibles: {accepted:#?}");
     assert!(accepted.is_empty(), "profils de navigateur acceptes");
 }
+
+/// Profiles of other Chromium and Firefox forks on Linux, natively and in a
+/// Flatpak or a Snap, are refused as a whole like Chrome's.
+#[test]
+fn profils_des_navigateurs_derives_sous_linux_proteges() {
+    use base::{FsFacts, PathReview, review_path};
+    let home = "/home/personne";
+    let profiles = [
+        ".config/opera",
+        ".config/opera-gx",
+        ".config/thorium",
+        ".config/net.imput.helium",
+        ".config/yandex-browser",
+        ".config/yandex-browser-beta",
+        ".config/librewolf/librewolf",
+        ".librewolf",
+        ".config/zen",
+        ".zen",
+        ".config/floorp",
+        ".floorp",
+        ".config/waterfox",
+        ".waterfox",
+        ".var/app/com.opera.Opera/config/opera",
+        ".var/app/io.gitlab.librewolf-community/.librewolf",
+        ".var/app/app.zen_browser.zen/.zen",
+        "snap/opera/current/.config/opera",
+    ];
+    let facts = FsFacts::same_disk();
+    let mut accepted = Vec::new();
+    for profile in profiles {
+        let scope = format!("{home}/{profile}");
+        let path = format!("{scope}/Default/Extensions");
+        let verdict = review_path(&PathReview {
+            os: OsKind::Linux,
+            home,
+            scopes: &[scope.as_str()],
+            exclusions: &[],
+            path: &path,
+            facts: &facts,
+        });
+        if verdict.allowed() {
+            accepted.push(path);
+        }
+    }
+    assert!(accepted.is_empty(), "profils acceptes: {accepted:#?}");
+}

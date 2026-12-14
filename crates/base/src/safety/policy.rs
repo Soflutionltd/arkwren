@@ -277,6 +277,23 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
         &[".config", "microsoft-edge"],
         &[".config", "BraveSoftware"],
         &[".config", "vivaldi"],
+        // Linux profiles of other Chromium and Firefox forks. Their caches
+        // sit in `~/.cache`; a path here is refused even when a source for
+        // it is weak, since refusing only keeps more.
+        &[".config", "opera"],
+        &[".config", "opera-gx"],
+        &[".config", "thorium"],
+        &[".config", "net.imput.helium"],
+        &[".config", "yandex-browser"],
+        &[".config", "yandex-browser-beta"],
+        &[".config", "librewolf"],
+        &[".librewolf"],
+        &[".config", "zen"],
+        &[".zen"],
+        &[".config", "floorp"],
+        &[".floorp"],
+        &[".config", "waterfox"],
+        &[".waterfox"],
         &[".config", "evolution"],
         &[".local", "share", "evolution"],
         &[".config", "Exodus"],
