@@ -62,6 +62,14 @@ const MACOS: &[MaintenanceTask] = &[
     task("login-items-check", TaskKind::Report, false, None),
     task("spotlight-status", TaskKind::Report, false, None),
     task("verify-disk", TaskKind::Report, false, None),
+    task("homebrew-cleanup", TaskKind::Change, false, None),
+    task(
+        "simulators-unavailable",
+        TaskKind::Change,
+        false,
+        Some("Simulator"),
+    ),
+    task("time-machine-status", TaskKind::Report, false, None),
 ];
 const WINDOWS: &[MaintenanceTask] = &[
     task("dns-flush", TaskKind::Change, false, None),
@@ -119,6 +127,89 @@ pub fn broken_login_items(os: OsKind, root: &Path, home: &Path) -> Vec<Persisten
                 .is_some_and(|target| target.is_absolute() && fs::symlink_metadata(target).is_err())
         })
         .collect()
+}
+
+/// Where Homebrew is: Apple Silicon first, then Intel.
+pub fn homebrew() -> Option<&'static str> {
+    ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+        .into_iter()
+        .find(|path| fs::symlink_metadata(path).is_ok())
+}
+
+fn read_lines(program: &str, args: &[&str], limit: u64) -> Result<String, String> {
+    let ran = command::run(program, args, Duration::from_secs(limit), 256 * 1024)
+        .map_err(|error| error.to_string())?;
+    if ran.success {
+        Ok(String::from_utf8_lossy(&ran.stdout).trim().to_string())
+    } else {
+        Err(String::from_utf8_lossy(&ran.stderr).trim().to_string())
+    }
+}
+
+/// What `brew cleanup --dry-run` says it would remove, one line each.
+pub fn homebrew_preview() -> Result<Vec<String>, String> {
+    let Some(brew) = homebrew() else {
+        return Err("Homebrew is not installed".to_string());
+    };
+    Ok(read_lines(brew, &["cleanup", "--dry-run"], 300)?
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
+/// The devices in a `simctl list devices unavailable` listing: indented
+/// lines, without the `==` and `--` headings.
+pub fn unavailable_simulators(listing: &str) -> Vec<String> {
+    listing
+        .lines()
+        .filter(|line| line.starts_with(' ') || line.starts_with('\t'))
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("--") && !line.starts_with("=="))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The simulator devices Xcode no longer supports.
+pub fn simulators_preview() -> Result<Vec<String>, String> {
+    read_lines(
+        "/usr/bin/xcrun",
+        &["simctl", "list", "devices", "unavailable"],
+        60,
+    )
+    .map(|listing| unavailable_simulators(&listing))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeMachineStatus {
+    /// A backup is running now.
+    pub running: bool,
+    /// Local snapshots of the startup disk, shown for information only.
+    pub snapshots: Vec<String>,
+}
+
+/// `Running = 1;` in the output of `tmutil status`.
+pub fn backup_running(status: &str) -> Option<bool> {
+    status.lines().find_map(|line| {
+        let value = line.trim().strip_prefix("Running =")?;
+        Some(value.trim().trim_end_matches(';').trim() != "0")
+    })
+}
+
+/// Whether Time Machine is backing up, and the local snapshots of `/`.
+/// Nothing is deleted: snapshots are Time Machine's own to remove.
+pub fn time_machine_status() -> Result<TimeMachineStatus, String> {
+    let status = read_lines("/usr/bin/tmutil", &["status"], 30)?;
+    let running = backup_running(&status)
+        .ok_or_else(|| "tmutil status did not say whether a backup runs".to_string())?;
+    let snapshots = read_lines("/usr/bin/tmutil", &["listlocalsnapshots", "/"], 30)?
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("com.apple."))
+        .map(str::to_string)
+        .collect();
+    Ok(TimeMachineStatus { running, snapshots })
 }
 
 /// What `mdutil -s /` says of Spotlight's index for the startup disk.

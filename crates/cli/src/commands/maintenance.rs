@@ -60,6 +60,24 @@ fn about(lang: Lang, id: &str) -> &'static str {
         }
         (Lang::En, "verify-disk") => "Check the startup disk without repairing anything.",
         (Lang::Fr, "verify-disk") => "Vérifier le disque de démarrage sans rien réparer.",
+        (Lang::En, "homebrew-cleanup") => {
+            "Remove old Homebrew versions and downloads, with Homebrew's own command."
+        }
+        (Lang::Fr, "homebrew-cleanup") => {
+            "Retirer les anciennes versions et téléchargements de Homebrew, par sa propre commande."
+        }
+        (Lang::En, "simulators-unavailable") => {
+            "Delete simulator devices the installed Xcode no longer supports (Simulator closed)."
+        }
+        (Lang::Fr, "simulators-unavailable") => {
+            "Supprimer les simulateurs que le Xcode installé ne prend plus en charge (Simulator fermé)."
+        }
+        (Lang::En, "time-machine-status") => {
+            "Show whether a backup runs and the local snapshots. Nothing is deleted."
+        }
+        (Lang::Fr, "time-machine-status") => {
+            "Montrer si une sauvegarde tourne et les instantanés locaux. Rien n'est supprimé."
+        }
         (_, _) => "",
     }
 }
@@ -192,6 +210,31 @@ pub(super) fn maintenance(
                 text: vec![status],
             });
         }
+        "time-machine-status" => {
+            let status = base::time_machine_status().map_err(Failure::Error)?;
+            let mut text = vec![match (lang, status.running) {
+                (Lang::En, true) => "A Time Machine backup is running.".to_string(),
+                (Lang::Fr, true) => "Une sauvegarde Time Machine est en cours.".to_string(),
+                (Lang::En, false) => "No Time Machine backup is running.".to_string(),
+                (Lang::Fr, false) => "Aucune sauvegarde Time Machine en cours.".to_string(),
+            }];
+            text.push(match lang {
+                Lang::En => format!(
+                    "{} local snapshots of the startup disk. They are Time Machine's own: it removes them itself when space runs short.",
+                    status.snapshots.len()
+                ),
+                Lang::Fr => format!(
+                    "{} instantanés locaux du disque de démarrage. Ils appartiennent à Time Machine, qui les retire lui-même quand la place manque.",
+                    status.snapshots.len()
+                ),
+            });
+            text.extend(status.snapshots.iter().map(|name| format!("  {name}")));
+            return Ok(Done {
+                code: OK,
+                json: json!({ "running": status.running, "snapshots": status.snapshots }),
+                text,
+            });
+        }
         "verify-disk" => {
             let (passed, output) = base::verify_disk().map_err(Failure::Error)?;
             let mut text = vec![match (lang, passed) {
@@ -212,6 +255,7 @@ pub(super) fn maintenance(
     let compaction = item.id.starts_with("compact-");
     let apps = base::running_apps().map_err(Failure::Error)?;
     let backups = loaded.places.data_dir.join("maintenance-backups");
+    let mut extra: Vec<String> = Vec::new();
     let preview = if compaction {
         let report = base::compact_database(item.id, home, &apps, &backups, true)
             .map_err(|error| maintenance_error(lang, error))?;
@@ -234,6 +278,24 @@ pub(super) fn maintenance(
     } else {
         let command =
             base::maintenance_command(item.id).map_err(|error| maintenance_error(lang, error))?;
+        let listed = match item.id {
+            "homebrew-cleanup" => Some(base::homebrew_preview().map_err(Failure::Error)?),
+            "simulators-unavailable" => Some(base::simulators_preview().map_err(Failure::Error)?),
+            _ => None,
+        };
+        if let Some(lines) = &listed {
+            if lines.is_empty() {
+                return Ok(Done {
+                    code: OK,
+                    json: json!({ "task": item.id, "simulated": !*apply, "nothing": true }),
+                    text: vec![match lang {
+                        Lang::En => "Nothing to remove.".to_string(),
+                        Lang::Fr => "Rien à retirer.".to_string(),
+                    }],
+                });
+            }
+            extra.extend(lines.iter().map(|line| format!("  {line}")));
+        }
         match lang {
             Lang::En => format!("{}: runs {command}", item.id),
             Lang::Fr => format!("{} : lance {command}", item.id),
@@ -242,11 +304,11 @@ pub(super) fn maintenance(
     if !*apply {
         return Ok(Done {
             code: OK,
-            json: json!({ "task": item.id, "simulated": true, "preview": preview }),
-            text: vec![
-                about(lang, item.id).to_string(),
-                preview,
-                match lang {
+            json: json!({ "task": item.id, "simulated": true, "preview": preview, "items": extra.iter().map(|line| line.trim()).collect::<Vec<_>>() }),
+            text: [about(lang, item.id).to_string(), preview]
+                .into_iter()
+                .chain(extra)
+                .chain(std::iter::once(match lang {
                     Lang::En => {
                         "Simulation: nothing was changed. Add --apply to run it.".to_string()
                     }
@@ -254,8 +316,8 @@ pub(super) fn maintenance(
                         "Simulation : rien n'a été modifié. Ajoutez --apply pour la lancer."
                             .to_string()
                     }
-                },
-            ],
+                }))
+                .collect(),
         });
     }
     if !*yes {
@@ -270,7 +332,9 @@ pub(super) fn maintenance(
         let code = format!("{:016x}", hasher.finish());
         if !super::confirmed(
             lang,
-            std::slice::from_ref(&preview),
+            &std::iter::once(preview.clone())
+                .chain(extra)
+                .collect::<Vec<_>>(),
             &code[..super::CONFIRM_CODE],
             json,
         ) {
@@ -306,7 +370,7 @@ pub(super) fn maintenance(
             }],
         });
     }
-    let output = base::run_quick_maintenance(item.id, false)
+    let output = base::run_quick_maintenance(item.id, &apps, false)
         .map_err(|error| maintenance_error(lang, error))?;
     let mut text = vec![match lang {
         Lang::En => format!("{} done.", item.id),

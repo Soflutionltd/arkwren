@@ -661,6 +661,25 @@ achats, actions irréversibles.
   L'échange avec la vraie corbeille n'est jamais lancé par un test.
 - Commande `apps intel [APP] [--apply] [--yes]`.
 
+## Étape 5 bis, sous-étape 5b.4 : nettoyages précis (2026-12-14)
+
+- Déjà couverts par des règles : firmwares iPhone et iPad (`darwin.system.21`, `.22`), caches Xcode et des
+  simulateurs, cache Homebrew.
+- Métadonnées du Finder : `sweep finder-metadata /Volumes/NOM`, disque externe seulement (monté directement sous
+  `/Volumes`, listé par le système, système de fichiers local), jamais réseau. `.DS_Store` et `._` orphelins
+  seulement : un `._` dont le fichier compagnon existe porte ses étiquettes et reste. Testé dans un dossier
+  temporaire ; aucun vrai disque externe n'était branché pour un essai réel.
+- Homebrew et simulateurs par leur propre commande, avec aperçu (`brew cleanup --dry-run`,
+  `simctl list devices unavailable`) ; `command.rs` n'accepte ces programmes que dans leur forme en lecture.
+  Syntaxe de `simctl delete unavailable` lue dans l'aide d'Apple citée sur Ask Different (le garde-fou McpHub
+  bloque `simctl` dans mon terminal ; je ne l'ai pas contourné).
+- Time Machine : état et instantanés locaux, pour information, sans suppression.
+- Écarté : suppression des sauvegardes Time Machine ratées. Sur les Mac actuels, les sauvegardes sont des
+  instantanés APFS gérés par Time Machine, et leur suppression demande les droits administrateur : rien à faire
+  sans risque ici. À revoir avec le service de l'étape 6 si un besoin réel apparaît.
+- CI en ligne arrêtée le 2026-12-14 : GitHub refuse de lancer les tâches (paiement du compte en échec ou plafond
+  de dépenses atteint). Toutes les vérifications passent en local ; à relancer une fois la facturation réglée.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

@@ -166,6 +166,16 @@ the apps, which do it themselves.
 - `status --watch SECONDS [--count N]`: the same, again every few seconds
   until Ctrl-C; with `--json`, one JSON object per reading.
 
+## Finder metadata on an external disk
+
+- `sweep finder-metadata /Volumes/NAME [--apply ...]`: `.DS_Store` files,
+  and `._name` files whose `name` is gone, on one external disk. A `._`
+  file whose companion is there holds its tags and is kept. The startup
+  disk, anything not mounted directly under `/Volumes` and network disks
+  (`smbfs`, `afpfs`, `nfs`, `webdav`, `cifs`, `ftp`) are refused. The
+  system folders at the top of the volume are skipped. Same preview,
+  selection and trash as every sweep.
+
 ## Intel part of apps (Apple Silicon)
 
 - `apps intel`: the apps whose universal files still carry an Intel part,
@@ -194,6 +204,12 @@ the apps, which do it themselves.
   database passing SQLite's `quick_check`; a copy of the database and its
   journal files goes to `maintenance-backups` in the data folder first, and
   is put back if the check fails after.
+- `homebrew-cleanup` (macOS): previews with `brew cleanup --dry-run`, then
+  runs `brew cleanup`. `simulators-unavailable`: previews with
+  `xcrun simctl list devices unavailable`, then runs
+  `xcrun simctl delete unavailable`, Simulator closed.
+  `time-machine-status`: whether a backup runs, and the local snapshots of
+  the startup disk, for information only.
 - Old window states and thumbnail caches are cleaning rules
   (`darwin.system.7`, `darwin.system.5`, `linux.system.3`,
   `win32.system.6`), with the usual preview and trash.

@@ -197,16 +197,80 @@ mod compaction {
     #[test]
     fn quick_tasks_are_only_described_in_a_simulation() {
         assert_eq!(
-            run_quick_maintenance("quicklook-cache", true),
+            run_quick_maintenance("quicklook-cache", &apps(&["finder"]), true),
             Ok("/usr/bin/qlmanage -r cache".to_string())
+        );
+        assert_eq!(
+            run_quick_maintenance("simulators-unavailable", &apps(&["simulator"]), true),
+            Err(MaintenanceError::AppOpen("Simulator".to_string()))
+        );
+        assert_eq!(
+            maintenance_command("simulators-unavailable"),
+            Ok("/usr/bin/xcrun simctl delete unavailable".to_string())
         );
         assert_eq!(
             maintenance_command("dns-flush"),
             Err(MaintenanceError::NeedsAdmin)
         );
         assert_eq!(
-            run_quick_maintenance("compact-mail", true),
+            run_quick_maintenance("compact-mail", &apps(&["finder"]), true),
             Err(MaintenanceError::NotOffered)
         );
+    }
+}
+
+#[test]
+fn simulator_listings_and_backup_states_are_read() {
+    use base::{backup_running, unavailable_simulators};
+    let listing = "== Devices ==\n-- iOS 17.0 --\n    iPhone 15 (0A1B) (Shutdown) (unavailable, runtime profile not found)\n-- tvOS 17.0 --\n";
+    assert_eq!(
+        unavailable_simulators(listing),
+        vec!["iPhone 15 (0A1B) (Shutdown) (unavailable, runtime profile not found)".to_string()]
+    );
+    assert!(unavailable_simulators("== Devices ==\n").is_empty());
+    let idle =
+        "Backup session status:\n{\n    ClientID = \"com.apple.backupd\";\n    Running = 0;\n}";
+    assert_eq!(backup_running(idle), Some(false));
+    assert_eq!(backup_running("{\n    Running = 1;\n}"), Some(true));
+    assert_eq!(backup_running("nothing here"), None);
+}
+
+#[test]
+fn finder_metadata_keeps_apple_double_files_whose_companion_is_there() {
+    use base::{MetadataRefusal, find_finder_metadata, finder_metadata_files};
+    use std::sync::atomic::AtomicBool;
+    let root = folder("finder-metadata");
+    put(&root, ".DS_Store", b"x");
+    put(&root, "Photos/.DS_Store", b"x");
+    put(&root, "Photos/kept.jpg", b"x");
+    put(&root, "Photos/._kept.jpg", b"tags of kept.jpg");
+    put(&root, "Photos/._gone.jpg", b"tags of a removed file");
+    put(&root, ".Trashes/501/.DS_Store", b"x");
+    put(&root, "Photos/notes.DS_Store.txt", b"x");
+    let found = finder_metadata_files(&root, &AtomicBool::new(false));
+    let names: Vec<PathBuf> = found
+        .iter()
+        .map(|path| path.strip_prefix(&root).expect("inside").to_path_buf())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            PathBuf::from(".DS_Store"),
+            Path::new("Photos").join(".DS_Store"),
+            Path::new("Photos").join("._gone.jpg"),
+        ]
+    );
+    let refused = find_finder_metadata(&root, &AtomicBool::new(false));
+    if cfg!(target_os = "macos") {
+        assert_eq!(refused, Err(MetadataRefusal::NotExternalVolume));
+        assert_eq!(
+            find_finder_metadata(
+                Path::new("/Volumes/Arkwren Test No Such Disk"),
+                &AtomicBool::new(false)
+            ),
+            Err(MetadataRefusal::NotExternalVolume)
+        );
+    } else {
+        assert_eq!(refused, Err(MetadataRefusal::NotMacos));
     }
 }

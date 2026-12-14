@@ -455,3 +455,120 @@ fn candidate(
         grant: item.grant,
     })
 }
+
+/// Folders the system keeps at the top of a volume; their contents are never
+/// Finder metadata to clear.
+const VOLUME_SYSTEM_FOLDERS: &[&str] = &[
+    ".Trashes",
+    ".Spotlight-V100",
+    ".fseventsd",
+    ".TemporaryItems",
+    ".DocumentRevisions-V100",
+    "Backups.backupdb",
+];
+
+/// File systems reached over a network: Finder metadata on them belongs to
+/// other computers too, so it is never cleared.
+const NETWORK_FILE_SYSTEMS: &[&str] = &["smbfs", "afpfs", "nfs", "webdav", "cifs", "ftp"];
+
+/// `.DS_Store` files, and `._name` files whose `name` is gone, under `root`.
+/// Links are not followed and other volumes are not entered. A `._` file
+/// whose companion is still there holds that file's tags and attributes and
+/// is kept.
+pub fn finder_metadata_files(root: &Path, interrupt: &AtomicBool) -> Vec<PathBuf> {
+    #[cfg(unix)]
+    let device = {
+        use std::os::unix::fs::MetadataExt;
+        match fs::symlink_metadata(root) {
+            Ok(meta) => Some(meta.dev()),
+            Err(_) => return Vec::new(),
+        }
+    };
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        if interrupt.load(Ordering::SeqCst) {
+            break;
+        }
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            let name = entry.file_name();
+            let text = name.to_string_lossy();
+            let path = entry.path();
+            if meta.is_dir() {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    if Some(meta.dev()) != device {
+                        continue;
+                    }
+                }
+                if folder == root && VOLUME_SYSTEM_FOLDERS.contains(&text.as_ref()) {
+                    continue;
+                }
+                pending.push(path);
+            } else if meta.is_file() {
+                let orphan = text.strip_prefix("._").is_some_and(|companion| {
+                    !companion.is_empty() && fs::symlink_metadata(folder.join(companion)).is_err()
+                });
+                if text == ".DS_Store" || orphan {
+                    found.push(path);
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Why a volume's Finder metadata is not offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MetadataRefusal {
+    NotMacos,
+    /// Not a disk mounted directly under `/Volumes`.
+    NotExternalVolume,
+    /// A network volume.
+    Network,
+}
+
+/// The Finder metadata of an external disk, for the trash. Only a volume
+/// mounted directly under `/Volumes` that the system lists as a disk with a
+/// local file system.
+pub fn find_finder_metadata(
+    volume: &Path,
+    interrupt: &AtomicBool,
+) -> Result<Vec<Found>, MetadataRefusal> {
+    if host_os() != OsKind::Macos {
+        return Err(MetadataRefusal::NotMacos);
+    }
+    if volume.parent() != Some(Path::new("/Volumes")) {
+        return Err(MetadataRefusal::NotExternalVolume);
+    }
+    let disks = sysinfo::Disks::new_with_refreshed_list()
+        .map_err(|_| MetadataRefusal::NotExternalVolume)?;
+    let disk = (&disks)
+        .into_iter()
+        .find(|disk| disk.mount_point() == volume)
+        .ok_or(MetadataRefusal::NotExternalVolume)?;
+    let file_system = disk.file_system().to_string_lossy().to_lowercase();
+    if NETWORK_FILE_SYSTEMS.contains(&file_system.as_str()) {
+        return Err(MetadataRefusal::Network);
+    }
+    Ok(finder_metadata_files(volume, interrupt)
+        .into_iter()
+        .map(|path| Found {
+            rule: "finder-metadata".to_string(),
+            path,
+            scope: volume.to_path_buf(),
+            disposal: Disposal::Trash,
+            grant: Grant::Chosen,
+            requires_closed: Vec::new(),
+            suggested: false,
+        })
+        .collect())
+}

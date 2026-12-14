@@ -31,6 +31,10 @@ const PROGRAMS: &[&str] = &[
     "/usr/bin/codesign",
     "/usr/bin/sqlite3",
     "/usr/bin/mdutil",
+    "/usr/bin/tmutil",
+    "/usr/bin/xcrun",
+    "/opt/homebrew/bin/brew",
+    "/usr/local/bin/brew",
     "/usr/sbin/diskutil",
     DEFENDER,
 ];
@@ -41,6 +45,10 @@ const PROGRAMS: &[&str] = &[
     "/usr/bin/codesign",
     "/usr/bin/sqlite3",
     "/usr/bin/mdutil",
+    "/usr/bin/tmutil",
+    "/usr/bin/xcrun",
+    "/opt/homebrew/bin/brew",
+    "/usr/local/bin/brew",
     "/usr/sbin/diskutil",
     DEFENDER,
     "/bin/cat",
@@ -56,6 +64,9 @@ fn read_only_use(program: &str, args: &[&str]) -> bool {
         "/usr/bin/sqlite3" => first == Some("-readonly"),
         "/usr/bin/mdutil" => first == Some("-s"),
         "/usr/sbin/diskutil" => first == Some("verifyVolume"),
+        "/usr/bin/tmutil" => matches!(first, Some("status" | "listlocalsnapshots")),
+        "/usr/bin/xcrun" => args == ["simctl", "list", "devices", "unavailable"],
+        "/opt/homebrew/bin/brew" | "/usr/local/bin/brew" => args == ["cleanup", "--dry-run"],
         _ => true,
     }
 }
@@ -170,6 +181,16 @@ mod tests {
         ] {
             let refused = run(program, args, Duration::from_secs(1), 10).expect_err("refused");
             assert!(refused.to_string().contains("only started here to read"));
+        }
+        for (program, args) in [
+            ("/usr/bin/tmutil", &["delete"][..]),
+            ("/usr/bin/xcrun", &["simctl", "delete", "unavailable"][..]),
+            ("/opt/homebrew/bin/brew", &["cleanup"][..]),
+        ] {
+            assert!(
+                run(program, args, Duration::from_secs(1), 1024).is_err(),
+                "{program} {args:?}"
+            );
         }
     }
 }

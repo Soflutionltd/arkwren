@@ -405,6 +405,30 @@ impl Lang {
         )
     }
 
+    pub fn sweep_needs_volume(self) -> &'static str {
+        self.pick(
+            "Give one external disk, as /Volumes/NAME.",
+            "Indiquez un seul disque externe, sous la forme /Volumes/NOM.",
+        )
+    }
+
+    pub fn metadata_refused(self, refusal: base::MetadataRefusal) -> &'static str {
+        match refusal {
+            base::MetadataRefusal::NotMacos => self.pick(
+                "Finder metadata only exists on macOS.",
+                "Les métadonnées du Finder n'existent que sur macOS.",
+            ),
+            base::MetadataRefusal::NotExternalVolume => self.pick(
+                "Not a disk mounted under /Volumes. The startup disk is never swept this way.",
+                "Ce n'est pas un disque monté sous /Volumes. Le disque de démarrage n'est jamais balayé ainsi.",
+            ),
+            base::MetadataRefusal::Network => self.pick(
+                "A network disk: its Finder files belong to other computers too. Nothing was listed.",
+                "Un disque réseau : ses fichiers du Finder servent aussi à d'autres ordinateurs. Rien n'a été listé.",
+            ),
+        }
+    }
+
     pub fn sweep_needs_for_good(self) -> &'static str {
         self.pick(
             "Emptying the trash cannot be undone: add --for-good.",

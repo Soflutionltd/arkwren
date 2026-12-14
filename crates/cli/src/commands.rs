@@ -1102,6 +1102,13 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
         }
         SweepKind::Trash => base::find_trash(&context.env),
         SweepKind::Traces => base::find_traces(&context.env, &bundled()?),
+        SweepKind::FinderMetadata => {
+            let [volume] = args.paths.as_slice() else {
+                return Err(Failure::Usage(lang.sweep_needs_volume().to_string()));
+            };
+            base::find_finder_metadata(volume, &interrupt)
+                .map_err(|refusal| Failure::Refused(lang.metadata_refused(refusal).to_string()))?
+        }
     };
     if interrupt.load(Ordering::SeqCst) {
         return Ok(Done {

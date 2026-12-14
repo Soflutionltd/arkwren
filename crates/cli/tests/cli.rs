@@ -799,3 +799,14 @@ fn apps_intel_only_reads_without_an_app_and_refuses_an_unknown_one() {
     }
     jail.close().expect("close");
 }
+
+#[test]
+fn finder_metadata_needs_one_external_volume() {
+    let jail = Jail::create().expect("jail");
+    let (code, _) = jail.json(&["sweep", "finder-metadata"]);
+    assert_eq!(code, 2, "a volume is required");
+    let home = jail.path("Documents").display().to_string();
+    let (code, value) = jail.json(&["sweep", "finder-metadata", &home]);
+    assert_eq!(code, 3, "{value}");
+    jail.close().expect("close");
+}

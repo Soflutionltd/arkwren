@@ -51,7 +51,10 @@ pub use duplicates::{
     DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
 };
 pub use extensions::{BrowserExtension, browser_extensions};
-pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_traces, find_trash};
+pub use finders::{
+    Found, MetadataRefusal, chosen_plan, find_artifacts, find_finder_metadata, find_installers,
+    find_traces, find_trash, finder_metadata_files,
+};
 pub use health::{
     BatteryStatus, DiskStatus, GpuStatus, HealthReason, MachineStatus, NetworkStatus, Sampler,
     Temperature, health_score,
@@ -61,8 +64,9 @@ pub use installed::{
     looks_like_bundle_id, orphans, parse_spotlight_date, presence, reset_files, spotlight_has,
 };
 pub use maintenance::{
-    MaintenanceTask, TaskKind, broken_login_items, maintenance_task, maintenance_tasks,
-    spotlight_status, unreadable_preferences, verify_disk,
+    MaintenanceTask, TaskKind, TimeMachineStatus, backup_running, broken_login_items, homebrew,
+    homebrew_preview, maintenance_task, maintenance_tasks, simulators_preview, spotlight_status,
+    time_machine_status, unavailable_simulators, unreadable_preferences, verify_disk,
 };
 pub use pack_store::{StoredPacks, store_pack, stored_packs, swap_packs};
 pub use permissions::{AppPermission, Decision, Unreadable, app_permissions};

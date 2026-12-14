@@ -197,6 +197,7 @@ pub struct SweepArgs {
     #[arg(value_enum)]
     pub kind: SweepKind,
     /// Where to look. Artifacts: required. Installers: Downloads and Desktop by default.
+    /// Finder metadata: one volume under /Volumes.
     #[arg(value_name = "PATH")]
     pub paths: Vec<std::path::PathBuf>,
     #[command(flatten)]
@@ -313,6 +314,8 @@ pub enum SweepKind {
     Trash,
     /// Browser history files; cookies and passwords are never listed.
     Traces,
+    /// Finder files (.DS_Store, orphan ._ files) on one external disk; never a network disk.
+    FinderMetadata,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

@@ -3485,6 +3485,12 @@ fn quick_command(task: &str) -> Result<(&'static str, &'static [&'static str]), 
         ("dns-flush", OsKind::Windows) => Ok((r"C:\Windows\System32\ipconfig.exe", &["/flushdns"])),
         ("dns-flush", OsKind::Linux) => Ok(("/usr/bin/resolvectl", &["flush-caches"])),
         ("dns-flush", OsKind::Macos) => Err(MaintenanceError::NeedsAdmin),
+        ("homebrew-cleanup", OsKind::Macos) => crate::maintenance::homebrew()
+            .map(|brew| (brew, &["cleanup"] as &'static [&'static str]))
+            .ok_or(MaintenanceError::NotFound),
+        ("simulators-unavailable", OsKind::Macos) => {
+            Ok(("/usr/bin/xcrun", &["simctl", "delete", "unavailable"]))
+        }
         _ => Err(MaintenanceError::NotOffered),
     }
 }
@@ -3500,12 +3506,22 @@ pub fn maintenance_command(task: &str) -> Result<String, MaintenanceError> {
 
 /// Runs a task that resets a cache the system rebuilds by itself. With
 /// `simulate`, only says what would run.
-pub fn run_quick_maintenance(task: &str, simulate: bool) -> Result<String, MaintenanceError> {
+pub fn run_quick_maintenance(
+    task: &str,
+    apps: &crate::apps::RunningApps,
+    simulate: bool,
+) -> Result<String, MaintenanceError> {
     let (program, args) = quick_command(task)?;
+    if let Some(app) =
+        crate::maintenance::maintenance_task(host_os(), task).and_then(|item| item.requires_closed)
+        && apps.state(app) != AppState::Closed
+    {
+        return Err(MaintenanceError::AppOpen(app.to_string()));
+    }
     if simulate {
         return maintenance_command(task);
     }
-    run_tool(program, args, std::time::Duration::from_secs(60)).map_err(MaintenanceError::Failed)
+    run_tool(program, args, std::time::Duration::from_secs(900)).map_err(MaintenanceError::Failed)
 }
 
 /// Where each app keeps the database a compaction may rewrite, under the
