@@ -243,6 +243,16 @@ fn candidate_json(
     })
 }
 
+/// The plan fingerprint, bound to the trash setting: changing between the
+/// system trash and the program's folder makes a shown plan stale.
+fn plan_fingerprint(plan: &Plan, settings: &Settings) -> String {
+    plan.fingerprint_with(if settings.system_trash {
+        "trash=system"
+    } else {
+        "trash=folder"
+    })
+}
+
 fn disposal_name(disposal: Disposal) -> &'static str {
     match disposal {
         Disposal::Trash => "trash",
@@ -256,6 +266,7 @@ fn scan(context: &Context, args: &ScanArgs) -> Result<Done, Failure> {
     let lang = context.lang;
     let loaded = load(context)?;
     let (plan, _) = build_plan(context, &loaded, args)?;
+    let fingerprint = plan_fingerprint(&plan, &loaded.settings);
     let labels = labels(lang)?;
     let total: u64 = plan
         .candidates()
@@ -267,7 +278,7 @@ fn scan(context: &Context, args: &ScanArgs) -> Result<Done, Failure> {
         text.push(lang.nothing_found().to_string());
     } else {
         text.push(lang.plan_line(
-            short(&plan.fingerprint()),
+            short(&fingerprint),
             plan.candidates().len(),
             &lang.size(total),
         ));
@@ -277,7 +288,7 @@ fn scan(context: &Context, args: &ScanArgs) -> Result<Done, Failure> {
     Ok(Done {
         code: OK,
         json: json!({
-            "planId": plan.fingerprint(),
+            "planId": fingerprint,
             "expiresAt": unix_seconds(plan.expires_at),
             "totalBytes": total,
             "candidates": plan
@@ -357,12 +368,18 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
     let loaded = load(context)?;
     let (mut plan, vault) = build_plan(context, &loaded, &args.scan)?;
     let labels = labels(lang)?;
-    let fingerprint = plan.fingerprint();
+    let fingerprint = plan_fingerprint(&plan, &loaded.settings);
     let selection = select(context, &plan, args)?;
     if selection.is_empty() {
         return Ok(Done {
             code: OK,
-            json: json!({"planId": fingerprint, "selected": 0, "entries": []}),
+            json: json!({
+                "planId": fingerprint,
+                "destination": if vault { "vault" } else { "trash" },
+                "interrupted": false,
+                "stopped": false,
+                "entries": [],
+            }),
             text: vec![lang.nothing_selected().to_string()],
         });
     }
@@ -421,8 +438,15 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
             return Err(Failure::Refused(lang.needs_plan_and_yes().to_string()));
         }
         let code = &fingerprint[..CONFIRM_CODE];
-        let summary = lang.confirm_summary(selection.len(), &lang.size(size), vault);
-        if !confirmed(lang, &summary, code, json) {
+        let chosen: Vec<Candidate> = plan
+            .candidates()
+            .iter()
+            .filter(|candidate| selection.contains(&candidate.id))
+            .cloned()
+            .collect();
+        let mut preview = table(lang, &chosen, &labels);
+        preview.push(lang.confirm_summary(selection.len(), &lang.size(size), vault));
+        if !confirmed(lang, &preview, code, json) {
             return Err(Failure::Refused(lang.cancelled().to_string()));
         }
     }
@@ -447,13 +471,15 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
 
 /// Ask for the code on the terminal. An empty answer, an error or any other
 /// text is a no.
-fn confirmed(lang: Lang, summary: &str, code: &str, json: bool) -> bool {
+fn confirmed(lang: Lang, preview: &[String], code: &str, json: bool) -> bool {
     let mut prompt_out: Box<dyn Write> = if json {
         Box::new(std::io::stderr())
     } else {
         Box::new(std::io::stdout())
     };
-    if writeln!(prompt_out, "{summary}").is_err()
+    if preview
+        .iter()
+        .any(|line| writeln!(prompt_out, "{line}").is_err())
         || write!(prompt_out, "{}", lang.confirm_prompt(code)).is_err()
         || prompt_out.flush().is_err()
     {

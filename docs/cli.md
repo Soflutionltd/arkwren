@@ -23,13 +23,14 @@ Every command accepts `--json` and `--lang fr|en`.
   touched.
 - `clean` without `--apply` simulates: it prints what would move and moves
   nothing.
-- `clean --apply` in a terminal prints the count, size and destination, then
-  asks for the first six characters of the plan fingerprint. Any other
+- `clean --apply` in a terminal prints every selected item (code, size,
+  rule, path), the count, size and destination, then asks for the first six characters of the plan fingerprint. Any other
   answer, an empty line or a closed input cancels.
 - Without a terminal, `clean --apply` needs `--plan` with at least the first
   12 characters of a fingerprint shown by `scan`, and `--yes`. The program
-  scans again: if anything changed (an item, its size, date, identity or
-  destination), the clean is refused and nothing moves.
+  scans again: if anything changed (an item, its size, date, identity,
+  rule data, destination or the `trash` setting), the clean is refused and
+  nothing moves.
 - With no `--item`, `--rule` or `--all`, only suggested items are taken.
   Items run by a separate tool (Docker, package managers) are never taken by
   `clean`.
@@ -62,10 +63,10 @@ trash.
 | Code | Meaning                                                         |
 | ---- | --------------------------------------------------------------- |
 | 0    | Done.                                                           |
-| 1    | Error (unreadable file, journal, restore that failed).          |
+| 1    | Error (unreadable file, journal, restore that failed, or a clean stopped by an item that could not be finished). |
 | 2    | Usage error (unknown command, option, rule, item or setting).   |
 | 3    | Refused: cancelled, no confirmation, plan changed, would overwrite. |
-| 4    | Partial: some items were kept.                                  |
+| 4    | Partial: some items were kept (in a simulation: would be kept). |
 | 130  | Interrupted by Ctrl+C.                                          |
 
 ## JSON (format version 1)
@@ -93,7 +94,7 @@ Fields by command:
   `destination`). `result` is `simulated`, `moved`, `kept` or `aborted`.
 - `restore`: `id`, `path`, `result`, `reason`.
 - `history`: `entries` (each with `at`, `id`, `rule`, `path`, `bytes`,
-  `disposal`, `result`, `reason`, `destination`). Simulations are left out.
+  `disposal`, `result`, `reason`, `destination`). Simulations leave no line.
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,
