@@ -73,6 +73,21 @@ fn walk(folder: &Path, files: &mut Vec<(PathBuf, PathBuf)>) {
     }
 }
 
+/// The path with links resolved. On Windows the `\\?\` prefix that
+/// resolving adds to a drive path is taken off again, so the path compares
+/// with the home folder and the rest of the safety rules.
+fn real_path(given: &Path) -> Result<PathBuf, Failure> {
+    let path = std::fs::canonicalize(given)
+        .map_err(|error| Failure::Usage(format!("{}: {error}", given.display())))?;
+    if cfg!(windows)
+        && let Some(rest) = path.to_str().and_then(|text| text.strip_prefix(r"\\?\"))
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return Ok(PathBuf::from(rest));
+    }
+    Ok(path)
+}
+
 fn scan(
     context: &Context,
     paths: &[PathBuf],
@@ -85,8 +100,7 @@ fn scan(
     let interrupt = interrupt_flag()?;
     let mut files = Vec::new();
     for given in paths {
-        let path = std::fs::canonicalize(given)
-            .map_err(|error| Failure::Usage(format!("{}: {error}", given.display())))?;
+        let path = real_path(given)?;
         let meta = std::fs::symlink_metadata(&path)
             .map_err(|error| Failure::Usage(format!("{}: {error}", path.display())))?;
         if meta.is_dir() {
@@ -645,8 +659,7 @@ fn record_json(record: &base::SettingRecord) -> serde_json::Value {
 
 fn defender(context: &Context, file: &Path) -> Result<Done, Failure> {
     let lang = context.lang;
-    let path = std::fs::canonicalize(file)
-        .map_err(|error| Failure::Usage(format!("{}: {error}", file.display())))?;
+    let path = real_path(file)?;
     let (state, line, details) = match base::defender_opinion(&path) {
         base::DefenderOpinion::NoThreat => (
             "no-threat",
