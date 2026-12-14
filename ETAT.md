@@ -260,6 +260,7 @@ d'abord, puis les lots suivants jusqu'à couvrir toutes les règles d'apps avant
 | `4f7d8df` | Liste sourcée `xtask/apps-to-close.json` (app, noms par système, sources https, règles). `cargo xtask apply-apps-to-close` l'écrit dans les règles, `import-kudu` l'applique après un import, `check-rules` échoue si une règle et la liste diffèrent. |
 | `b2a1569` | Profils Linux des navigateurs dérivés refusés en entier, aussi en Flatpak et Snap : Opera, Opera GX, Thorium, Helium, Yandex, LibreWolf, Zen, Floorp, Waterfox. Les sources faibles sont gardées ici, car refuser ne fait que garder plus. |
 | `bceb4bd` | Noms des programmes de 28 apps sur 70 règles. Seuls les noms à source vérifiée sont utilisés. |
+| `4ebde3b` | Réimport Kudu avec les nouveaux profils protégés : règles d'affichage des bases Opera et Thorium écartées, racine `~/.zen` de Zen écartée (son cache dans `~/.cache/zen` reste). 467 règles. Trouvé par la CI Ubuntu (banc des règles). |
 
 Notes :
 - Lot 1 : 91 couples app et système étudiés, 67 vérifiés, 22 faibles, 2 non vérifiés. 23 règles restent gardées faute
