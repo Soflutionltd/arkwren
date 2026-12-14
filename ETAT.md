@@ -1,6 +1,6 @@
 # État
 
-Étape en cours : 2 (sûreté, règles, plans). L'étape 3 n'est pas commencée.
+Étape en cours : 3 (ligne de commande), plan à présenter. L'étape 2 est validée par Antoine le 2026-12-14.
 
 ## Décisions
 
@@ -220,7 +220,7 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 
 ## Prochaine action
 
-Les deux relectures indépendantes sont traitées. L'étape 2 attend la validation d'Antoine. L'étape 3 reste interdite jusque-là.
+Étape 2 validée par Antoine le 2026-12-14, après deux relectures indépendantes (CI `49216630215` verte). Étape 3 : présenter le plan court et attendre son accord avant d'écrire du code. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
 
 ## Vérifier
 
