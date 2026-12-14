@@ -43,7 +43,7 @@
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/49186234207 (`25588c0`, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/49196876908 (`508ca63`, trois systèmes)
 - Le blocage de facturation est terminé. Les runs qui s'arrêtaient sans étape (exemple `48774424660`) ne décrivent plus l'état actuel.
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
@@ -120,7 +120,7 @@ Les outils natifs ne sont pas lancés. Une règle en attente ne produit aucun ca
 
 ## Relecture de l'étape 2 (en cours)
 
-L'étape 2 n'est pas validée. Les points 1 à 12 et 18 sont écrits. Les points 13 à 17, 19 et 20 ne sont pas commencés. L'étape 3 n'est pas commencée.
+L'étape 2 n'est pas validée. Les points 1 à 20 de la relecture sont écrits. L'étape 3 n'est pas commencée.
 
 - Point 1 : l'intention est écrite et synchronisée avant le déplacement. Si le journal ne s'écrit pas, le fichier reste. Une intention sans résultat est reprise au démarrage. En cas de doute, rien n'est supprimé.
 - Point 2 : l'historique peut tourner. Le reçu d'un déplacement réussi est aussi gardé à côté du journal, et la restauration le lit encore après deux rotations.
@@ -161,9 +161,28 @@ Preuves :
 - Linux : dans un conteneur `rust:1.100.1` (arm64) avec le petit volume monté, `clippy` et `cargo test --workspace --exclude app` passent. Les trois tests `p08` échouent avec l'ancien code.
 - CI : les runs `49184205690`, `49184855853` et `49185127655` n'ont pas démarré (budget Actions de l'organisation atteint, 15 $). Le budget est passé à 30 $ le 14/12/2026. Le run `49186234207` (`25588c0`) est vert sur les trois systèmes, Windows compris.
 
+## Points 13 à 17, 19 et 20 (2026-12-14)
+
+- Point 13 (`d8affde`) : un fichier d'exclusions illisible, ou un lien cassé à sa place, arrête tout. Seul un fichier vraiment absent vaut une liste vide.
+- Point 14 (`1cf0fff`) : les noms se comparent comme le système. macOS ignore la casse et la forme des accents (`icu_normalizer` 2.4.0), Windows ignore la casse au-delà de l'ASCII, Linux compare les octets. Les exclusions utilisent la comparaison la plus large partout, puisqu'en trop elles ne font que garder un fichier.
+- Point 15 (`acb379d`) : un dossier qui contient une exclusion n'est ni proposé ni déplacé, même si l'exclusion est ajoutée après l'aperçu.
+- Point 16 (`4a30460`, `944f14d`) : une règle ne peut viser que les dossiers cachés du profil ou les quelques dossiers visibles créés par des outils (`Library`, `AppData`, `go`, `snap`, `scoop`, `miniconda3`, `anaconda3`). `Downloads`, `Desktop`, leurs noms traduits sous Linux (`Bureau`, `Images`) et `Google Drive` sont donc refusés, quelle que soit la langue. Portefeuilles (Exodus, Ethereum, Bitcoin, Electrum), Outlook, Firefox et Thunderbird sont protégés. Les profils Chromium restent fermés sauf leurs dossiers de cache nommés dans le code de Chromium (`Cache`, `Code Cache`, `GPUCache`, `DawnWebGPUCache`, `DawnGraphiteCache`). L'import Kudu relancé retire 19 règles qui ne faisaient que mesurer un profil : 470 règles.
+- Point 17 (`ba022ed`) : `check-deletions` reconnaît les noms entiers, les préfixes (`renameat_with`, `trashItemAtURL_…`), les éléments atteints par `fs::` (chemin ou import sur plusieurs lignes), la caisse `trash`, `File::create`, `set_len`, `truncate(true)`, et les programmes lancés par nom ou chemin (`rm`, `/bin/sh`…). `xtask` et `build.rs` ne sont plus lus : ils ne sont pas livrés. Essai local : les dix appels interdits insérés un par un dans un fichier du produit sont bloqués. L'ancien contrôle en laissait passer cinq sur six.
+- Point 19 (`ee43fbe`) : sous macOS et Linux, un dossier qui contient un lien symbolique part par renommage, le lien tel quel, jamais suivi. L'aperçu garde l'empreinte des liens (place et cible) : un lien ajouté, retiré ou redirigé ensuite garde le dossier. La suppression définitive et la copie vers un autre disque refusent toujours les liens. Windows refuse toujours liens et jonctions dans un dossier.
+- Point 20, option A+ (`17febbd`) : une règle d'app ou de navigateur ne peut pas être « vérifiée » sans `requiresClosed`. À l'exécution, une telle règle sans liste garde ses fichiers (« app-unknown »). Toutes les règles d'app et de navigateur importées sont donc inactives jusqu'à leur vérification (étape 4). Le banc vérifie la sélection de chacune, puis ce refus.
+- Règle Claude (`1665ac1`) : `~/.claude/plugins/cache` contient les extensions installées (`installPath` de `installed_plugins.json`). L'import l'écarte.
+- Tests Windows (`e77d39c`) : les nouveaux tests d'exclusion écrivaient le chemin sous la forme `\\?\`, que les candidats n'ont pas.
+
+Preuves :
+
+- macOS : `cargo fmt`, `clippy`, `cargo test --workspace`, les quatre `xtask` et `cargo deny` passent. Les tests des points 14, 15, 16 et 19 échouent sur l'ancien code.
+- Linux (conteneur `rust:1.100.1`, petit volume monté) : `clippy` et les tests passent, sauf `p06_des_exclusions_illisibles_arretent_tout`, qui échoue sous root (root lit un dossier en mode `000`). Lancé sous un utilisateur normal, il passe.
+- CI : le run `49190550312` (`acb379d`) était rouge sous Windows (chemins `\\?\` dans les nouveaux tests), le run `49195224264` (`60a3e1e`) aussi (le banc plaçait ProgramData dans le profil simulé, puis à côté, dans le compte du runner, refusé comme profil étranger). `e77d39c`, `60a3e1e` et `508ca63` corrigent les tests, pas le produit. Le run `49196876908` (`508ca63`) est vert sur les trois systèmes.
+- Banc (`508ca63`) : les dossiers système simulés (ProgramData, Windows, Program Files) sont dans `~/.machine`, un dossier caché du profil d'essai.
+
 ## Prochaine action
 
-Les points 1 à 12 et 18 sont verts sur les trois systèmes. L'étape 2 attend la relecture d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
+Les points 1 à 20 de la relecture sont faits. L'étape 2 attend la relecture d'Antoine. L'étape 3 reste interdite.
 
 ## Vérifier
 
