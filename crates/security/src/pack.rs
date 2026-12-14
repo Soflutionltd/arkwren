@@ -83,9 +83,11 @@ pub fn licence_id(text: &str) -> Option<&'static str> {
     let refused = [
         "gpl",
         "noncommercial",
-        "ccbync",
-        "ccbysa",
-        "ccbynd",
+        "bync",
+        "bysa",
+        "bynd",
+        "sharealike",
+        "noderiv",
         "proprietary",
     ];
     if refused.iter().any(|word| squeezed.contains(word)) {
@@ -107,11 +109,13 @@ pub fn licence_id(text: &str) -> Option<&'static str> {
         (&["mit", "mitlicense"], "MIT"),
     ];
     for (spellings, id) in known {
-        if spellings.iter().any(|spelling| squeezed == *spelling)
-            || spellings
-                .iter()
-                .any(|spelling| spelling.len() > 3 && squeezed.starts_with(spelling))
-        {
+        // Short spellings must start the text; long ones may sit inside a
+        // sentence ("Licensed under the Apache License, Version 2.0").
+        if spellings.iter().any(|spelling| {
+            squeezed == *spelling
+                || (spelling.len() > 3 && squeezed.starts_with(spelling))
+                || (spelling.len() >= 10 && squeezed.contains(spelling))
+        }) {
             return Some(id);
         }
     }
@@ -136,6 +140,11 @@ pub fn select_rules(source: &SourceFile<'_>, allowed: &[&str]) -> Selected {
         file: source.file.to_string(),
         name: name.to_string(),
         reason,
+    };
+    let stated = stated_in_comments(source.text);
+    let file_licence = match &stated {
+        Some(text) => LicenceOrigin::Repository(text.clone()),
+        None => source.licence.clone(),
     };
     let tree = CST::from(source.text);
     let mut imports = String::new();
@@ -179,16 +188,19 @@ pub fn select_rules(source: &SourceFile<'_>, allowed: &[&str]) -> Selected {
                 }
             })
         };
-        let written = meta("license").or_else(|| meta("licence"));
-        let licence = match (&written, &source.licence) {
+        let written = meta("license")
+            .or_else(|| meta("licence"))
+            .or_else(|| licence_meta(rule));
+        let licence = match (&written, &file_licence) {
             (Some(text), _) => licence_id(text),
             (None, LicenceOrigin::Repository(text)) => licence_id(text),
             (None, LicenceOrigin::PerRule) => None,
         };
         let Some(licence) = licence else {
-            let reason = match written {
-                Some(text) => format!("licence not recognised: {text}"),
-                None => "no licence".to_string(),
+            let reason = match (written, &stated) {
+                (Some(text), _) => format!("licence not recognised: {text}"),
+                (None, Some(text)) => format!("the file states a licence not recognised: {text}"),
+                (None, None) => "no licence".to_string(),
             };
             selected.excluded.push(exclude(&name, reason));
             continue;
@@ -214,6 +226,46 @@ pub fn select_rules(source: &SourceFile<'_>, allowed: &[&str]) -> Selected {
         selected.text = format!("{imports}{kept_text}");
     }
     selected
+}
+
+/// A metadata entry whose name ends in "license" or "licence", such as
+/// `yarahub_license`.
+fn licence_meta(rule: &yara_x_parser::ast::Rule<'_>) -> Option<String> {
+    rule.meta.as_ref()?.iter().find_map(|entry| {
+        let key = entry.identifier.name.to_ascii_lowercase();
+        if !(key.ends_with("license") || key.ends_with("licence")) {
+            return None;
+        }
+        match &entry.value {
+            yara_x_parser::ast::MetaValue::String((text, _)) => Some(text.to_string()),
+            _ => None,
+        }
+    })
+}
+
+/// A licence stated in the file's comments, outside any rule's metadata:
+/// the first recognised one, or else the first line that mentions one.
+fn stated_in_comments(text: &str) -> Option<String> {
+    let mut first = None;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let Some(comment) = ["//", "/*", "*"]
+            .iter()
+            .find_map(|marker| trimmed.strip_prefix(marker))
+        else {
+            continue;
+        };
+        let lower = comment.to_ascii_lowercase();
+        if !lower.contains("licen") || lower.trim_start().starts_with("license =") {
+            continue;
+        }
+        let comment = comment.trim().to_string();
+        if licence_id(&comment).is_some() {
+            return Some(comment);
+        }
+        first.get_or_insert(comment);
+    }
+    first
 }
 
 /// The report of one build: what entered the pack and what did not.

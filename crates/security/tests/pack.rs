@@ -97,14 +97,21 @@ fn licences_are_recognised_strictly() {
         Some("DRL-1.1")
     );
     assert_eq!(licence_id("Elastic License v2"), Some("Elastic-2.0"));
+    assert_eq!(
+        licence_id("Licensed under the Apache License, Version 2.0 (the \"License\");"),
+        Some("Apache-2.0")
+    );
     for refused in [
         "CC BY-NC 4.0",
         "CC BY-SA 4.0",
+        "CC BY-NC-SA 4.0",
+        "https://creativecommons.org/licenses/by-nc/4.0/",
         "GPL-3.0",
         "LGPL",
         "unknown",
         "",
         "TLP:WHITE",
+        "license as follows:",
     ] {
         assert_eq!(licence_id(refused), None, "{refused}");
     }
@@ -290,4 +297,78 @@ fn installing_keeps_the_previous_pack_and_refuses_going_backwards() {
         2
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_licence_in_the_file_header_or_a_prefixed_key_decides() {
+    let apache = r#"
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ */
+rule Header_Apache {
+    strings:
+        $a = "apache-marker"
+    condition:
+        $a
+}
+"#;
+    let source = SourceFile {
+        origin: "repo",
+        file: "apache.yar",
+        text: apache,
+        licence: LicenceOrigin::Repository("DRL 1.1".to_string()),
+    };
+    let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
+    assert!(selected.kept.is_empty());
+    assert!(
+        selected.excluded[0].reason.contains("Apache-2.0"),
+        "{:?}",
+        selected.excluded
+    );
+    let unknown =
+        "// Use of this file is subject to the license as follows:\nrule Odd { condition: true }\n";
+    let source = SourceFile {
+        origin: "repo",
+        file: "odd.yar",
+        text: unknown,
+        licence: LicenceOrigin::Repository("DRL 1.1".to_string()),
+    };
+    let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
+    assert!(selected.kept.is_empty());
+    assert!(
+        selected.excluded[0].reason.starts_with("the file states"),
+        "{:?}",
+        selected.excluded
+    );
+    let prefixed = r#"
+rule Hub_Cc0 {
+    meta:
+        yarahub_license = "CC0 1.0"
+    strings:
+        $a = "hub-marker"
+    condition:
+        $a
+}
+rule Hub_Nc {
+    meta:
+        yarahub_license = "CC BY-NC 4.0"
+    strings:
+        $a = "hub-nc-marker"
+    condition:
+        $a
+}
+"#;
+    let source = SourceFile {
+        origin: "yaraify",
+        file: "hub.yar",
+        text: prefixed,
+        licence: LicenceOrigin::PerRule,
+    };
+    let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
+    let kept: Vec<&str> = selected
+        .kept
+        .iter()
+        .map(|rule| rule.name.as_str())
+        .collect();
+    assert_eq!(kept, ["Hub_Cc0"]);
 }
