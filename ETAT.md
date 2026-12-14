@@ -185,6 +185,22 @@ Preuves :
 - `79bb8bd` : les règles `gaming` et `steam` exigent aussi la liste des apps à fermer, comme `app` et `browser` (contrôle de validation et garde à l'exécution). Les 31 règles de jeux et les 2 règles Steam ne nettoient donc rien avant leur vérification. Les caches graphiques (`gpu`) restent hors de cette règle : tous les programmes qui affichent quelque chose les utilisent, et le pilote recrée une entrée manquante. Les 32 règles `database` sont toutes en `hold`. Preuves : un test de validation (jeux et Steam refusés, cache graphique accepté), un test `p20` pour les jeux et Steam, le banc mis à jour. Sur macOS : 129 tests, les quatre `xtask` et `cargo deny` passent. Run CI `49202266737` (`c2cc35c`) vert sur Ubuntu, macOS et Windows.
 - Demande d'Antoine : interface graphique en Rust aussi, au lieu de Svelte. La bibliothèque (Slint, iced, egui, Dioxus ou autre) se choisit au début de l'étape de l'interface, sur une comparaison sourcée. La licence de chacune est à vérifier, aucune GPL.
 
+## Relecture finale indépendante (2026-12-14)
+
+Une relecture indépendante (sous-agent sans mon contexte, verdict dans `VERDICT-RELECTURE-FINALE.md`) n'a pas validé l'étape 2 : les 20 points sont corrigés, mais elle a trouvé de nouveaux défauts. Ses 5 pièges échouaient sur `07af431`, rejoués et confirmés. Corrections :
+
+- R1 et R2 (`92f38e0`) : le contrôle avant action ne comparait que la taille totale, la date la plus récente et les liens. Un fichier ajouté après l'aperçu partait avec le dossier, supprimé définitivement en mode suppression. L'analyse et le contrôle partagent maintenant l'empreinte de chaque entrée du dossier (place, type, taille, date et numéro pour un fichier, cible pour un lien). Le champ `links` du candidat devient `contents`.
+- R4 (`a23adc5`) : avec le coffre sur un disque externe débranché, le reçu était effacé (le point de montage vide comptait comme preuve de suppression). Seul le dossier qui contenait la copie compte maintenant.
+- `check-deletions` (`46b47bb`) : sept contournements bouchés (renommage de `fs`, `OpenOptions` avec `write(true)`, espaces dans un appel, `find`, `cp` et d'autres programmes, `//` dans une chaîne). Les commentaires sont retirés avec le lecteur de `check-unsafe`. Seuls le dossier `tests` d'une caisse et les dossiers générés connus sont sautés. Les fichiers de contournement du relecteur, posés dans `crates/base/src`, sont tous bloqués, puis retirés.
+- R3 (`8fde16c`) : `childSubdir` se lit `racine/*/sous-dossier`, comme Kudu. Les 22 règles qui l'utilisent visaient des chemins inexistants. Containers, Snap et Flatpak passent en catégorie `app`.
+- R5 (`80865d0`) : les endroits protégés s'appliquent aussi dans `~/snap/<app>/<révision>` et `~/.var/app/<app>` (avec `config` et `data` de Flatpak, et le profil Chromium en Snap).
+- Suppression définitive (`c14b248`) : l'identité et chaque dossier parent sont relus juste avant de supprimer.
+- Intentions du journal (`e5ea517`) : une intention sans résultat n'est plus jamais effacée. La reprise lit aussi l'ancien journal, et une rotation recopie les intentions ouvertes. Le test échoue sans le report.
+- Caches d'apps (`d60725f`) : Saved Application State et les caches de Xcode (DerivedData, CoreSimulator, SwiftPM, DeveloperTools) passent en catégorie `app`.
+- Les 5 pièges du relecteur restent dans `crates/base/tests/relecture_finale.rs` (`2bb660a`).
+
+Preuves sur macOS : `cargo fmt`, `clippy`, 138 tests, les quatre `xtask` et `cargo deny` passent.
+
 ## Prochaine action
 
 Les points 1 à 20 de la relecture sont faits. L'étape 2 attend la relecture d'Antoine. L'étape 3 reste interdite.
