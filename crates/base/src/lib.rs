@@ -24,15 +24,16 @@ mod rules;
 mod safety;
 mod settings;
 mod startup;
+mod universal;
 mod verdict_cache;
 
 pub use act::{
     AppState, CompactReport, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
     MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, SettingError, SettingRecord,
-    SettingStore, change_setting, compact_database, compactable_database, erase_journal, execute,
-    execute_until, history, maintenance_command, reconcile_journal, reseal_journal, restore,
-    restore_acknowledged, restore_quarantined, run_quick_maintenance, setting_changes,
-    undo_setting,
+    SettingStore, ThinError, ThinReport, change_setting, compact_database, compactable_database,
+    erase_journal, execute, execute_until, history, maintenance_command, reconcile_journal,
+    reseal_journal, restore, restore_acknowledged, restore_quarantined, run_quick_maintenance,
+    setting_changes, thin_app, undo_setting,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
@@ -96,6 +97,7 @@ pub use settings::{
     Settings, SettingsError, load_settings, places, process_environment, save_settings,
 };
 pub use startup::{StartupItem, startup_disable, startup_items};
+pub use universal::{IntelPart, Slice, fat_slices, intel_parts};
 pub use verdict_cache::{
     CachedVerdict, VERDICT_FORMAT, VerdictCache, load_verdicts, save_verdicts,
 };

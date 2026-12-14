@@ -649,6 +649,18 @@ achats, actions irréversibles.
 - Les vraies commandes (qlmanage, ipconfig, resolvectl) ne sont jamais lancées par un test : seule la simulation
   l'est. Le compactage est testé sur une base créée dans un dossier temporaire.
 
+## Étape 5 bis, sous-étape 5b.3 : partie Intel des apps (2026-12-14)
+
+- Lecture des en-têtes universels en Rust (`base::universal`) : les fichiers de classes Java, qui ont le même nombre
+  magique, sont écartés par le nombre de tranches et la taille. Testé sur des en-têtes écrits à la main.
+- Retrait dans la porte unique : copie `ditto` à côté, `lipo -remove x86_64` sur chaque fichier de la copie,
+  `codesign --verify --deep --strict` et Gatekeeper sur la copie, puis original à la corbeille et copie renommée.
+  Toute erreur avant la corbeille retire la copie et laisse l'app intacte. Refus : apps Apple, App Store
+  (`_MASReceipt`), hors des deux dossiers d'apps, ouvertes, ou dont la signature d'origine ne se vérifie pas.
+- Testé sur une fausse app signée ad hoc dans un dossier temporaire (copie allégée vérifiée, original intact).
+  L'échange avec la vraie corbeille n'est jamais lancé par un test.
+- Commande `apps intel [APP] [--apply] [--yes]`.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

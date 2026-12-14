@@ -19,6 +19,7 @@ use crate::args::{
 };
 use crate::text::Lang;
 
+mod intel;
 mod maintenance;
 mod security;
 mod status;
@@ -1266,6 +1267,10 @@ fn apps(context: &Context, action: &AppsAction, json: bool) -> Result<Done, Fail
     };
     let (found, run, select_all): (Vec<base::Found>, &Selection, bool) = match action {
         AppsAction::List { unused } => return Ok(app_list(context, &installed, *unused)),
+        AppsAction::Intel { app, apply, yes } => {
+            let chosen = app.as_deref().map(named).transpose()?;
+            return intel::intel(context, &installed, chosen, *apply, *yes, json);
+        }
         AppsAction::Remove { app, run } => {
             let item = base::app_removal(named(app)?, &context.env).map_err(refused)?;
             (vec![item], run, true)

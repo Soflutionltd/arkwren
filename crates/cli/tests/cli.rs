@@ -784,3 +784,18 @@ fn maintenance_lists_its_tasks_and_only_simulates_without_apply() {
     }
     jail.close().expect("close");
 }
+
+#[test]
+fn apps_intel_only_reads_without_an_app_and_refuses_an_unknown_one() {
+    let jail = Jail::create().expect("jail");
+    let (code, value) = jail.json(&["apps", "intel"]);
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        assert_eq!(code, 0, "{value}");
+        assert!(value["total"].is_u64());
+        let (code, _) = jail.json(&["apps", "intel", "No Such App Here"]);
+        assert_eq!(code, 2, "an unknown app is a usage error");
+    } else {
+        assert_eq!(code, 3, "{value}");
+    }
+    jail.close().expect("close");
+}

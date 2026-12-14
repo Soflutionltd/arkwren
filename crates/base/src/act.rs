@@ -3662,6 +3662,238 @@ pub fn compact_database(
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThinReport {
+    pub app: PathBuf,
+    /// Files that carried an Intel slice.
+    pub files: usize,
+    /// Bytes the Intel slices took.
+    pub saved: u64,
+    /// Where the original went, in the trash. None in a simulation.
+    pub trashed: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThinError {
+    /// Only on a Mac with Apple Silicon.
+    NotOffered,
+    /// Not an app this task touches, with the reason.
+    NotEligible(&'static str),
+    AppOpen(String),
+    /// Nothing to remove.
+    NothingToSave,
+    /// The original does not pass the signature check: nothing could prove the copy.
+    UnsignedOriginal(String),
+    /// The thinned copy failed the check; it was removed and the app is untouched.
+    SignatureBroken(String),
+    Failed(String),
+}
+
+#[cfg(target_os = "macos")]
+/// The bundle identifier and executable name from `Contents/Info.plist`.
+fn bundle_names(app: &Path) -> Option<(String, String)> {
+    let info = plist::Value::from_file(app.join("Contents").join("Info.plist")).ok()?;
+    let dictionary = info.as_dictionary()?;
+    let id = dictionary
+        .get("CFBundleIdentifier")?
+        .as_string()?
+        .to_string();
+    let executable = dictionary
+        .get("CFBundleExecutable")?
+        .as_string()?
+        .to_string();
+    Some((id, executable))
+}
+
+#[cfg(target_os = "macos")]
+/// Why an app is not one this task touches, if it is not.
+fn thin_refusal(app: &Path, home: &Path) -> Option<&'static str> {
+    let in_place = app.parent().is_some_and(|parent| {
+        parent == Path::new("/Applications") || parent == home.join("Applications")
+    });
+    if !in_place {
+        return Some("not directly in /Applications or ~/Applications");
+    }
+    if app.extension().is_none_or(|extension| extension != "app")
+        || !fs::symlink_metadata(app).is_ok_and(|meta| meta.is_dir())
+    {
+        return Some("not an app bundle");
+    }
+    let Some((id, _)) = bundle_names(app) else {
+        return Some("no readable Info.plist");
+    };
+    if id.starts_with("com.apple.") {
+        return Some("an Apple app");
+    }
+    if fs::symlink_metadata(app.join("Contents").join("_MASReceipt")).is_ok() {
+        return Some("an App Store app");
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn verified(app: &Path) -> Result<(), String> {
+    let Some(text) = app.to_str() else {
+        return Err("the path is not valid text".to_string());
+    };
+    run_tool(
+        "/usr/bin/codesign",
+        &["--verify", "--deep", "--strict", text],
+        std::time::Duration::from_secs(600),
+    )
+    .map(|_| ())
+}
+
+#[cfg(target_os = "macos")]
+fn gatekeeper_accepts(app: &Path) -> bool {
+    app.to_str().is_some_and(|text| {
+        run_tool(
+            "/usr/sbin/spctl",
+            &["--assess", "--type", "execute", text],
+            std::time::Duration::from_secs(120),
+        )
+        .is_ok()
+    })
+}
+
+/// Removes the Intel part of an app's universal files, on a copy: the copy
+/// is made with `ditto` beside the app, thinned with `lipo`, and must pass
+/// `codesign --verify --deep --strict` (and Gatekeeper, when the original
+/// passed it). Only then does the original go to the trash and the copy
+/// take its name. Apple apps, App Store apps and apps that are open are
+/// refused. The `home` names `~/Applications`.
+#[cfg(target_os = "macos")]
+pub fn thin_app(
+    app: &Path,
+    home: &Path,
+    apps: &crate::apps::RunningApps,
+    simulate: bool,
+) -> Result<ThinReport, ThinError> {
+    if std::env::consts::ARCH != "aarch64" {
+        return Err(ThinError::NotOffered);
+    }
+    if let Some(reason) = thin_refusal(app, home) {
+        return Err(ThinError::NotEligible(reason));
+    }
+    let Some((_, executable)) = bundle_names(app) else {
+        return Err(ThinError::NotEligible("no readable Info.plist"));
+    };
+    if apps.state(&executable) != AppState::Closed {
+        return Err(ThinError::AppOpen(executable));
+    }
+    let parts = crate::universal::intel_parts(app);
+    if parts.is_empty() {
+        return Err(ThinError::NothingToSave);
+    }
+    let saved: u64 = parts.iter().map(|part| part.intel).sum();
+    verified(app).map_err(ThinError::UnsignedOriginal)?;
+    if simulate {
+        return Ok(ThinReport {
+            app: app.to_path_buf(),
+            files: parts.len(),
+            saved,
+            trashed: None,
+        });
+    }
+    let copy = thinned_copy(app, &parts)?;
+    let trashed = objc2::rc::autoreleasepool(|_| trash_url(app)).map_err(|_| {
+        let _ = fs::remove_dir_all(&copy);
+        ThinError::Failed(
+            "the original could not go to the trash; the app is untouched".to_string(),
+        )
+    })?;
+    if let Err(error) = fs::rename(&copy, app) {
+        return Err(ThinError::Failed(format!(
+            "the original is in the trash at {} and the thinned copy at {}; moving the copy failed: {error}",
+            trashed.display(),
+            copy.display()
+        )));
+    }
+    Ok(ThinReport {
+        app: app.to_path_buf(),
+        files: parts.len(),
+        saved,
+        trashed: Some(trashed),
+    })
+}
+
+/// A copy of `app` beside it, without the Intel slices of `parts`, that
+/// passes the signature check (and Gatekeeper when the original does). On
+/// any failure the copy is removed and the app is as it was.
+#[cfg(target_os = "macos")]
+fn thinned_copy(app: &Path, parts: &[crate::universal::IntelPart]) -> Result<PathBuf, ThinError> {
+    let failed = |error: String| ThinError::Failed(error);
+    let (Some(parent), Some(name)) = (app.parent(), app.file_name()) else {
+        return Err(ThinError::NotEligible("not an app bundle"));
+    };
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| failed(error.to_string()))?
+        .as_nanos();
+    let copy = parent.join(format!(
+        ".{}.arkwren-thin-{stamp:x}",
+        name.to_string_lossy()
+    ));
+    let (Some(source_text), Some(copy_text)) = (app.to_str(), copy.to_str()) else {
+        return Err(ThinError::Failed("the path is not valid text".to_string()));
+    };
+    let outcome = (|| -> Result<(), ThinError> {
+        run_tool(
+            "/usr/bin/ditto",
+            &[source_text, copy_text],
+            std::time::Duration::from_secs(1800),
+        )
+        .map_err(failed)?;
+        for part in parts {
+            let relative = part
+                .path
+                .strip_prefix(app)
+                .map_err(|error| failed(error.to_string()))?;
+            let target = copy.join(relative);
+            let thinned = PathBuf::from(format!("{}.arkwren-lipo", target.display()));
+            let (Some(target_text), Some(thinned_text)) = (target.to_str(), thinned.to_str())
+            else {
+                return Err(failed("the path is not valid text".to_string()));
+            };
+            run_tool(
+                "/usr/bin/lipo",
+                &[target_text, "-remove", "x86_64", "-output", thinned_text],
+                std::time::Duration::from_secs(300),
+            )
+            .map_err(failed)?;
+            let permissions = fs::metadata(&target)
+                .map_err(|error| failed(error.to_string()))?
+                .permissions();
+            fs::set_permissions(&thinned, permissions)
+                .map_err(|error| failed(error.to_string()))?;
+            fs::rename(&thinned, &target).map_err(|error| failed(error.to_string()))?;
+        }
+        verified(&copy).map_err(ThinError::SignatureBroken)?;
+        if gatekeeper_accepts(app) && !gatekeeper_accepts(&copy) {
+            return Err(ThinError::SignatureBroken(
+                "Gatekeeper accepts the original but not the thinned copy".to_string(),
+            ));
+        }
+        Ok(())
+    })();
+    if let Err(error) = outcome {
+        // The copy is this task's own work: removing it leaves the app as it was.
+        let _ = fs::remove_dir_all(&copy);
+        return Err(error);
+    }
+    Ok(copy)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn thin_app(
+    _app: &Path,
+    _home: &Path,
+    _apps: &crate::apps::RunningApps,
+    _simulate: bool,
+) -> Result<ThinReport, ThinError> {
+    Err(ThinError::NotOffered)
+}
+
 /// Reads and changes a user setting. The real one runs `/usr/bin/gsettings`;
 /// tests give a store in memory. Only this door changes a setting, and only
 /// one on the closed list of `crate::privacy`.
@@ -3904,6 +4136,101 @@ pub fn undo_setting(
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    mod thinning {
+        use super::super::*;
+
+        fn fake_app(home: &Path, id: &str) -> PathBuf {
+            let app = home.join("Applications").join("Example.app");
+            let contents = app.join("Contents");
+            fs::create_dir_all(contents.join("MacOS")).expect("folders");
+            fs::write(
+                contents.join("Info.plist"),
+                format!(
+                    r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>{id}</string>
+<key>CFBundleExecutable</key><string>Example</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>"#
+                ),
+            )
+            .expect("plist");
+            fs::copy("/usr/bin/true", contents.join("MacOS").join("Example")).expect("binary");
+            let signed = std::process::Command::new("/usr/bin/codesign")
+                .args(["--force", "--deep", "--sign", "-"])
+                .arg(&app)
+                .output()
+                .expect("codesign");
+            assert!(signed.status.success(), "{signed:?}");
+            app
+        }
+
+        fn test_home(name: &str) -> PathBuf {
+            let path =
+                std::env::temp_dir().join(format!("arkwren-thin-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("home");
+            path
+        }
+
+        #[test]
+        fn the_copy_loses_its_intel_part_and_keeps_a_valid_signature() {
+            let home = test_home("copy");
+            let app = fake_app(&home, "com.example.thin");
+            assert_eq!(thin_refusal(&app, &home), None);
+            let parts = crate::universal::intel_parts(&app);
+            assert_eq!(parts.len(), 1);
+            let copy = thinned_copy(&app, &parts).expect("thinned copy");
+            let thinned = crate::universal::fat_slices(&copy.join("Contents/MacOS/Example"));
+            assert!(
+                thinned.is_none_or(|slices| slices
+                    .iter()
+                    .all(|slice| slice.cpu != crate::universal::CPU_X86_64)),
+                "the Intel slice is gone"
+            );
+            assert!(verified(&copy).is_ok());
+            assert_eq!(
+                crate::universal::intel_parts(&app).len(),
+                1,
+                "the original is untouched"
+            );
+            let _ = fs::remove_dir_all(&home);
+        }
+
+        #[test]
+        fn apple_store_and_misplaced_apps_are_refused() {
+            let home = test_home("refused");
+            let app = fake_app(&home, "com.apple.example");
+            assert_eq!(thin_refusal(&app, &home), Some("an Apple app"));
+            let other = home.join("Elsewhere.app");
+            fs::create_dir_all(&other).expect("folder");
+            assert_eq!(
+                thin_refusal(&other, &home),
+                Some("not directly in /Applications or ~/Applications")
+            );
+            let store = test_home("store");
+            let store_app = fake_app(&store, "com.example.store");
+            fs::create_dir_all(store_app.join("Contents/_MASReceipt")).expect("receipt");
+            assert_eq!(thin_refusal(&store_app, &store), Some("an App Store app"));
+            let running =
+                crate::apps::RunningApps::from_names(["example".to_string()]).expect("apps");
+            let fresh = test_home("open");
+            let open_app = fake_app(&fresh, "com.example.open");
+            assert_eq!(
+                thin_app(&open_app, &fresh, &running, true),
+                Err(ThinError::AppOpen("Example".to_string()))
+            );
+            let closed =
+                crate::apps::RunningApps::from_names(["finder".to_string()]).expect("apps");
+            let report = thin_app(&open_app, &fresh, &closed, true).expect("simulation");
+            assert!(report.saved > 0 && report.trashed.is_none());
+            for folder in [home, store, fresh] {
+                let _ = fs::remove_dir_all(folder);
+            }
+        }
+    }
     use super::percent_encode;
     use std::path::Path;
 

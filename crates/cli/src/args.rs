@@ -291,6 +291,16 @@ pub enum AppsAction {
         #[command(flatten)]
         run: Selection,
     },
+    /// The Intel part of universal apps (Apple Silicon); with an app, remove it from that app.
+    Intel {
+        app: Option<String>,
+        /// Really remove it. Without it, the command only simulates.
+        #[arg(long, requires = "app")]
+        apply: bool,
+        /// Confirm without a prompt.
+        #[arg(long, requires = "apply")]
+        yes: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

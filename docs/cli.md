@@ -166,6 +166,19 @@ the apps, which do it themselves.
 - `status --watch SECONDS [--count N]`: the same, again every few seconds
   until Ctrl-C; with `--json`, one JSON object per reading.
 
+## Intel part of apps (Apple Silicon)
+
+- `apps intel`: the apps whose universal files still carry an Intel part,
+  and the room it takes. Reads only the file headers.
+- `apps intel APP [--apply] [--yes]`: removes the Intel part from one app.
+  Apple apps, App Store apps, apps outside `/Applications` or
+  `~/Applications`, open apps and apps whose signature does not check out
+  are refused. A copy is made beside the app with `ditto`, thinned with
+  `lipo -remove x86_64`, and must pass `codesign --verify --deep --strict`
+  (and Gatekeeper, when the original passes it). Only then does the
+  original go to the trash and the copy take its place. Simulated unless
+  `--apply`.
+
 ## Maintenance
 
 - `maintenance list`: the tasks this system has. macOS: `quicklook-cache`
