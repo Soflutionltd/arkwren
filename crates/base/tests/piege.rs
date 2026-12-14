@@ -2229,3 +2229,24 @@ fn p08_la_restauration_retire_la_description() {
     assert!(!info.exists());
     assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
 }
+
+#[cfg(unix)]
+#[test]
+fn p06_des_exclusions_illisibles_arretent_tout() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = prepare("a.txt");
+    let folder = fixture.jail.place("conf").unwrap();
+    fs::create_dir(&folder).unwrap();
+    let list = folder.join("exclusions");
+    fs::write(&list, "/x\n").unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    let forbidden = base::read_exclusions(&list);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(forbidden.is_err(), "{forbidden:?}");
+    let link = fixture.jail.place("broken-link").unwrap();
+    std::os::unix::fs::symlink(fixture.jail.place("nowhere").unwrap(), &link).unwrap();
+    let broken = base::read_exclusions(&link);
+    assert!(broken.is_err(), "{broken:?}");
+    let absent = base::read_exclusions(&fixture.jail.place("absent").unwrap());
+    assert!(matches!(absent.as_deref(), Ok([])), "{absent:?}");
+}

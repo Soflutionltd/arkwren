@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use crate::safety::logical::{host_os, parse};
@@ -25,16 +26,26 @@ impl std::fmt::Display for ExclusionError {
     }
 }
 
-/// A missing file means the user has no exclusions. A present file that cannot
-/// be read, or a line that is not a clean absolute path, stops the plan.
+/// Only the file itself being absent means the user has no exclusions. A
+/// folder that cannot be entered, a broken link, a file that cannot be read,
+/// or a line that is not a clean absolute path stops the plan.
 pub fn read_exclusions(path: &Path) -> Result<Vec<String>, ExclusionError> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let text = fs::read_to_string(path).map_err(|error| ExclusionError::Unreadable {
+    let unreadable = |detail: String| ExclusionError::Unreadable {
         path: path.display().to_string(),
-        detail: error.to_string(),
-    })?;
+        detail,
+    };
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            // A broken link also reads as NotFound. The entry itself must be gone.
+            return match fs::symlink_metadata(path) {
+                Ok(_) => Err(unreadable("the entry exists but leads nowhere".to_string())),
+                Err(entry) if entry.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+                Err(entry) => Err(unreadable(entry.to_string())),
+            };
+        }
+        Err(error) => return Err(unreadable(error.to_string())),
+    };
     let mut paths = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line_number = index + 1;
