@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 blake3 = "=1.8.9"
+dua-core = { path = "../../vendor/dua-core" }
 getrandom = "=0.4.4"
 icu_normalizer = "=2.4.0"
 serde = { version = "=1.0.230", features = ["derive"] }

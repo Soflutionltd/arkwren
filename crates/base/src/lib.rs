@@ -1,5 +1,6 @@
 mod act;
 mod apps;
+mod disk;
 mod internal_files;
 mod plan;
 mod product;
@@ -13,6 +14,7 @@ pub use act::{
     restore_acknowledged,
 };
 pub use apps::{RunningApps, running_apps};
+pub use disk::{DiskError, DiskProgress, DiskUsage, FolderTotal, measure};
 
 pub use plan::{
     Candidate, Disposal, DisposalError, FileIdentity, Plan, ScanError, TokenError, scan_rules,
