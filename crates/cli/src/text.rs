@@ -1,0 +1,564 @@
+//! Every sentence the command prints, in English and French.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    Fr,
+}
+
+impl Lang {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Fr => "fr",
+        }
+    }
+
+    /// French when the locale variables name French, English otherwise.
+    /// `LC_ALL` wins over `LC_MESSAGES`, which wins over `LANG`.
+    pub fn from_locale(
+        lc_all: Option<&str>,
+        lc_messages: Option<&str>,
+        lang: Option<&str>,
+    ) -> Self {
+        let chosen = [lc_all, lc_messages, lang]
+            .into_iter()
+            .flatten()
+            .find(|value| !value.is_empty());
+        match chosen {
+            Some(value) if value.to_ascii_lowercase().starts_with("fr") => Self::Fr,
+            _ => Self::En,
+        }
+    }
+
+    fn pick(self, en: &'static str, fr: &'static str) -> &'static str {
+        match self {
+            Self::En => en,
+            Self::Fr => fr,
+        }
+    }
+
+    /// A size in bytes, with decimal units as the file managers show them.
+    pub fn size(self, bytes: u64) -> String {
+        const UNITS_EN: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
+        const UNITS_FR: [&str; 5] = ["o", "ko", "Mo", "Go", "To"];
+        let units = match self {
+            Self::En => UNITS_EN,
+            Self::Fr => UNITS_FR,
+        };
+        if bytes < 1000 {
+            return format!("{bytes} {}", units[0]);
+        }
+        let mut value = bytes as f64;
+        let mut unit = 0;
+        while value >= 1000.0 && unit < units.len() - 1 {
+            value /= 1000.0;
+            unit += 1;
+        }
+        let text = format!("{value:.1}");
+        let text = match self {
+            Self::En => text,
+            Self::Fr => text.replace('.', ","),
+        };
+        format!("{text} {}", units[unit])
+    }
+
+    pub fn about(self) -> &'static str {
+        self.pick(
+            "Finds what can be cleaned, shows it, and moves it to the trash or the vault only after confirmation.",
+            "Trouve ce qui peut être nettoyé, le montre, et ne le déplace vers la corbeille ou le coffre qu'après confirmation.",
+        )
+    }
+
+    pub fn help_texts(self) -> HelpTexts {
+        HelpTexts {
+            scan: self.pick(
+                "Show what can be cleaned. Nothing is touched.",
+                "Montre ce qui peut être nettoyé. Rien n'est touché.",
+            ),
+            clean: self.pick(
+                "Clean. Simulates unless --apply is given.",
+                "Nettoie. Simule seulement, sauf avec --apply.",
+            ),
+            restore: self.pick(
+                "Put a cleaned item back where it was.",
+                "Remet un élément nettoyé à sa place.",
+            ),
+            history: self.pick("Show what was done.", "Montre ce qui a été fait."),
+            rules: self.pick(
+                "List or show the cleaning rules.",
+                "Liste ou montre les règles de nettoyage.",
+            ),
+            config: self.pick(
+                "Show or change the settings.",
+                "Montre ou change les réglages.",
+            ),
+            json: self.pick(
+                "Print one JSON object (format version 1).",
+                "Affiche un objet JSON (format version 1).",
+            ),
+            lang: self.pick(
+                "Language of the output: fr or en.",
+                "Langue de l'affichage : fr ou en.",
+            ),
+            help: self.pick("Show this help.", "Affiche cette aide."),
+            version: self.pick("Show the version.", "Affiche la version."),
+            // clap adds a colon after a heading: French puts a space before it.
+            usage: self.pick("Usage:", "Utilisation :"),
+            commands: self.pick("Commands", "Commandes "),
+            command_value: self.pick("COMMAND", "COMMANDE"),
+            options: self.pick("Options", "Options "),
+            arguments: self.pick("Arguments", "Arguments "),
+            lang_code: self,
+        }
+    }
+
+    /// "1 item", "2 items", "1 élément", "2 éléments"; French also takes
+    /// the singular for zero.
+    pub fn count(self, count: usize, en: (&str, &str), fr: (&str, &str)) -> String {
+        let word = match self {
+            Self::En if count == 1 => en.0,
+            Self::En => en.1,
+            Self::Fr if count <= 1 => fr.0,
+            Self::Fr => fr.1,
+        };
+        format!("{count} {word}")
+    }
+
+    fn items(self, count: usize) -> String {
+        self.count(count, ("item", "items"), ("élément", "éléments"))
+    }
+
+    pub fn plan_line(self, short: &str, count: usize, size: &str) -> String {
+        let items = self.items(count);
+        match self {
+            Self::En => format!("Plan {short}: {items}, {size}"),
+            Self::Fr => format!("Plan {short} : {items}, {size}"),
+        }
+    }
+
+    pub fn nothing_found(self) -> &'static str {
+        self.pick("Nothing to clean.", "Rien à nettoyer.")
+    }
+
+    pub fn columns(self) -> [&'static str; 4] {
+        match self {
+            Self::En => ["ITEM", "SIZE", "RULE", "PATH"],
+            Self::Fr => ["ÉLÉMENT", "TAILLE", "RÈGLE", "CHEMIN"],
+        }
+    }
+
+    pub fn suggested_mark(self) -> &'static str {
+        self.pick(
+            "* suggested. Nothing is cleaned without --apply and a confirmation.",
+            "* suggéré. Rien n'est nettoyé sans --apply et une confirmation.",
+        )
+    }
+
+    pub fn separate_tool(self, tool: &str) -> String {
+        match self {
+            Self::En => format!("(run by {tool}, separately)"),
+            Self::Fr => format!("(lancé par {tool}, à part)"),
+        }
+    }
+
+    pub fn nothing_selected(self) -> &'static str {
+        self.pick(
+            "Nothing selected. Name items with --item or --rule, or take everything with --all.",
+            "Rien de sélectionné. Choisissez avec --item ou --rule, ou prenez tout avec --all.",
+        )
+    }
+
+    pub fn simulation_done(self, short: &str) -> String {
+        match self {
+            Self::En => format!(
+                "Simulation only: nothing was moved. To clean, run the same command with --apply (plan {short})."
+            ),
+            Self::Fr => format!(
+                "Simulation seulement : rien n'a été déplacé. Pour nettoyer, relancez la même commande avec --apply (plan {short})."
+            ),
+        }
+    }
+
+    pub fn confirm_summary(self, count: usize, size: &str, vault: bool) -> String {
+        let items = self.items(count);
+        let destination = match (self, vault) {
+            (Self::En, false) => "to the trash",
+            (Self::En, true) => "to the vault",
+            (Self::Fr, false) => "vers la corbeille",
+            (Self::Fr, true) => "vers le coffre",
+        };
+        format!("{items}, {size}, {destination}.")
+    }
+
+    pub fn confirm_prompt(self, code: &str) -> String {
+        match self {
+            Self::En => format!("Type {code} to confirm. Anything else cancels: "),
+            Self::Fr => format!("Tapez {code} pour confirmer. Toute autre réponse annule : "),
+        }
+    }
+
+    pub fn cancelled(self) -> &'static str {
+        self.pick(
+            "Cancelled. Nothing was moved.",
+            "Annulé. Rien n'a été déplacé.",
+        )
+    }
+
+    pub fn needs_plan_and_yes(self) -> &'static str {
+        self.pick(
+            "Without a terminal, cleaning needs --apply --plan <id> --yes, with the id of a plan already shown. Nothing was moved.",
+            "Sans terminal, le nettoyage demande --apply --plan <id> --yes, avec l'identifiant d'un plan déjà affiché. Rien n'a été déplacé.",
+        )
+    }
+
+    pub fn plan_changed(self, given: &str, current: &str) -> String {
+        match self {
+            Self::En => format!(
+                "The plan changed since it was shown ({given} given, {current} now). Run scan again. Nothing was moved."
+            ),
+            Self::Fr => format!(
+                "Le plan a changé depuis son affichage ({given} donné, {current} maintenant). Relancez scan. Rien n'a été déplacé."
+            ),
+        }
+    }
+
+    pub fn plan_id_too_short(self) -> &'static str {
+        self.pick(
+            "Give at least the 12 characters of the plan shown.",
+            "Donnez au moins les 12 caractères du plan affiché.",
+        )
+    }
+
+    pub fn result(self, result: &str) -> String {
+        let text = match (self, result) {
+            (Self::En, "simulated") => "would move",
+            (Self::Fr, "simulated") => "serait déplacé",
+            (Self::En, "moved") => "moved",
+            (Self::Fr, "moved") => "déplacé",
+            (Self::En, "deleted") => "deleted",
+            (Self::Fr, "deleted") => "supprimé",
+            (Self::En, "kept") => "kept",
+            (Self::Fr, "kept") => "gardé",
+            (Self::En, "aborted") => "stopped",
+            (Self::Fr, "aborted") => "arrêté",
+            (Self::En, "restored") => "restored",
+            (Self::Fr, "restored") => "restauré",
+            (_, other) => other,
+        };
+        text.to_string()
+    }
+
+    /// The reason codes the engine writes, said plainly. An unknown code is
+    /// shown as it is.
+    pub fn reason(self, code: &str) -> String {
+        let (kind, detail) = match code.split_once(": ") {
+            Some((kind, detail)) => (kind, Some(detail)),
+            None => (code, None),
+        };
+        let text = match (self, kind) {
+            (Self::En, "app-unknown") => "the app that uses it may be open",
+            (Self::Fr, "app-unknown") => "l'app qui l'utilise est peut-être ouverte",
+            (Self::En, "app-open") => "the app that uses it is open",
+            (Self::Fr, "app-open") => "l'app qui l'utilise est ouverte",
+            (Self::En, "changed") => "it changed since the preview",
+            (Self::Fr, "changed") => "il a changé depuis l'aperçu",
+            (Self::En, "backup-failed") => "the copy could not be made",
+            (Self::Fr, "backup-failed") => "la copie n'a pas pu être faite",
+            (Self::En, "unreadable") => "it cannot be read",
+            (Self::Fr, "unreadable") => "il ne peut pas être lu",
+            (Self::En, "destination-exists") => "the destination already holds that name",
+            (Self::Fr, "destination-exists") => "la destination porte déjà ce nom",
+            _ => return code.to_string(),
+        };
+        match detail {
+            Some(detail) => format!("{text} ({detail})"),
+            None => text.to_string(),
+        }
+    }
+
+    pub fn clean_summary(self, moved: usize, kept: usize, size: &str) -> String {
+        match self {
+            Self::En => format!("{moved} moved ({size}), {kept} kept."),
+            Self::Fr => {
+                let moved = self.count(moved, ("", ""), ("déplacé", "déplacés"));
+                let kept = self.count(kept, ("", ""), ("gardé", "gardés"));
+                format!("{moved} ({size}), {kept}.")
+            }
+        }
+    }
+
+    pub fn interrupted(self) -> &'static str {
+        self.pick(
+            "Interrupted: the item in progress was finished and recorded, the others were not touched.",
+            "Interrompu : l'élément en cours a été terminé et noté, les autres n'ont pas été touchés.",
+        )
+    }
+
+    pub fn restore_hint(self) -> &'static str {
+        self.pick(
+            "Each moved item can be put back with: restore <item>",
+            "Chaque élément déplacé peut être remis en place avec : restore <élément>",
+        )
+    }
+
+    pub fn restored(self, path: &str) -> String {
+        match self {
+            Self::En => format!("Restored to {path}"),
+            Self::Fr => format!("Restauré à {path}"),
+        }
+    }
+
+    pub fn restore_error(self, error: &base::RestoreError) -> String {
+        use base::RestoreError;
+        let text = match (self, error) {
+            (Self::En, RestoreError::Missing) => "Nothing to restore for this item.",
+            (Self::Fr, RestoreError::Missing) => "Rien à restaurer pour cet élément.",
+            (Self::En, RestoreError::WouldOverwrite) => {
+                "A file is already at the original place. Nothing was overwritten."
+            }
+            (Self::Fr, RestoreError::WouldOverwrite) => {
+                "Un fichier occupe déjà l'emplacement d'origine. Rien n'a été écrasé."
+            }
+            (Self::En, RestoreError::NotIdentical) => {
+                "The file that came back does not match the receipt."
+            }
+            (Self::Fr, RestoreError::NotIdentical) => {
+                "Le fichier revenu ne correspond pas au reçu."
+            }
+            (Self::En, RestoreError::Altered) => "The receipt was altered. Nothing was restored.",
+            (Self::Fr, RestoreError::Altered) => "Le reçu a été modifié. Rien n'a été restauré.",
+            (Self::En, RestoreError::Unsealed) => {
+                "The receipt key is gone. Repeat the original path and the stored path with --origin and --destination."
+            }
+            (Self::Fr, RestoreError::Unsealed) => {
+                "La clé des reçus a disparu. Répétez le chemin d'origine et le chemin stocké avec --origin et --destination."
+            }
+            (Self::En, RestoreError::Refused) => {
+                "Refused: the paths do not match the receipt, or the place is outside what was accepted."
+            }
+            (Self::Fr, RestoreError::Refused) => {
+                "Refusé : les chemins ne correspondent pas au reçu, ou l'emplacement sort de ce qui était accepté."
+            }
+            (Self::En, RestoreError::Unconfirmed) => {
+                "The move of this item was not confirmed and the file was not found."
+            }
+            (Self::Fr, RestoreError::Unconfirmed) => {
+                "Le déplacement de cet élément n'a pas été confirmé et le fichier est introuvable."
+            }
+            (_, RestoreError::Io(io)) => {
+                return match self {
+                    Self::En => format!("Cannot restore: {io}"),
+                    Self::Fr => format!("Restauration impossible : {io}"),
+                };
+            }
+        };
+        text.to_string()
+    }
+
+    pub fn unknown_item(self, given: &str) -> String {
+        match self {
+            Self::En => format!("No item starts with {given} (give at least 8 characters)."),
+            Self::Fr => {
+                format!("Aucun élément ne commence par {given} (donnez au moins 8 caractères).")
+            }
+        }
+    }
+
+    pub fn ambiguous_item(self, given: &str) -> String {
+        match self {
+            Self::En => format!("Several items start with {given}. Give more characters."),
+            Self::Fr => {
+                format!("Plusieurs éléments commencent par {given}. Donnez plus de caractères.")
+            }
+        }
+    }
+
+    pub fn history_empty(self) -> &'static str {
+        self.pick("Nothing was done yet.", "Rien n'a encore été fait.")
+    }
+
+    pub fn rule_fields(self) -> [&'static str; 8] {
+        match self {
+            Self::En => [
+                "Name",
+                "System",
+                "Category",
+                "Risk",
+                "Status",
+                "Roots",
+                "Action",
+                "Apps to close",
+            ],
+            Self::Fr => [
+                "Nom",
+                "Système",
+                "Catégorie",
+                "Risque",
+                "Statut",
+                "Racines",
+                "Action",
+                "Apps à fermer",
+            ],
+        }
+    }
+
+    pub fn unknown_rule(self, id: &str) -> String {
+        match self {
+            Self::En => format!("No rule is named {id}."),
+            Self::Fr => format!("Aucune règle ne s'appelle {id}."),
+        }
+    }
+
+    pub fn rules_count(self, count: usize) -> String {
+        format!(
+            "{}.",
+            self.count(count, ("rule", "rules"), ("règle", "règles"))
+        )
+    }
+
+    pub fn setting_saved(self, key: &str, value: &str) -> String {
+        match self {
+            Self::En => format!("{key} = {value} (saved)"),
+            Self::Fr => format!("{key} = {value} (enregistré)"),
+        }
+    }
+
+    pub fn error_prefix(self) -> &'static str {
+        self.pick("Error", "Erreur")
+    }
+}
+
+pub struct HelpTexts {
+    pub scan: &'static str,
+    pub clean: &'static str,
+    pub restore: &'static str,
+    pub history: &'static str,
+    pub rules: &'static str,
+    pub config: &'static str,
+    pub json: &'static str,
+    pub lang: &'static str,
+    pub help: &'static str,
+    pub version: &'static str,
+    pub usage: &'static str,
+    pub commands: &'static str,
+    pub command_value: &'static str,
+    pub options: &'static str,
+    pub arguments: &'static str,
+    lang_code: Lang,
+}
+
+impl HelpTexts {
+    /// The help of one argument, by its id.
+    pub fn arg(&self, id: &str) -> Option<&'static str> {
+        let (en, fr) = match id {
+            "rules" => (
+                "Only this rule (repeatable).",
+                "Seulement cette règle (répétable).",
+            ),
+            "vault" => (
+                "Send the items to the vault instead of the trash.",
+                "Envoie les éléments au coffre plutôt qu'à la corbeille.",
+            ),
+            "items" => (
+                "Only this item, by the start of its id (repeatable).",
+                "Seulement cet élément, par le début de son identifiant (répétable).",
+            ),
+            "all" => ("Every item of the plan.", "Tous les éléments du plan."),
+            "apply" => (
+                "Really move the items. Without it, nothing is moved.",
+                "Déplace vraiment les éléments. Sans cette option, rien n'est déplacé.",
+            ),
+            "plan" => (
+                "Id of the plan already shown (at least 12 characters).",
+                "Identifiant du plan déjà affiché (au moins 12 caractères).",
+            ),
+            "yes" => (
+                "Confirm without a prompt. Needs --plan.",
+                "Confirme sans question. Demande --plan.",
+            ),
+            "item" => (
+                "The item, by the start of its id (at least 8 characters).",
+                "L'élément, par le début de son identifiant (au moins 8 caractères).",
+            ),
+            "origin" => (
+                "Original path, when the receipt key is gone.",
+                "Chemin d'origine, quand la clé des reçus a disparu.",
+            ),
+            "destination" => (
+                "Stored path, when the receipt key is gone.",
+                "Chemin stocké, quand la clé des reçus a disparu.",
+            ),
+            "limit" => ("Only the last lines.", "Seulement les dernières lignes."),
+            "all_systems" => (
+                "Rules of every system, not only this one.",
+                "Les règles de tous les systèmes, pas seulement celui-ci.",
+            ),
+            "rule" => ("The rule id.", "L'identifiant de la règle."),
+            "key" => (
+                "language, disposal, trash or retention-days.",
+                "language, disposal, trash ou retention-days.",
+            ),
+            "value" => ("The new value.", "La nouvelle valeur."),
+            _ => return None,
+        };
+        Some(self.lang_code.pick(en, fr))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Lang;
+
+    #[test]
+    fn the_locale_picks_french_or_english() {
+        assert_eq!(Lang::from_locale(None, None, Some("fr_FR.UTF-8")), Lang::Fr);
+        assert_eq!(
+            Lang::from_locale(Some("en_GB.UTF-8"), None, Some("fr_FR.UTF-8")),
+            Lang::En
+        );
+        assert_eq!(Lang::from_locale(Some(""), None, Some("fr_CA")), Lang::Fr);
+        assert_eq!(Lang::from_locale(None, None, None), Lang::En);
+    }
+
+    #[test]
+    fn sizes_use_decimal_units_and_the_local_separator() {
+        assert_eq!(Lang::En.size(999), "999 B");
+        assert_eq!(Lang::En.size(1_500_000), "1.5 MB");
+        assert_eq!(Lang::Fr.size(1_500_000), "1,5 Mo");
+        assert_eq!(Lang::Fr.size(2_000_000_000), "2,0 Go");
+    }
+
+    #[test]
+    fn counts_agree_with_their_noun() {
+        assert_eq!(
+            Lang::Fr.plan_line("abc", 1, "4 o"),
+            "Plan abc : 1 élément, 4 o"
+        );
+        assert_eq!(
+            Lang::En.plan_line("abc", 2, "4 B"),
+            "Plan abc: 2 items, 4 B"
+        );
+        assert_eq!(
+            Lang::Fr.clean_summary(1, 0, "4 o"),
+            "1 déplacé (4 o), 0 gardé."
+        );
+        assert_eq!(
+            Lang::Fr.confirm_summary(2, "8 o", false),
+            "2 éléments, 8 o, vers la corbeille."
+        );
+    }
+
+    #[test]
+    fn reasons_are_said_plainly_and_unknown_codes_stay() {
+        assert_eq!(
+            Lang::Fr.reason("app-unknown"),
+            "l'app qui l'utilise est peut-être ouverte"
+        );
+        assert_eq!(
+            Lang::En.reason("backup-failed: disk full"),
+            "the copy could not be made (disk full)"
+        );
+        assert_eq!(Lang::En.reason("symlink"), "symlink");
+    }
+}

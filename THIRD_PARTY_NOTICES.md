@@ -44,6 +44,12 @@ SOFTWARE.
 - rustix 1.1.6, license Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
   Unix move: open a directory without following links, then `renameat`.
 - objc2 0.6.5 and objc2-foundation 0.3.2, license MIT. macOS system trash.
+- clap 4.6.10 (with clap_derive), license MIT OR Apache-2.0. Reads the
+  command line of the `arkwren` program and prints its help.
+- ctrlc 3.5.4, license MIT OR Apache-2.0. Catches Ctrl+C so that a clean
+  finishes the item in progress, records it, and stops before the next one.
+- serde_json 1.0.157, license MIT OR Apache-2.0. Prints the `--json` output
+  of the command line (already used by `base`).
   The call returns the destination URL, which is checked before the plan
   continues.
 - trash 5.4.0, license MIT. Windows recycle bin. The call takes a path.

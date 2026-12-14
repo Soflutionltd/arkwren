@@ -1,0 +1,831 @@
+//! What each command does. The cleaning logic lives in `base`: this module
+//! chooses, asks, calls and prints.
+
+use std::io::{BufRead, IsTerminal, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
+
+use base::{
+    AppState, Candidate, DefaultDisposal, Disposal, EnvMap, ExecuteOptions, OsKind, Places, Plan,
+    Report, Rule, Settings,
+};
+use serde_json::{Value, json};
+
+use crate::args::{
+    CleanArgs, ConfigAction, HistoryArgs, Request, RestoreArgs, RulesAction, ScanArgs,
+};
+use crate::text::Lang;
+
+pub const OK: u8 = 0;
+pub const ERROR: u8 = 1;
+pub const USAGE: u8 = 2;
+pub const REFUSED: u8 = 3;
+pub const PARTIAL: u8 = 4;
+pub const INTERRUPTED: u8 = 130;
+
+/// The version of the JSON printed with `--json`. It changes only when a
+/// field is removed or changes meaning.
+pub const FORMAT_VERSION: u32 = 1;
+
+const SHORT_ID: usize = 12;
+const MIN_ITEM_PREFIX: usize = 8;
+const CONFIRM_CODE: usize = 6;
+
+pub enum Failure {
+    Error(String),
+    Usage(String),
+    Refused(String),
+}
+
+impl Failure {
+    fn code(&self) -> u8 {
+        match self {
+            Self::Error(_) => ERROR,
+            Self::Usage(_) => USAGE,
+            Self::Refused(_) => REFUSED,
+        }
+    }
+
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Error(_) => "error",
+            Self::Usage(_) => "usage",
+            Self::Refused(_) => "refused",
+        }
+    }
+
+    fn message(&self) -> &str {
+        match self {
+            Self::Error(text) | Self::Usage(text) | Self::Refused(text) => text,
+        }
+    }
+}
+
+/// What a command printed, and the exit code it ends with.
+pub struct Done {
+    pub code: u8,
+    pub json: Value,
+    pub text: Vec<String>,
+}
+
+pub struct Context {
+    pub lang: Lang,
+    pub os: OsKind,
+    pub env: EnvMap,
+}
+
+pub fn command_name(command: &Request) -> &'static str {
+    match command {
+        Request::Scan(_) => "scan",
+        Request::Clean(_) => "clean",
+        Request::Restore(_) => "restore",
+        Request::History(_) => "history",
+        Request::Rules { .. } => "rules",
+        Request::Config { .. } => "config",
+    }
+}
+
+/// Run one command and print its result. Returns the exit code.
+pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
+    let name = command_name(command);
+    let outcome = match command {
+        Request::Scan(args) => scan(context, args),
+        Request::Clean(args) => clean(context, args, json),
+        Request::Restore(args) => restore(context, args),
+        Request::History(args) => history(context, args),
+        Request::Rules { action } => rules(context, action),
+        Request::Config { action } => config(context, action),
+    };
+    match outcome {
+        Ok(done) => {
+            if json {
+                print_json(name, true, done.json);
+            } else {
+                let mut out = std::io::stdout().lock();
+                for line in &done.text {
+                    // A closed output (`| head`) is not a failure of the command.
+                    if writeln!(out, "{line}").is_err() {
+                        break;
+                    }
+                }
+            }
+            done.code
+        }
+        Err(failure) => {
+            if json {
+                print_json(
+                    name,
+                    false,
+                    json!({"error": {"kind": failure.kind(), "message": failure.message()}}),
+                );
+            } else {
+                eprintln!("{}: {}", context.lang.error_prefix(), failure.message());
+            }
+            failure.code()
+        }
+    }
+}
+
+fn print_json(command: &str, ok: bool, body: Value) {
+    let mut object = json!({"formatVersion": FORMAT_VERSION, "command": command, "ok": ok});
+    if let (Some(target), Value::Object(fields)) = (object.as_object_mut(), body) {
+        target.extend(fields);
+    }
+    println!("{object}");
+}
+
+struct Loaded {
+    places: Places,
+    settings: Settings,
+    home: String,
+}
+
+fn load(context: &Context) -> Result<Loaded, Failure> {
+    let places = base::places(context.os, &context.env)
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    let settings = base::load_settings(&places.settings_file)
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    let home = context
+        .env
+        .get("HOME")
+        .ok_or_else(|| Failure::Error("HOME is missing".to_string()))?
+        .to_string();
+    Ok(Loaded {
+        places,
+        settings,
+        home,
+    })
+}
+
+fn platform(os: OsKind) -> &'static str {
+    match os {
+        OsKind::Macos => "darwin",
+        OsKind::Linux => "linux",
+        OsKind::Windows => "win32",
+    }
+}
+
+fn bundled() -> Result<Vec<Rule>, Failure> {
+    base::bundled_rules().map_err(Failure::Error)
+}
+
+fn labels(lang: Lang) -> Result<std::collections::BTreeMap<String, base::RuleLabel>, Failure> {
+    base::rule_labels(lang.code()).map_err(Failure::Error)
+}
+
+fn rule_name(labels: &std::collections::BTreeMap<String, base::RuleLabel>, id: &str) -> String {
+    labels
+        .get(id)
+        .map_or_else(|| id.to_string(), |label| label.name.clone())
+}
+
+fn short(id: &str) -> &str {
+    &id[..id.len().min(SHORT_ID)]
+}
+
+/// Scan with the bundled rules, or only the named ones, then set the vault
+/// as destination when asked or when the settings say so.
+fn build_plan(
+    context: &Context,
+    loaded: &Loaded,
+    args: &ScanArgs,
+) -> Result<(Plan, bool), Failure> {
+    let mut rules = bundled()?;
+    if !args.rules.is_empty() {
+        for wanted in &args.rules {
+            if !rules.iter().any(|rule| rule.id == *wanted) {
+                return Err(Failure::Usage(context.lang.unknown_rule(wanted)));
+            }
+        }
+        rules.retain(|rule| args.rules.contains(&rule.id));
+    }
+    let mut plan = base::scan_rules(
+        &rules,
+        &context.env,
+        &loaded.places.exclusions_file,
+        SystemTime::now(),
+    )
+    .map_err(|error| Failure::Error(error.to_string()))?;
+    let vault = args.vault || loaded.settings.disposal == DefaultDisposal::Vault;
+    if vault {
+        let ids: Vec<String> = plan
+            .candidates()
+            .iter()
+            .filter(|candidate| candidate.disposal != Disposal::Native)
+            .map(|candidate| candidate.id.clone())
+            .collect();
+        for id in ids {
+            plan.set_disposal(&id, Disposal::Vault)
+                .map_err(|error| Failure::Error(format!("{error:?}")))?;
+        }
+    }
+    Ok((plan, vault))
+}
+
+fn candidate_json(
+    candidate: &Candidate,
+    labels: &std::collections::BTreeMap<String, base::RuleLabel>,
+) -> Value {
+    json!({
+        "item": candidate.code(),
+        "rule": candidate.rule,
+        "ruleName": rule_name(labels, &candidate.rule),
+        "path": candidate.path,
+        "tool": candidate.tool,
+        "bytes": candidate.bytes,
+        "directory": candidate.directory,
+        "suggested": candidate.suggested,
+        "risk": candidate.risk,
+        "category": candidate.category,
+        "disposal": disposal_name(candidate.disposal),
+        "requiresClosed": candidate.requires_closed,
+    })
+}
+
+fn disposal_name(disposal: Disposal) -> &'static str {
+    match disposal {
+        Disposal::Trash => "trash",
+        Disposal::Vault => "vault",
+        Disposal::Permanent => "permanent",
+        Disposal::Native => "native",
+    }
+}
+
+fn scan(context: &Context, args: &ScanArgs) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    let (plan, _) = build_plan(context, &loaded, args)?;
+    let labels = labels(lang)?;
+    let total: u64 = plan
+        .candidates()
+        .iter()
+        .map(|candidate| candidate.bytes)
+        .sum();
+    let mut text = Vec::new();
+    if plan.candidates().is_empty() {
+        text.push(lang.nothing_found().to_string());
+    } else {
+        text.push(lang.plan_line(
+            short(&plan.fingerprint()),
+            plan.candidates().len(),
+            &lang.size(total),
+        ));
+        text.extend(table(lang, plan.candidates(), &labels));
+        text.push(lang.suggested_mark().to_string());
+    }
+    Ok(Done {
+        code: OK,
+        json: json!({
+            "planId": plan.fingerprint(),
+            "expiresAt": unix_seconds(plan.expires_at),
+            "totalBytes": total,
+            "candidates": plan
+                .candidates()
+                .iter()
+                .map(|candidate| candidate_json(candidate, &labels))
+                .collect::<Vec<_>>(),
+        }),
+        text,
+    })
+}
+
+fn table(
+    lang: Lang,
+    candidates: &[Candidate],
+    labels: &std::collections::BTreeMap<String, base::RuleLabel>,
+) -> Vec<String> {
+    let [item, size, rule, path] = lang.columns();
+    let mut lines = vec![format!("  {item:<13} {size:>10}  {rule:<28} {path}")];
+    for candidate in candidates {
+        let mark = if candidate.suggested { '*' } else { ' ' };
+        let place = match (&candidate.path, &candidate.tool) {
+            (Some(path), _) => path.clone(),
+            (None, Some(tool)) => lang.separate_tool(tool),
+            (None, None) => String::new(),
+        };
+        let mut name = rule_name(labels, &candidate.rule);
+        if name.chars().count() > 28 {
+            name = name.chars().take(27).collect::<String>() + "…";
+        }
+        lines.push(format!(
+            "{mark} {:<13} {:>10}  {name:<28} {place}",
+            short(&candidate.code()),
+            lang.size(candidate.bytes),
+        ));
+    }
+    lines
+}
+
+fn select(context: &Context, plan: &Plan, args: &CleanArgs) -> Result<Vec<String>, Failure> {
+    let eligible: Vec<&Candidate> = plan
+        .candidates()
+        .iter()
+        .filter(|candidate| candidate.disposal != Disposal::Native)
+        .collect();
+    if !args.items.is_empty() {
+        let mut chosen: Vec<String> = Vec::new();
+        for given in &args.items {
+            if given.len() < MIN_ITEM_PREFIX {
+                return Err(Failure::Usage(context.lang.unknown_item(given)));
+            }
+            let found: Vec<&&Candidate> = eligible
+                .iter()
+                .filter(|candidate| candidate.code().starts_with(given.as_str()))
+                .collect();
+            match found.as_slice() {
+                [] => return Err(Failure::Usage(context.lang.unknown_item(given))),
+                [one] => {
+                    if !chosen.contains(&one.id) {
+                        chosen.push(one.id.clone());
+                    }
+                }
+                _ => return Err(Failure::Usage(context.lang.ambiguous_item(given))),
+            }
+        }
+        return Ok(chosen);
+    }
+    Ok(eligible
+        .into_iter()
+        .filter(|candidate| args.all || !args.scan.rules.is_empty() || candidate.suggested)
+        .map(|candidate| candidate.id.clone())
+        .collect())
+}
+
+fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    let (mut plan, vault) = build_plan(context, &loaded, &args.scan)?;
+    let labels = labels(lang)?;
+    let fingerprint = plan.fingerprint();
+    let selection = select(context, &plan, args)?;
+    if selection.is_empty() {
+        return Ok(Done {
+            code: OK,
+            json: json!({"planId": fingerprint, "selected": 0, "entries": []}),
+            text: vec![lang.nothing_selected().to_string()],
+        });
+    }
+    let size: u64 = plan
+        .candidates()
+        .iter()
+        .filter(|candidate| selection.contains(&candidate.id))
+        .map(|candidate| candidate.bytes)
+        .sum();
+    if let Some(given) = &args.plan {
+        if given.len() < SHORT_ID {
+            return Err(Failure::Usage(lang.plan_id_too_short().to_string()));
+        }
+        if !fingerprint.starts_with(given.as_str()) {
+            return Err(Failure::Refused(
+                lang.plan_changed(given, short(&fingerprint)),
+            ));
+        }
+    }
+    let exclusions = base::read_exclusions(&loaded.places.exclusions_file)
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    let exclusion_refs: Vec<&str> = exclusions.iter().map(String::as_str).collect();
+    let trash_dir = if loaded.settings.system_trash {
+        &loaded.places.system_trash
+    } else {
+        &loaded.places.folder_trash
+    };
+    // Telling whether an app is open arrives with the rest of `base` (step 4):
+    // until then, items that need an app closed are kept.
+    let app_state = |_: &str| AppState::Unknown;
+    let mut options = ExecuteOptions {
+        simulate: !args.apply,
+        now: SystemTime::now(),
+        home: &loaded.home,
+        exclusions: &exclusion_refs,
+        trash_dir,
+        system_trash: loaded.settings.system_trash,
+        vault_dir: &loaded.places.vault,
+        journal_path: &loaded.places.journal,
+        permanent_confirmed: false,
+        retention: Duration::from_secs(u64::from(loaded.settings.retention_days) * 86_400),
+        app_state: &app_state,
+    };
+    let token = plan
+        .issue_token(&selection)
+        .map_err(|error| Failure::Error(format!("{error:?}")))?;
+    if !args.apply {
+        let report = base::execute(&mut plan, &token, &selection, &options)
+            .map_err(|error| Failure::Error(error.to_string()))?;
+        let mut done = report_done(lang, &fingerprint, &report, &labels, vault);
+        done.text.push(lang.simulation_done(short(&fingerprint)));
+        return Ok(done);
+    }
+    if !args.yes {
+        if !std::io::stdin().is_terminal() {
+            return Err(Failure::Refused(lang.needs_plan_and_yes().to_string()));
+        }
+        let code = &fingerprint[..CONFIRM_CODE];
+        let summary = lang.confirm_summary(selection.len(), &lang.size(size), vault);
+        if !confirmed(lang, &summary, code, json) {
+            return Err(Failure::Refused(lang.cancelled().to_string()));
+        }
+    }
+    let interrupt = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupt);
+    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    options.now = SystemTime::now();
+    let report = base::execute_until(&mut plan, &token, &selection, &options, &|| {
+        interrupt.load(Ordering::SeqCst)
+    })
+    .map_err(|error| Failure::Error(error.to_string()))?;
+    let mut done = report_done(lang, &fingerprint, &report, &labels, vault);
+    if report.interrupted {
+        done.text.push(lang.interrupted().to_string());
+    }
+    if report.entries.iter().any(|entry| entry.result == "moved") {
+        done.text.push(lang.restore_hint().to_string());
+    }
+    Ok(done)
+}
+
+/// Ask for the code on the terminal. An empty answer, an error or any other
+/// text is a no.
+fn confirmed(lang: Lang, summary: &str, code: &str, json: bool) -> bool {
+    let mut prompt_out: Box<dyn Write> = if json {
+        Box::new(std::io::stderr())
+    } else {
+        Box::new(std::io::stdout())
+    };
+    if writeln!(prompt_out, "{summary}").is_err()
+        || write!(prompt_out, "{}", lang.confirm_prompt(code)).is_err()
+        || prompt_out.flush().is_err()
+    {
+        return false;
+    }
+    let mut answer = String::new();
+    match std::io::stdin().lock().read_line(&mut answer) {
+        Ok(0) | Err(_) => false,
+        Ok(_) => answer.trim().eq_ignore_ascii_case(code),
+    }
+}
+
+fn report_done(
+    lang: Lang,
+    plan_id: &str,
+    report: &Report,
+    labels: &std::collections::BTreeMap<String, base::RuleLabel>,
+    vault: bool,
+) -> Done {
+    let mut text = Vec::new();
+    let mut moved = 0;
+    let mut kept = 0;
+    let mut moved_bytes = 0;
+    for entry in &report.entries {
+        match entry.result.as_str() {
+            "moved" | "deleted" => {
+                moved += 1;
+                moved_bytes += entry.bytes;
+            }
+            "simulated" => {}
+            _ => kept += 1,
+        }
+        let reason = entry
+            .reason
+            .as_deref()
+            .map(|reason| format!(" ({})", lang.reason(reason)))
+            .unwrap_or_default();
+        text.push(format!(
+            "  {:<13} {:<16} {}{reason}",
+            short(&entry.id),
+            lang.result(&entry.result),
+            entry.path,
+        ));
+    }
+    if report
+        .entries
+        .iter()
+        .any(|entry| entry.result != "simulated")
+    {
+        text.push(lang.clean_summary(moved, kept, &lang.size(moved_bytes)));
+    }
+    let code = if report.interrupted {
+        INTERRUPTED
+    } else if report.stopped {
+        ERROR
+    } else if kept > 0 {
+        PARTIAL
+    } else {
+        OK
+    };
+    Done {
+        code,
+        json: json!({
+            "planId": plan_id,
+            "destination": if vault { "vault" } else { "trash" },
+            "interrupted": report.interrupted,
+            "stopped": report.stopped,
+            "entries": report
+                .entries
+                .iter()
+                .map(|entry| json!({
+                    "id": entry.id,
+                    "rule": entry.rule,
+                    "ruleName": rule_name(labels, &entry.rule),
+                    "path": entry.path,
+                    "bytes": entry.bytes,
+                    "result": entry.result,
+                    "reason": entry.reason,
+                    "destination": entry.destination,
+                }))
+                .collect::<Vec<_>>(),
+        }),
+        text,
+    }
+}
+
+fn restore(context: &Context, args: &RestoreArgs) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    if args.item.len() < MIN_ITEM_PREFIX {
+        return Err(Failure::Usage(lang.unknown_item(&args.item)));
+    }
+    let past =
+        base::history(&loaded.places.journal).map_err(|error| Failure::Error(error.to_string()))?;
+    let mut ids: Vec<&str> = past
+        .iter()
+        .filter(|item| item.entry.destination.is_some())
+        .filter(|item| matches!(item.entry.result.as_str(), "moved" | "aborted"))
+        .map(|item| item.entry.id.as_str())
+        .filter(|id| id.starts_with(args.item.as_str()))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let id = match ids.as_slice() {
+        [] => return Err(Failure::Usage(lang.unknown_item(&args.item))),
+        [one] => (*one).to_string(),
+        _ => return Err(Failure::Usage(lang.ambiguous_item(&args.item))),
+    };
+    let result = match (&args.origin, &args.destination) {
+        (Some(origin), Some(destination)) => base::restore_acknowledged(
+            &loaded.places.journal,
+            &id,
+            origin,
+            destination,
+            &loaded.home,
+        ),
+        _ => base::restore(&loaded.places.journal, &id, &loaded.home),
+    };
+    match result {
+        Ok(entry) => {
+            let mut text = vec![lang.restored(&entry.path)];
+            if let Some(reason) = &entry.reason {
+                text.push(lang.reason(reason));
+            }
+            Ok(Done {
+                code: OK,
+                json: json!({
+                    "id": entry.id,
+                    "path": entry.path,
+                    "result": entry.result,
+                    "reason": entry.reason,
+                }),
+                text,
+            })
+        }
+        Err(error) => {
+            let message = lang.restore_error(&error);
+            Err(match error {
+                base::RestoreError::Io(_)
+                | base::RestoreError::Missing
+                | base::RestoreError::Unconfirmed
+                | base::RestoreError::NotIdentical => Failure::Error(message),
+                base::RestoreError::WouldOverwrite
+                | base::RestoreError::Altered
+                | base::RestoreError::Unsealed
+                | base::RestoreError::Refused => Failure::Refused(message),
+            })
+        }
+    }
+}
+
+fn history(context: &Context, args: &HistoryArgs) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    let mut past: Vec<base::HistoryEntry> = base::history(&loaded.places.journal)
+        .map_err(|error| Failure::Error(error.to_string()))?
+        .into_iter()
+        .filter(|item| item.entry.result != "simulated")
+        .collect();
+    if let Some(limit) = args.limit {
+        let skip = past.len().saturating_sub(limit);
+        past.drain(..skip);
+    }
+    let mut text = Vec::new();
+    if past.is_empty() {
+        text.push(lang.history_empty().to_string());
+    }
+    for item in &past {
+        let reason = item
+            .entry
+            .reason
+            .as_deref()
+            .map(|reason| format!(" ({})", lang.reason(reason)))
+            .unwrap_or_default();
+        text.push(format!(
+            "{}  {:<16} {:<13} {:>10}  {}{reason}",
+            utc_minute(item.at),
+            lang.result(&item.entry.result),
+            short(&item.entry.id),
+            lang.size(item.entry.bytes),
+            item.entry.path,
+        ));
+    }
+    Ok(Done {
+        code: OK,
+        json: json!({
+            "entries": past
+                .iter()
+                .map(|item| json!({
+                    "at": item.at,
+                    "id": item.entry.id,
+                    "rule": item.entry.rule,
+                    "path": item.entry.path,
+                    "bytes": item.entry.bytes,
+                    "disposal": item.entry.disposal,
+                    "result": item.entry.result,
+                    "reason": item.entry.reason,
+                    "destination": item.entry.destination,
+                }))
+                .collect::<Vec<_>>(),
+        }),
+        text,
+    })
+}
+
+fn rules(context: &Context, action: &RulesAction) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let all = bundled()?;
+    let labels = labels(lang)?;
+    match action {
+        RulesAction::List { all_systems } => {
+            let shown: Vec<&Rule> = all
+                .iter()
+                .filter(|rule| *all_systems || rule.platform == platform(context.os))
+                .collect();
+            let mut text: Vec<String> = shown
+                .iter()
+                .map(|rule| format!("{:<44} {}", rule.id, rule_name(&labels, &rule.id)))
+                .collect();
+            text.push(lang.rules_count(shown.len()));
+            Ok(Done {
+                code: OK,
+                json: json!({
+                    "rules": shown
+                        .iter()
+                        .map(|rule| json!({
+                            "id": rule.id,
+                            "name": rule_name(&labels, &rule.id),
+                            "platform": rule.platform,
+                            "category": rule.category,
+                            "status": rule.evidence.status,
+                        }))
+                        .collect::<Vec<_>>(),
+                }),
+                text,
+            })
+        }
+        RulesAction::Show { rule } => {
+            let Some(found) = all.iter().find(|candidate| candidate.id == *rule) else {
+                return Err(Failure::Usage(lang.unknown_rule(rule)));
+            };
+            let action = serde_json::to_value(&found.action)
+                .map_err(|error| Failure::Error(error.to_string()))?;
+            let action_text = action
+                .get("kind")
+                .and_then(Value::as_str)
+                .map_or_else(|| action.to_string(), ToOwned::to_owned);
+            let [
+                name,
+                system,
+                category,
+                risk,
+                status,
+                roots,
+                action_label,
+                close,
+            ] = lang.rule_fields();
+            let mut text = vec![
+                found.id.clone(),
+                format!("  {name}: {}", rule_name(&labels, &found.id)),
+                format!("  {system}: {}", found.platform),
+                format!("  {category}: {}", found.category),
+                format!("  {risk}: {}", found.risk),
+                format!("  {status}: {}", found.evidence.status),
+                format!("  {action_label}: {action_text}"),
+                format!("  {roots}:"),
+            ];
+            text.extend(found.roots.iter().map(|root| format!("    {root}")));
+            if !found.requires_closed.is_empty() {
+                text.push(format!("  {close}: {}", found.requires_closed.join(", ")));
+            }
+            let rule_json =
+                serde_json::to_value(found).map_err(|error| Failure::Error(error.to_string()))?;
+            Ok(Done {
+                code: OK,
+                json: json!({"rule": rule_json, "name": rule_name(&labels, &found.id)}),
+                text,
+            })
+        }
+    }
+}
+
+fn config(context: &Context, action: &ConfigAction) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    match action {
+        ConfigAction::Show => {
+            let mut values = serde_json::Map::new();
+            let mut text = Vec::new();
+            for key in base::SETTING_KEYS {
+                let value = loaded
+                    .settings
+                    .value(key)
+                    .map_err(|error| Failure::Error(error.to_string()))?;
+                text.push(format!("{key} = {value}"));
+                values.insert((*key).to_string(), Value::String(value));
+            }
+            text.push(format!("# {}", loaded.places.settings_file.display()));
+            Ok(Done {
+                code: OK,
+                json: json!({
+                    "settings": values,
+                    "settingsFile": loaded.places.settings_file,
+                    "dataDir": loaded.places.data_dir,
+                }),
+                text,
+            })
+        }
+        ConfigAction::Set { key, value } => {
+            let mut settings = loaded.settings;
+            settings.set(key, value).map_err(|error| match error {
+                base::SettingsError::UnknownKey(_) | base::SettingsError::BadValue { .. } => {
+                    Failure::Usage(error.to_string())
+                }
+                other => Failure::Error(other.to_string()),
+            })?;
+            base::save_settings(&loaded.places.settings_file, &settings)
+                .map_err(|error| Failure::Error(error.to_string()))?;
+            Ok(Done {
+                code: OK,
+                json: json!({"key": key, "value": value}),
+                text: vec![lang.setting_saved(key, value)],
+            })
+        }
+    }
+}
+
+fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+/// `YYYY-MM-DD HH:MM UTC` from seconds since the Unix epoch.
+fn utc_minute(seconds: u64) -> String {
+    let days = seconds / 86_400;
+    let rest = seconds % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
+        rest / 3600,
+        (rest % 3600) / 60
+    )
+}
+
+/// Gregorian date of a day count since 1970-01-01 (Howard Hinnant's
+/// `civil_from_days`, public domain).
+fn civil_from_days(days: u64) -> (u64, u64, u64) {
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + u64::from(month <= 2);
+    (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_are_written_in_utc() {
+        assert_eq!(utc_minute(0), "1970-01-01 00:00 UTC");
+        assert_eq!(utc_minute(951_782_400), "2000-02-29 00:00 UTC");
+        assert_eq!(utc_minute(1_797_224_282), "2026-12-14 04:58 UTC");
+    }
+}

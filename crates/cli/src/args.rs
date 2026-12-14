@@ -1,0 +1,212 @@
+//! The command line, as clap reads it. Help texts are set in the chosen
+//! language by `localized`.
+
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+
+use crate::text::Lang;
+
+#[derive(Debug, Parser)]
+#[command(name = env!("CARGO_BIN_NAME"), version)]
+pub struct Cli {
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[arg(long, global = true, value_enum)]
+    pub lang: Option<LangArg>,
+    #[command(subcommand)]
+    pub command: Request,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum LangArg {
+    Fr,
+    En,
+}
+
+impl From<LangArg> for Lang {
+    fn from(value: LangArg) -> Self {
+        match value {
+            LangArg::Fr => Self::Fr,
+            LangArg::En => Self::En,
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Request {
+    Scan(ScanArgs),
+    Clean(CleanArgs),
+    Restore(RestoreArgs),
+    History(HistoryArgs),
+    Rules {
+        #[command(subcommand)]
+        action: RulesAction,
+    },
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct ScanArgs {
+    /// Only this rule (repeatable).
+    #[arg(long = "rule", value_name = "RULE")]
+    pub rules: Vec<String>,
+    /// Plan for the vault instead of the trash.
+    #[arg(long)]
+    pub vault: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CleanArgs {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    /// Only this item, by the start of its id (repeatable).
+    #[arg(long = "item", value_name = "ITEM")]
+    pub items: Vec<String>,
+    /// Every item of the plan.
+    #[arg(long, conflicts_with = "items")]
+    pub all: bool,
+    /// Really move the items. Without it, the command only simulates.
+    #[arg(long)]
+    pub apply: bool,
+    /// Id of the plan already shown (at least 12 characters).
+    #[arg(long, value_name = "PLAN", requires = "apply")]
+    pub plan: Option<String>,
+    /// Confirm without a prompt. Needs --plan.
+    #[arg(long, requires = "plan")]
+    pub yes: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct RestoreArgs {
+    /// The item, by the start of its id (at least 8 characters).
+    pub item: String,
+    /// Original path, when the receipt key is gone.
+    #[arg(long, requires = "destination")]
+    pub origin: Option<String>,
+    /// Stored path, when the receipt key is gone.
+    #[arg(long, requires = "origin")]
+    pub destination: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct HistoryArgs {
+    /// Only the last lines.
+    #[arg(long)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RulesAction {
+    List {
+        /// Rules of every system, not only this one.
+        #[arg(long)]
+        all_systems: bool,
+    },
+    Show {
+        rule: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigAction {
+    Show,
+    Set { key: String, value: String },
+}
+
+/// The clap command with its descriptions and headings in `lang`.
+pub fn localized(lang: Lang) -> clap::Command {
+    let help = lang.help_texts();
+    let command = Cli::command()
+        .disable_help_subcommand(true)
+        .disable_help_flag(true)
+        .disable_version_flag(true)
+        .arg(
+            clap::Arg::new("help")
+                .short('h')
+                .long("help")
+                .global(true)
+                .action(clap::ArgAction::Help)
+                .help(help.help),
+        )
+        .arg(
+            clap::Arg::new("version")
+                .short('V')
+                .long("version")
+                .action(clap::ArgAction::Version)
+                .help(help.version),
+        );
+    headings(command, &help)
+        .about(lang.about())
+        .mut_arg("json", |arg| arg.help(help.json))
+        .mut_arg("lang", |arg| arg.help(help.lang).hide_possible_values(true))
+        .mut_subcommand("scan", |command| command.about(help.scan))
+        .mut_subcommand("clean", |command| command.about(help.clean))
+        .mut_subcommand("restore", |command| command.about(help.restore))
+        .mut_subcommand("history", |command| command.about(help.history))
+        .mut_subcommand("rules", |command| command.about(help.rules))
+        .mut_subcommand("config", |command| command.about(help.config))
+}
+
+/// Headings and the usage line in the chosen language, at every level.
+fn headings(command: clap::Command, help: &crate::text::HelpTexts) -> clap::Command {
+    let names: Vec<String> = command
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_string())
+        .collect();
+    let mut command = command
+        .help_template(format!(
+            "{{about-with-newline}}\n{} {{usage}}\n\n{{all-args}}{{after-help}}",
+            help.usage
+        ))
+        .subcommand_help_heading(help.commands)
+        .subcommand_value_name(help.command_value)
+        .mut_args(|arg| {
+            let arg = match help.arg(arg.get_id().as_str()) {
+                Some(text) => arg.help(text),
+                None => arg,
+            };
+            if arg.is_positional() {
+                arg.help_heading(help.arguments)
+            } else {
+                arg.help_heading(help.options)
+            }
+        });
+    for name in names {
+        command = command.mut_subcommand(name, |sub| headings(sub, help));
+    }
+    command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::FromArgMatches;
+
+    fn parse(words: &[&str]) -> Result<Cli, clap::Error> {
+        let matches = localized(Lang::En).try_get_matches_from(words)?;
+        Cli::from_arg_matches(&matches)
+    }
+
+    #[test]
+    fn the_command_line_is_consistent() {
+        localized(Lang::Fr).debug_assert();
+        localized(Lang::En).debug_assert();
+    }
+
+    #[test]
+    fn yes_needs_a_plan_and_a_plan_needs_apply() {
+        assert!(parse(&["x", "clean", "--apply", "--yes"]).is_err());
+        assert!(parse(&["x", "clean", "--plan", "abcdefabcdef"]).is_err());
+        assert!(parse(&["x", "clean", "--apply", "--plan", "abcdefabcdef", "--yes"]).is_ok());
+        assert!(parse(&["x", "clean", "--all", "--item", "abcd1234"]).is_err());
+    }
+
+    #[test]
+    fn json_and_lang_are_accepted_after_the_subcommand() {
+        let cli = parse(&["x", "history", "--json", "--lang", "fr"]).expect("parse");
+        assert!(cli.json);
+        assert_eq!(cli.lang, Some(LangArg::Fr));
+    }
+}
