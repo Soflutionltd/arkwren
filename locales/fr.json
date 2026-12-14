@@ -1047,10 +1047,6 @@
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Thorium"
   },
-  "linux.database.vivaldi": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Vivaldi"
-  },
   "linux.database.vs-code": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "VS Code"

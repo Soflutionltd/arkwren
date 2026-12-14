@@ -1,6 +1,6 @@
 {
   "commit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00",
-  "kept": 470,
+  "kept": 469,
   "skipped": [
     {
       "detail": "${APP_SUPPORT}/Bitwarden/Cache/Cache_Data: expanded scope is denied or sensitive",
@@ -309,6 +309,14 @@
     {
       "detail": "no usable root",
       "id": "linux.database.brave"
+    },
+    {
+      "detail": "${CONFIG}/vivaldi: expanded scope is denied or sensitive",
+      "id": "linux.database.vivaldi"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.vivaldi"
     },
     {
       "detail": "${CONFIG}/chromium: expanded scope is denied or sensitive",
