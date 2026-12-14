@@ -431,18 +431,6 @@
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "waterfox"
   },
-  "darwin.database.arc": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Arc"
-  },
-  "darwin.database.brave": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Brave"
-  },
-  "darwin.database.chromium": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Chromium"
-  },
   "darwin.database.cromite": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Cromite"
@@ -459,21 +447,9 @@
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Figma"
   },
-  "darwin.database.firefox": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Firefox"
-  },
-  "darwin.database.google-chrome": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Google Chrome"
-  },
   "darwin.database.helium": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Helium"
-  },
-  "darwin.database.microsoft-edge": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Microsoft Edge"
   },
   "darwin.database.microsoft-teams": {
     "description": "Imported, not verified. Nothing is preselected.",
@@ -498,14 +474,6 @@
   "darwin.database.thorium": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Thorium"
-  },
-  "darwin.database.thunderbird": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Thunderbird"
-  },
-  "darwin.database.vivaldi": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Vivaldi"
   },
   "darwin.database.vs-code": {
     "description": "Imported, not verified. Nothing is preselected.",
@@ -1747,22 +1715,6 @@
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "waterfox"
   },
-  "win32.database.arc": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Arc"
-  },
-  "win32.database.brave": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Brave"
-  },
-  "win32.database.chromium": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Chromium"
-  },
-  "win32.database.cromite": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Cromite"
-  },
   "win32.database.cursor-ide": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Cursor IDE"
@@ -1774,18 +1726,6 @@
   "win32.database.figma": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Figma"
-  },
-  "win32.database.google-chrome": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Google Chrome"
-  },
-  "win32.database.helium": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Helium"
-  },
-  "win32.database.microsoft-edge": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Microsoft Edge"
   },
   "win32.database.microsoft-teams": {
     "description": "Imported, not verified. Nothing is preselected.",
@@ -1806,18 +1746,6 @@
   "win32.database.slack": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Slack"
-  },
-  "win32.database.supermium": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Supermium"
-  },
-  "win32.database.thorium": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Thorium"
-  },
-  "win32.database.vivaldi": {
-    "description": "Imported, not verified. Nothing is preselected.",
-    "name": "Vivaldi"
   },
   "win32.database.vs-code": {
     "description": "Imported, not verified. Nothing is preselected.",

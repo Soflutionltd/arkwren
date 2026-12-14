@@ -431,18 +431,6 @@
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "waterfox"
   },
-  "darwin.database.arc": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Arc"
-  },
-  "darwin.database.brave": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Brave"
-  },
-  "darwin.database.chromium": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Chromium"
-  },
   "darwin.database.cromite": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Cromite"
@@ -459,21 +447,9 @@
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Figma"
   },
-  "darwin.database.firefox": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Firefox"
-  },
-  "darwin.database.google-chrome": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Google Chrome"
-  },
   "darwin.database.helium": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Helium"
-  },
-  "darwin.database.microsoft-edge": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Microsoft Edge"
   },
   "darwin.database.microsoft-teams": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
@@ -498,14 +474,6 @@
   "darwin.database.thorium": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Thorium"
-  },
-  "darwin.database.thunderbird": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Thunderbird"
-  },
-  "darwin.database.vivaldi": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Vivaldi"
   },
   "darwin.database.vs-code": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
@@ -1747,22 +1715,6 @@
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "waterfox"
   },
-  "win32.database.arc": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Arc"
-  },
-  "win32.database.brave": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Brave"
-  },
-  "win32.database.chromium": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Chromium"
-  },
-  "win32.database.cromite": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Cromite"
-  },
   "win32.database.cursor-ide": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Cursor IDE"
@@ -1774,18 +1726,6 @@
   "win32.database.figma": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Figma"
-  },
-  "win32.database.google-chrome": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Google Chrome"
-  },
-  "win32.database.helium": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Helium"
-  },
-  "win32.database.microsoft-edge": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Microsoft Edge"
   },
   "win32.database.microsoft-teams": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
@@ -1806,18 +1746,6 @@
   "win32.database.slack": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Slack"
-  },
-  "win32.database.supermium": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Supermium"
-  },
-  "win32.database.thorium": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Thorium"
-  },
-  "win32.database.vivaldi": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Vivaldi"
   },
   "win32.database.vs-code": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
