@@ -163,7 +163,7 @@ pub fn app_permissions(root: &Path, home: &Path) -> (Vec<AppPermission>, Vec<Unr
             continue;
         }
         match read_one(&source) {
-            Ok(mut rows) => found.append(&mut rows),
+            Ok(rows) => found.extend(rows),
             Err(reason) => unreadable.push(Unreadable { source, reason }),
         }
     }
