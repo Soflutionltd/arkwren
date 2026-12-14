@@ -26,9 +26,47 @@ pub fn bundled_rules() -> Result<Vec<Rule>, String> {
     Ok(rules)
 }
 
+/// The name and description shown for a rule, in one language.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct RuleLabel {
+    pub name: String,
+    pub description: String,
+}
+
+static LABELS_EN: &str = include_str!("../../../../locales/en.json");
+static LABELS_FR: &str = include_str!("../../../../locales/fr.json");
+
+/// Labels of the bundled rules, by rule id. `language` is `fr` or `en`;
+/// any other value is refused.
+pub fn rule_labels(
+    language: &str,
+) -> Result<std::collections::BTreeMap<String, RuleLabel>, String> {
+    let text = match language {
+        "en" => LABELS_EN,
+        "fr" => LABELS_FR,
+        other => return Err(format!("no rule labels for language {other:?}")),
+    };
+    serde_json::from_str(text).map_err(|error| format!("rule labels ({language}): {error}"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::bundled_rules;
+    use super::{bundled_rules, rule_labels};
+
+    #[test]
+    fn every_bundled_rule_has_a_label_in_both_languages() {
+        let rules = bundled_rules().expect("bundled rules");
+        for language in ["en", "fr"] {
+            let labels = rule_labels(language).expect("labels");
+            for rule in &rules {
+                let label = labels.get(&rule.id).unwrap_or_else(|| {
+                    panic!("{} has no {language} label", rule.id);
+                });
+                assert!(!label.name.is_empty(), "{}", rule.id);
+            }
+        }
+        assert!(rule_labels("de").is_err());
+    }
 
     #[test]
     fn bundled_rules_are_candidates_and_not_preselected() {

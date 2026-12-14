@@ -2,7 +2,7 @@ mod bundle;
 mod model;
 mod validate;
 
-pub use bundle::bundled_rules;
+pub use bundle::{RuleLabel, bundled_rules, rule_labels};
 pub use model::{Action, Evidence, Match, Rule};
 pub use validate::{RuleFailure, load_rules, validate_rules};
 

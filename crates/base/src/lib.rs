@@ -18,7 +18,8 @@ pub use plan::{
 pub use product::PRODUCT;
 pub use product::ProductIdentity;
 pub use rules::{
-    Action, Evidence, Match, Rule, RuleFailure, bundled_rules, load_rules, validate_rules,
+    Action, Evidence, Match, Rule, RuleFailure, RuleLabel, bundled_rules, load_rules, rule_labels,
+    validate_rules,
 };
 pub use safety::{
     BackupOutcome, EnvMap, ExclusionError, ExpandError, FsFacts, OsKind, PathReview, Presence,
