@@ -1,0 +1,336 @@
+//! End-to-end runs of the `arkwren` program. Every run gets a cleared
+//! environment whose home, data and settings folders are inside a temporary
+//! jail, and the trash is set to the program's own folder first: the real
+//! home and the system trash are never touched.
+
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+struct Jail {
+    root: PathBuf,
+    armed: bool,
+}
+
+impl Jail {
+    fn create() -> io::Result<Self> {
+        static TICK: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_nanos();
+        let tick = TICK.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "arkwren-cli-{}-{}-{}",
+            std::process::id(),
+            nanos,
+            tick
+        ));
+        fs::create_dir(&root)?;
+        let root = fs::canonicalize(&root)?;
+        let text = root.to_str().ok_or_else(|| io::Error::other("utf-8"))?;
+        let root = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text));
+        Ok(Self { root, armed: true })
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        let mut path = self.root.clone();
+        for segment in relative.split('/') {
+            assert!(!segment.is_empty() && segment != "." && segment != "..");
+            path.push(segment);
+        }
+        path
+    }
+
+    fn write_old(&self, relative: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+        let path = self.path(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut file = File::create(&path)?;
+        file.write_all(bytes)?;
+        file.set_modified(SystemTime::now() - Duration::from_secs(10 * 24 * 60 * 60))?;
+        Ok(path)
+    }
+
+    fn run(&self, words: &[&str], lang: &str) -> Output {
+        let home = self.root.to_str().expect("utf-8 jail");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_arkwren"));
+        command
+            .args(words)
+            .env_clear()
+            .env("HOME", home)
+            .env("LANG", lang)
+            .stdin(Stdio::null());
+        if cfg!(target_os = "windows") {
+            command
+                .env("USERPROFILE", home)
+                .env("LOCALAPPDATA", format!(r"{home}\AppData\Local"))
+                .env("APPDATA", format!(r"{home}\AppData\Roaming"));
+            if let Some(root) = std::env::var_os("SystemRoot") {
+                command.env("SystemRoot", root);
+            }
+        }
+        if cfg!(target_os = "linux") {
+            command
+                .env("XDG_DATA_HOME", format!("{home}/.local/share"))
+                .env("XDG_CONFIG_HOME", format!("{home}/.config"))
+                .env("XDG_CACHE_HOME", format!("{home}/.cache"));
+        }
+        command.output().expect("run arkwren")
+    }
+
+    fn json(&self, words: &[&str]) -> (i32, Value) {
+        let mut all = words.to_vec();
+        all.push("--json");
+        let output = self.run(&all, "en_US.UTF-8");
+        let text = String::from_utf8(output.stdout).expect("utf-8 output");
+        let value: Value = serde_json::from_str(text.trim()).expect("one JSON object");
+        assert_eq!(value["formatVersion"], 1);
+        (output.status.code().expect("exit code"), value)
+    }
+
+    /// The program's own trash folder, inside the jail.
+    fn folder_trash(&self) -> PathBuf {
+        let (code, value) = self.json(&["config", "show"]);
+        assert_eq!(code, 0);
+        let data = value["dataDir"].as_str().expect("data dir");
+        assert!(Path::new(data).starts_with(&self.root), "{data}");
+        Path::new(data).join("trash")
+    }
+
+    fn close(mut self) -> io::Result<()> {
+        self.armed = false;
+        fs::remove_dir_all(&self.root)
+    }
+}
+
+impl Drop for Jail {
+    fn drop(&mut self) {
+        if self.armed
+            && let Err(error) = fs::remove_dir_all(&self.root)
+        {
+            eprintln!(
+                "test jail cleanup failed for {}: {error}",
+                self.root.display()
+            );
+        }
+    }
+}
+
+/// A bundled rule outside the app categories (those stay kept until the
+/// program can tell whether the app is open), and the folder it cleans.
+fn rule() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin.gpu.metal-cache"
+    } else if cfg!(target_os = "windows") {
+        "win32.gpu.intel"
+    } else {
+        "linux.gpu.cuda-compute-cache"
+    }
+}
+
+fn cache(name: &str) -> String {
+    let folder = if cfg!(target_os = "macos") {
+        "Library/Caches/com.apple.metal"
+    } else if cfg!(target_os = "windows") {
+        "AppData/Local/Intel/ShaderCache"
+    } else {
+        ".nv/ComputeCache"
+    };
+    format!("{folder}/{name}")
+}
+
+/// A jail whose settings send items to the program's own trash folder.
+fn prepared() -> Jail {
+    let jail = Jail::create().expect("jail");
+    let (code, _) = jail.json(&["config", "set", "trash", "folder"]);
+    assert_eq!(code, 0, "the folder trash must be set before any clean");
+    jail
+}
+
+#[test]
+fn help_follows_the_locale_and_usage_errors_exit_with_2() {
+    let jail = Jail::create().expect("jail");
+    let french = jail.run(&["--help"], "fr_FR.UTF-8");
+    assert_eq!(french.status.code(), Some(0));
+    let text = String::from_utf8(french.stdout).expect("utf-8");
+    assert!(text.contains("Utilisation :"), "{text}");
+    assert!(text.contains("Commandes"), "{text}");
+    let english = jail.run(&["--help", "--lang", "en"], "fr_FR.UTF-8");
+    let text = String::from_utf8(english.stdout).expect("utf-8");
+    assert!(text.contains("Usage:"), "{text}");
+    assert_eq!(jail.run(&["polish"], "en_US.UTF-8").status.code(), Some(2));
+    assert_eq!(
+        jail.run(&["clean", "--apply", "--yes"], "en_US.UTF-8")
+            .status
+            .code(),
+        Some(2)
+    );
+    jail.close().expect("close");
+}
+
+#[test]
+fn settings_and_rules_refuse_what_they_do_not_know() {
+    let jail = Jail::create().expect("jail");
+    assert_eq!(jail.json(&["config", "set", "colour", "blue"]).0, 2);
+    assert_eq!(jail.json(&["config", "set", "retention-days", "0"]).0, 2);
+    let (code, value) = jail.json(&["config", "set", "retention-days", "7"]);
+    assert_eq!(code, 0);
+    assert_eq!(value["value"], "7");
+    let (_, shown) = jail.json(&["config", "show"]);
+    assert_eq!(shown["settings"]["retention-days"], "7");
+    assert_eq!(jail.json(&["rules", "show", "no.such.rule"]).0, 2);
+    let (code, listed) = jail.json(&["rules", "list"]);
+    assert_eq!(code, 0);
+    let rules = listed["rules"].as_array().expect("rules");
+    assert!(rules.iter().any(|entry| entry["id"] == rule()));
+    jail.close().expect("close");
+}
+
+#[test]
+fn clean_simulates_refuses_then_moves_and_restore_puts_back() {
+    let jail = prepared();
+    let first = jail
+        .write_old(&cache("first.bin"), b"first")
+        .expect("first");
+    let second = jail
+        .write_old(&cache("second.bin"), b"second-file")
+        .expect("second");
+
+    let (code, scan) = jail.json(&["scan", "--rule", rule()]);
+    assert_eq!(code, 0);
+    assert_eq!(scan["candidates"].as_array().expect("candidates").len(), 2);
+    let plan = scan["planId"].as_str().expect("plan id")[..12].to_string();
+
+    let (code, simulated) = jail.json(&["clean", "--rule", rule()]);
+    assert_eq!(code, 0);
+    let entries = simulated["entries"].as_array().expect("entries");
+    assert!(entries.iter().all(|entry| entry["result"] == "simulated"));
+    assert!(first.exists() && second.exists());
+
+    // No terminal, no --plan: refused before anything moves.
+    assert_eq!(jail.json(&["clean", "--rule", rule(), "--apply"]).0, 3);
+    let wrong = [
+        "clean",
+        "--rule",
+        rule(),
+        "--apply",
+        "--plan",
+        "000000000000",
+        "--yes",
+    ];
+    assert_eq!(jail.json(&wrong).0, 3);
+    assert!(first.exists() && second.exists());
+
+    // A file that changes after the scan changes the plan.
+    jail.write_old(&cache("second.bin"), b"second-file-grown")
+        .expect("grow");
+    let stale = [
+        "clean",
+        "--rule",
+        rule(),
+        "--apply",
+        "--plan",
+        &plan,
+        "--yes",
+    ];
+    assert_eq!(jail.json(&stale).0, 3);
+    assert!(first.exists() && second.exists());
+
+    let (_, rescan) = jail.json(&["scan", "--rule", rule()]);
+    let plan = rescan["planId"].as_str().expect("plan id")[..12].to_string();
+    let apply = [
+        "clean",
+        "--rule",
+        rule(),
+        "--apply",
+        "--plan",
+        &plan,
+        "--yes",
+    ];
+    let (code, cleaned) = jail.json(&apply);
+    assert_eq!(code, 0, "{cleaned}");
+    assert!(!first.exists() && !second.exists());
+    let trash = jail.folder_trash();
+    let moved = cleaned["entries"].as_array().expect("entries");
+    assert_eq!(moved.len(), 2);
+    for entry in moved {
+        assert_eq!(entry["result"], "moved");
+        let destination = entry["destination"].as_str().expect("destination");
+        assert!(Path::new(destination).starts_with(&trash), "{destination}");
+    }
+
+    let (code, history) = jail.json(&["history"]);
+    assert_eq!(code, 0);
+    let past = history["entries"].as_array().expect("entries");
+    let receipt = past
+        .iter()
+        .find(|entry| entry["path"] == first.to_str().expect("utf-8"))
+        .and_then(|entry| entry["id"].as_str())
+        .expect("receipt of the first file");
+    let (code, restored) = jail.json(&["restore", &receipt[..10]]);
+    assert_eq!(code, 0, "{restored}");
+    assert_eq!(fs::read(&first).expect("restored"), b"first");
+    assert!(!second.exists());
+    // The file is back at its place: a second restore would overwrite it.
+    assert_eq!(jail.json(&["restore", &receipt[..10]]).0, 3);
+    let (_, history) = jail.json(&["history"]);
+    let results: Vec<&str> = history["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter_map(|entry| entry["result"].as_str())
+        .collect();
+    assert_eq!(
+        results.iter().filter(|result| **result == "moved").count(),
+        2
+    );
+    assert_eq!(
+        results
+            .iter()
+            .filter(|result| **result == "restored")
+            .count(),
+        1
+    );
+    jail.close().expect("close");
+}
+
+#[test]
+fn chosen_items_are_the_only_ones_moved() {
+    let jail = prepared();
+    let keep = jail.write_old(&cache("keep.bin"), b"keep").expect("keep");
+    let take = jail.write_old(&cache("take.bin"), b"take").expect("take");
+    let (_, scan) = jail.json(&["scan", "--rule", rule()]);
+    let item = scan["candidates"]
+        .as_array()
+        .expect("candidates")
+        .iter()
+        .find(|candidate| candidate["path"] == take.to_str().expect("utf-8"))
+        .and_then(|candidate| candidate["item"].as_str())
+        .expect("item code")
+        .to_string();
+    let plan = scan["planId"].as_str().expect("plan id")[..12].to_string();
+    assert_eq!(jail.json(&["clean", "--item", "abc"]).0, 2);
+    let words = [
+        "clean",
+        "--rule",
+        rule(),
+        "--item",
+        &item[..8],
+        "--apply",
+        "--plan",
+        &plan,
+        "--yes",
+    ];
+    let (code, cleaned) = jail.json(&words);
+    assert_eq!(code, 0, "{cleaned}");
+    assert!(keep.exists());
+    assert!(!take.exists());
+    jail.close().expect("close");
+}
