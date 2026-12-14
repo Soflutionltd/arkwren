@@ -4,7 +4,7 @@
   "id": "darwin.system.25",
   "revision": 1,
   "platform": "darwin",
-  "category": "system",
+  "category": "app",
   "risk": "regenerable",
   "preselected": false,
   "restorable": true,

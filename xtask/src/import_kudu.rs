@@ -215,6 +215,11 @@ fn convert_system(
                     min_age_days: 1,
                 };
                 (kind, "app")
+            } else if roots
+                .iter()
+                .any(|root| APP_OWNED_ROOTS.contains(&root.as_str()))
+            {
+                (RuleMatch::Children { min_age_days: 1 }, "app")
             } else {
                 (RuleMatch::Children { min_age_days: 1 }, "system")
             };
@@ -229,6 +234,18 @@ fn convert_system(
     }
     Ok(())
 }
+
+/// System targets that belong to running applications: the saved windows of
+/// every app, and Xcode's build, simulator and package caches. They wait for
+/// the apps to close like any app rule.
+const APP_OWNED_ROOTS: &[&str] = &[
+    "${LIBRARY}/Saved Application State",
+    "${LIBRARY}/Developer/Xcode/DerivedData",
+    "${LIBRARY}/Developer/CoreSimulator/Caches",
+    "${CACHES}/com.apple.dt.Xcode",
+    "${CACHES}/com.apple.DeveloperTools",
+    "${CACHES}/org.swift.swiftpm",
+];
 
 fn convert_browsers(
     path: &Path,
