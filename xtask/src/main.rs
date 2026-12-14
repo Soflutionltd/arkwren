@@ -105,6 +105,19 @@ fn main() {
                 }
             }
         }
+        Some("measure-pack") => {
+            let (Some(pack), Some(folder)) = (args.next(), args.next()) else {
+                eprintln!("usage: cargo xtask measure-pack <pack> <folder>");
+                std::process::exit(2);
+            };
+            match rule_pack::measure(Path::new(&pack), Path::new(&folder)) {
+                Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
+                Err(reason) => {
+                    eprintln!("measure failed: {reason}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("check-rules") => {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
             if let Err(reason) = check_rules(&root) {
@@ -114,7 +127,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|check-vendor|vendor-hashes|import-kudu|apply-apps-to-close|rule-pack>"
+                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|check-vendor|vendor-hashes|import-kudu|apply-apps-to-close|rule-pack|measure-pack>"
             );
             std::process::exit(2);
         }

@@ -153,3 +153,68 @@ pub fn build(
     }
     Ok(summary)
 }
+
+/// Scans `folder` read-only with a pack signed by the development key and
+/// counts the files each rule matches. Run on folders of known-good apps,
+/// every match is a false alert. Nothing is written or moved.
+pub fn measure(pack: &Path, folder: &Path) -> Result<Vec<String>, String> {
+    let bytes = fs::read(pack).map_err(|error| format!("{}: {error}", pack.display()))?;
+    let public = security::public_key(&DEVELOPMENT_SECRET);
+    let (manifest, engine) = security::open_pack(&bytes, &public, None)?;
+    let mut files = Vec::new();
+    let mut pending = vec![folder.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                files.push(entry.path());
+            }
+        }
+    }
+    files.sort();
+    let started = std::time::Instant::now();
+    let results = security::scan_files(
+        &engine,
+        &files,
+        security::ScanLimits::default(),
+        &std::sync::atomic::AtomicBool::new(false),
+    );
+    let mut by_rule = std::collections::BTreeMap::<String, Vec<String>>::new();
+    let mut not_scanned = 0usize;
+    for (path, verdict) in &results {
+        match verdict {
+            security::Verdict::Detected(found) => {
+                for detection in found {
+                    by_rule
+                        .entry(format!("{}/{}", detection.namespace, detection.rule))
+                        .or_default()
+                        .push(path.display().to_string());
+                }
+            }
+            security::Verdict::NotScanned(_) => not_scanned += 1,
+            security::Verdict::NoMatch => {}
+        }
+    }
+    let flagged = results
+        .iter()
+        .filter(|(_, verdict)| matches!(verdict, security::Verdict::Detected(_)))
+        .count();
+    let mut lines = vec![format!(
+        "{} rules, {} files scanned in {:.0} s, {flagged} files flagged, {not_scanned} not scanned, {} rules matched",
+        manifest.rules.len(),
+        results.len(),
+        started.elapsed().as_secs_f64(),
+        by_rule.len()
+    )];
+    for (rule, paths) in by_rule {
+        lines.push(format!("{} {rule} (e.g. {})", paths.len(), paths[0]));
+    }
+    Ok(lines)
+}
