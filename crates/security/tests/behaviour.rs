@@ -62,7 +62,13 @@ fn clues_add_up_and_only_strong_bundles_are_reported() {
         0,
         "ad hoc and new together stay below the threshold"
     );
-    let temporary = item(Path::new("/tmp/payload"), &[]);
+    // A full path on each system, in its temporary folder, that does not exist.
+    let payload = if cfg!(windows) {
+        r"C:\Users\someone\AppData\Local\Temp\payload"
+    } else {
+        "/tmp/payload"
+    };
+    let temporary = item(Path::new(payload), &[]);
     let found = assess(&[temporary], home, |_| Signing::Unsigned, |_| true);
     assert_eq!(
         found[0].clues,
