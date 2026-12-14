@@ -528,7 +528,13 @@ achats, actions irréversibles.
   à côté puis renommage sans remplacement), remet date et droits d'origine, puis efface la copie scellée.
 - Tests sur dossier personnel simulé : sans clé, mauvaise clé, bonne clé, fichier recréé à l'origine (rien
   écrasé), copie scellée modifiée (refusée).
-- Reste (partie 2) : la clé dans le trousseau du système (macOS, Windows, Linux) et la commande qui s'en sert.
+- Partie 2 : clé de 32 octets dans le trousseau du système (`base::quarantine_key(&SystemKeychain, créer)`),
+  bibliothèque `keyring` 4.2.0 (choix recommandé appliqué : une seule dépendance pour les trois systèmes ;
+  inconvénient : environ 120 dépendances de plus sur Linux, pour le Secret Service). Créée une fois, relue pour
+  vérifier, jamais remplacée si la valeur trouvée est anormale (sinon toute la quarantaine serait perdue). Tests
+  sur un trousseau en mémoire, jamais le vrai. La commande qui s'en sert arrive avec `arkwren security`.
+- À trancher à l'étape 6 : si le service tourne en administrateur, le trousseau de l'utilisateur n'est pas le
+  sien ; la clé devra alors vivre côté service.
 
 ## Idées notées pour plus tard
 

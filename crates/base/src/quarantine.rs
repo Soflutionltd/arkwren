@@ -74,9 +74,97 @@ pub fn unseal(key: &[u8; 32], id: &str, original: &str, sealed: &[u8]) -> Result
         .map_err(|_| Unseal::Refused)
 }
 
+/// Where the quarantine key is kept. The real one is the system's keychain;
+/// tests use one in memory and never touch the real keychain.
+pub trait KeyStore {
+    /// `Ok(None)` when no key was stored yet.
+    fn load(&self) -> std::io::Result<Option<Vec<u8>>>;
+    fn store(&self, key: &[u8]) -> std::io::Result<()>;
+}
+
+/// The keychain of the system: Keychain Services on macOS, the Credential
+/// Manager on Windows, the Secret Service on Linux.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemKeychain;
+
+const SERVICE: &str = "Arkwren quarantine";
+const ACCOUNT: &str = "quarantine-key";
+
+impl SystemKeychain {
+    fn entry() -> std::io::Result<keyring::Entry> {
+        keyring::Entry::new(SERVICE, ACCOUNT)
+            .map_err(|error| std::io::Error::other(format!("keychain: {error}")))
+    }
+}
+
+impl KeyStore for SystemKeychain {
+    fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+        match Self::entry()?.get_secret() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(std::io::Error::other(format!("keychain: {error}"))),
+        }
+    }
+
+    fn store(&self, key: &[u8]) -> std::io::Result<()> {
+        Self::entry()?
+            .set_secret(key)
+            .map_err(|error| std::io::Error::other(format!("keychain: {error}")))
+    }
+}
+
+/// The quarantine key. With `create`, a missing key is made, stored and read
+/// back. A stored value of the wrong size is an error and is never replaced:
+/// replacing it would lock every sealed file away.
+pub fn quarantine_key(keychain: &dyn KeyStore, create: bool) -> std::io::Result<Option<[u8; 32]>> {
+    if let Some(stored) = keychain.load()? {
+        let key: [u8; 32] = stored
+            .as_slice()
+            .try_into()
+            .map_err(|_| std::io::Error::other("the stored quarantine key has the wrong size"))?;
+        return Ok(Some(key));
+    }
+    if !create {
+        return Ok(None);
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| std::io::Error::other(error.to_string()))?;
+    keychain.store(&key)?;
+    match keychain.load()? {
+        Some(stored) if stored == key => Ok(Some(key)),
+        _ => Err(std::io::Error::other(
+            "the quarantine key did not read back from the keychain",
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+
+    struct Memory(RefCell<Option<Vec<u8>>>);
+
+    impl KeyStore for Memory {
+        fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+            Ok(self.0.borrow().clone())
+        }
+        fn store(&self, key: &[u8]) -> std::io::Result<()> {
+            *self.0.borrow_mut() = Some(key.to_vec());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_key_is_made_once_and_a_wrong_one_is_never_replaced() {
+        let store = Memory(RefCell::new(None));
+        assert_eq!(quarantine_key(&store, false).expect("read"), None);
+        let first = quarantine_key(&store, true).expect("make").expect("key");
+        assert_eq!(quarantine_key(&store, true).expect("again"), Some(first));
+        let broken = Memory(RefCell::new(Some(vec![1, 2, 3])));
+        assert!(quarantine_key(&broken, true).is_err());
+        assert_eq!(*broken.0.borrow(), Some(vec![1, 2, 3]));
+    }
 
     #[test]
     fn only_the_same_key_receipt_and_path_open_it() {

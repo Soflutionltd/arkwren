@@ -115,6 +115,11 @@ SOFTWARE.
 - chacha20poly1305 0.11.0 (Apache-2.0 OR MIT), without default features,
   with aead, chacha20, poly1305 and cipher from the same RustCrypto
   project. Seals quarantined files (XChaCha20-Poly1305).
+- keyring 4.2.0 (MIT OR Apache-2.0) with keyring-core and its native
+  stores: apple-native-keyring-store (macOS Keychain Services),
+  windows-native-keyring-store (Credential Manager) and
+  zbus-secret-service-keyring-store with zbus (Linux Secret Service), all
+  MIT OR Apache-2.0. Keeps the quarantine key in the system keychain.
 - icu_normalizer 2.4.0, license Unicode-3.0. Compares file names on macOS
   as the file system does: a name written precomposed or decomposed is the
   same entry. Exclusions use the same comparison on every system.

@@ -55,6 +55,7 @@ pub use plan::{
 pub use processes::{EndRefusal, ProcessInfo, end_process, list_processes};
 pub use product::PRODUCT;
 pub use product::ProductIdentity;
+pub use quarantine::{KeyStore, QUARANTINE_LIMIT, SystemKeychain, quarantine_key};
 pub use rules::{
     Action, Evidence, Match, Rule, RuleFailure, RuleLabel, bundled_rules, load_rules, rule_labels,
     validate_rules,
