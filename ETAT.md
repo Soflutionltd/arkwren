@@ -260,7 +260,11 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 Étape 3 : CI verte sur Ubuntu et macOS (run `49224517678`). Sous Windows, deux tests de bout en bout échouent deux
 fois de suite (runs `49222443217`, `49224517678`) : PowerShell, lancé pour protéger le fichier de clé du journal,
 dépasse 30 secondes quand le programme tourne avec l'environnement vidé des tests. Les tests de `base`, qui gardent
-l'environnement complet, passent. Arrêt après deux échecs, choix de la suite soumis à Antoine. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
+l'environnement complet, passent. Arrêt après deux échecs. Diagnostic sur une branche jetable (run `49227015616`, branche supprimée) : PowerShell
+réussit sans rien écrire, mais met 12 à 18 secondes à démarrer avec l'environnement vidé, contre 0,3 seconde avec
+l'environnement complet. Ajouter une seule variable système ne change rien. Le moteur le lance plusieurs fois par
+nettoyage avec une limite de 30 secondes, et les tests tournent en parallèle : la limite est dépassée. Le budget
+Actions de l'organisation est passé de 30 à 50 $ par mois (2026-12-14). Choix de la correction soumis à Antoine. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
 
 ## Vérifier
 
