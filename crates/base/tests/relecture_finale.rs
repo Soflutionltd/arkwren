@@ -37,9 +37,15 @@ impl Jail {
             std::process::id()
         ));
         fs::create_dir(&root)?;
-        Ok(Self {
-            root: fs::canonicalize(&root)?,
-        })
+        // Windows canonical paths carry the `\\?\` prefix; the scan reads the
+        // plain form, as the simulated HOME gives it.
+        let canonical = fs::canonicalize(&root)?;
+        let plain = canonical
+            .to_str()
+            .and_then(|text| text.strip_prefix(r"\\?\"))
+            .map(PathBuf::from)
+            .unwrap_or(canonical);
+        Ok(Self { root: plain })
     }
 }
 
