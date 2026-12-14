@@ -1246,6 +1246,7 @@ fn record_intention(
         directory: snapshot.directory,
         scope: candidate.scope.clone(),
         home: Some(options.home.to_string()),
+        holder_device: None,
         mac: None,
     };
     append_journal_line(options, &line)
@@ -1278,6 +1279,7 @@ fn record_copy_hash(
         directory: snapshot.directory,
         scope: candidate.scope.clone(),
         home: Some(options.home.to_string()),
+        holder_device: None,
         mac: None,
     };
     append_journal_line(options, &line)
@@ -1347,11 +1349,13 @@ fn reconcile_one(line: &JournalLine, home: &str) -> Option<JournalLine> {
     } else {
         return None;
     };
+    let destination = found.or_else(|| line.destination.clone());
     Some(JournalLine {
         at: unix_seconds(SystemTime::now()),
         result: result.to_string(),
         reason,
-        destination: found.or_else(|| line.destination.clone()),
+        holder_device: holder_device_of(destination.as_deref()),
+        destination,
         ..line.clone()
     })
 }
@@ -1658,7 +1662,9 @@ fn receipt_is_gone(record: &JournalLine) -> io::Result<bool> {
     let path = Path::new(destination);
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => holder_says_deleted(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            holder_says_deleted(path, record.holder_device)
+        }
         Err(error) => Err(error),
     }
 }
@@ -1667,7 +1673,9 @@ fn receipt_is_gone(record: &JournalLine) -> io::Result<bool> {
 /// trash or vault folder itself) is still there. When it is missing too, the
 /// disk that holds it may simply be unplugged, wherever the mount point sits:
 /// the receipt stays. An error while reading it keeps the receipt as well.
-fn holder_says_deleted(path: &Path) -> io::Result<bool> {
+/// When the line names the disk of that folder, the folder must still be on
+/// it: the empty mount point of an unplugged disk is on another one.
+fn holder_says_deleted(path: &Path, holder_device: Option<u64>) -> io::Result<bool> {
     let Some(holder) = path
         .parent()
         .filter(|holder| !holder.as_os_str().is_empty())
@@ -1675,7 +1683,11 @@ fn holder_says_deleted(path: &Path) -> io::Result<bool> {
         return Ok(false);
     };
     match fs::symlink_metadata(holder) {
-        Ok(meta) => Ok(meta.is_dir()),
+        Ok(meta) if !meta.is_dir() => Ok(false),
+        Ok(_) => match holder_device {
+            Some(device) => Ok(file_identity(holder)?.device == device),
+            None => Ok(true),
+        },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }
@@ -1784,6 +1796,7 @@ fn append_entry(
         directory: meta.as_ref().is_some_and(std::fs::Metadata::is_dir),
         scope: candidate.scope.clone(),
         home: Some(options.home.to_string()),
+        holder_device: holder_device_of(entry.destination.as_deref()),
         mac: None,
     };
     append_journal_line(options, &line)
@@ -2249,8 +2262,17 @@ struct JournalLine {
     scope: Option<String>,
     #[serde(default)]
     home: Option<String>,
+    /// The disk that held the trash or vault folder when the item arrived.
+    /// An empty mount point left by an unplugged disk sits on another disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    holder_device: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mac: Option<String>,
+}
+
+fn holder_device_of(destination: Option<&str>) -> Option<u64> {
+    let holder = Path::new(destination?).parent()?;
+    file_identity(holder).ok().map(|identity| identity.device)
 }
 
 fn content_hash(path: &Path) -> io::Result<Option<String>> {
