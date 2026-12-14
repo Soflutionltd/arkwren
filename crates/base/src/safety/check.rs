@@ -198,12 +198,15 @@ fn inside_a_granting_scope(path: &LogicalPath, home: &LogicalPath, scopes: &[&st
     })
 }
 
+/// A path is excluded when it is an exclusion, sits inside one, or holds one:
+/// moving a folder moves everything in it.
 fn excluded(path: &LogicalPath, os: OsKind, exclusions: &[&str]) -> bool {
     exclusions.iter().any(|exclusion| {
         let excluded_path = parse(os, exclusion);
         !excluded_path.lexical_fault()
             && excluded_path.absolute == path.absolute
-            && crate::safety::logical::covered_loosely(&excluded_path, path)
+            && (crate::safety::logical::covered_loosely(&excluded_path, path)
+                || crate::safety::logical::covered_loosely(path, &excluded_path))
     })
 }
 

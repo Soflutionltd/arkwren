@@ -2277,3 +2277,64 @@ fn p07_une_exclusion_accentuee_sous_l_autre_forme_est_respectee() {
     assert_eq!(names.len(), 1, "{names:?}");
     assert!(names[0].ends_with("a.txt"), "{names:?}");
 }
+
+fn folder_with_kept_file(fixture: &Fixture) -> PathBuf {
+    let folder = fixture.file.parent().unwrap().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let kept = folder.join("keep.txt");
+    fs::write(&kept, b"x").unwrap();
+    make_old(&kept);
+    kept
+}
+
+#[test]
+fn p14_une_exclusion_ajoutee_apres_l_apercu_protege_le_dossier() {
+    let fixture = prepare("a.txt");
+    let kept = folder_with_kept_file(&fixture);
+    let mut plan = scan_plan(&fixture);
+    let id = plan
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.directory)
+        .unwrap()
+        .id
+        .clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
+    let kept_text = kept.display().to_string();
+    let exclusions = [kept_text.as_str()];
+    let mut options = options(&fixture, false, SystemTime::now(), &closed);
+    options.exclusions = &exclusions;
+    let report = execute(&mut plan, &token, std::slice::from_ref(&id), &options).unwrap();
+    assert_eq!(report.entries[0].result, "kept", "{:?}", report.entries[0]);
+    assert!(kept.is_file());
+}
+
+#[test]
+fn p14_un_dossier_qui_contient_une_exclusion_n_est_pas_propose() {
+    let fixture = prepare("a.txt");
+    let kept = folder_with_kept_file(&fixture);
+    let list = fixture.jail.place("exclusions").unwrap();
+    fs::write(&list, format!("{}\n", kept.display())).unwrap();
+    let (env, template, _) = cache_layout(&fixture.home);
+    let plan = scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &list,
+        SystemTime::now(),
+    )
+    .unwrap();
+    assert!(
+        plan.candidates()
+            .iter()
+            .all(|candidate| !candidate.directory),
+        "{:?}",
+        plan.candidates()
+    );
+    assert!(
+        plan.candidates()
+            .iter()
+            .any(|candidate| candidate.path.as_deref() == fixture.file.to_str()),
+        "the rest of the rule still works: {:?}",
+        plan.candidates()
+    );
+}
