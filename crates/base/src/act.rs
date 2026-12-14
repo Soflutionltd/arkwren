@@ -335,8 +335,11 @@ fn finish_restore(
 }
 
 /// Make the folders missing above the original path, from the top down.
-/// Each one must be inside the home folder and not a protected place. An
-/// ancestor that exists must be a plain folder. `create_dir` never follows a
+/// The original path already passed the protected places, so its ancestors
+/// are lexically clean. Each folder made must be strictly inside the home
+/// folder. A protected root such as `~/.cache` is refused as a target of
+/// deletion; making it again, empty, removes nothing. An ancestor that exists
+/// must be a plain folder. `create_dir` never follows a
 /// link that appears in between: it fails on any existing name, and the move
 /// opens every folder again without following links.
 fn recreate_parents(parent: &Path, home: &str) -> Result<Vec<PathBuf>, RestoreError> {
@@ -366,9 +369,7 @@ fn recreate_parents(parent: &Path, home: &str) -> Result<Vec<PathBuf>, RestoreEr
             return Err(RestoreError::Refused);
         };
         let logical = crate::safety::logical::parse(host_os(), text);
-        if !crate::safety::logical::strictly_inside(&home_path, &logical)
-            || protected_place(host_os(), home, text)
-        {
+        if !crate::safety::logical::strictly_inside(&home_path, &logical) {
             return Err(RestoreError::Refused);
         }
     }
