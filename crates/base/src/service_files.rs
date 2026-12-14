@@ -16,6 +16,11 @@ pub struct ScheduledReport {
     pub at: SystemTime,
     pub items: u64,
     pub bytes: u64,
+    /// Files in which the malware rules found something; `None` when the
+    /// scan did not look for malware (no rule pack installed).
+    pub threats: Option<u64>,
+    /// Files the malware rules looked at.
+    pub scanned: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -24,6 +29,10 @@ struct Stored {
     at: u64,
     items: u64,
     bytes: u64,
+    #[serde(default)]
+    threats: Option<u64>,
+    #[serde(default)]
+    scanned: u64,
 }
 
 fn report_file(places: &Places) -> PathBuf {
@@ -48,6 +57,8 @@ pub fn analyse_and_report(
             .iter()
             .map(|candidate| candidate.bytes)
             .sum(),
+        threats: None,
+        scanned: 0,
     };
     save_scheduled_report(places, &report)?;
     Ok(report)
@@ -62,6 +73,8 @@ pub fn save_scheduled_report(places: &Places, report: &ScheduledReport) -> Resul
             .as_secs(),
         items: report.items,
         bytes: report.bytes,
+        threats: report.threats,
+        scanned: report.scanned,
     };
     let text = serde_json::to_string(&stored).map_err(|error| error.to_string())?;
     internal_files::rewrite_atomically(&report_file(places), &text)
@@ -81,6 +94,8 @@ pub fn load_scheduled_report(places: &Places) -> Result<Option<ScheduledReport>,
         at: UNIX_EPOCH + Duration::from_secs(stored.at),
         items: stored.items,
         bytes: stored.bytes,
+        threats: stored.threats,
+        scanned: stored.scanned,
     }))
 }
 

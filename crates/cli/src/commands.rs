@@ -1733,8 +1733,19 @@ fn config(context: &Context, action: &ConfigAction) -> Result<Done, Failure> {
                 }
                 other => Failure::Error(other.to_string()),
             })?;
-            base::save_settings(&loaded.places.settings_file, &settings)
-                .map_err(|error| Failure::Error(error.to_string()))?;
+            if key == "scan-schedule" {
+                // The system is asked first; the choice is saved only once
+                // the scan is really scheduled.
+                base::set_scan_schedule(
+                    &loaded.places.settings_file,
+                    std::path::Path::new(&loaded.home),
+                    settings.scan_schedule,
+                )
+                .map_err(Failure::Refused)?;
+            } else {
+                base::save_settings(&loaded.places.settings_file, &settings)
+                    .map_err(|error| Failure::Error(error.to_string()))?;
+            }
             Ok(Done {
                 code: OK,
                 json: json!({"key": key, "value": value}),

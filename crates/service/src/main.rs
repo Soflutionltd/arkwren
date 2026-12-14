@@ -32,9 +32,52 @@ fn setup() -> Result<Setup, String> {
     })
 }
 
+/// Every file under `folder`, without following links.
+fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    let mut pending = vec![folder.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        // A folder that cannot be read is not scanned; nothing is assumed.
+        let Ok(entries) = std::fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => pending.push(entry.path()),
+                Ok(kind) if kind.is_file() => files.push(entry.path()),
+                _ => {}
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// The scheduled scan: what could be cleaned, and malware in the folders
+/// where new files arrive (Downloads and Desktop). It saves a report and
+/// changes nothing. Without an installed rule pack the malware part is
+/// skipped and the report says so.
 fn scan() -> Result<(), String> {
     let setup = setup()?;
-    base::analyse_and_report(&setup.env, &setup.places, SystemTime::now()).map(|_| ())
+    let mut report = base::analyse_and_report(&setup.env, &setup.places, SystemTime::now())?;
+    if let Some((_, engine)) =
+        security::load_pack(&setup.places.rule_packs, &security::PACK_PUBLIC_KEY)?
+    {
+        let home = std::path::Path::new(&setup.home);
+        let mut files = files_under(&home.join("Downloads"));
+        files.extend(files_under(&home.join("Desktop")));
+        let never = std::sync::atomic::AtomicBool::new(false);
+        let results =
+            security::scan_files(&engine, &files, security::ScanLimits::default(), &never);
+        let threats = results
+            .iter()
+            .filter(|(_, verdict)| matches!(verdict, security::Verdict::Detected(_)))
+            .count();
+        report.threats = Some(u64::try_from(threats).map_err(|error| error.to_string())?);
+        report.scanned = u64::try_from(results.len()).map_err(|error| error.to_string())?;
+        base::save_scheduled_report(&setup.places, &report)?;
+    }
+    Ok(())
 }
 
 #[cfg(feature = "dev")]

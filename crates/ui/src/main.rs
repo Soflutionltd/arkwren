@@ -4,6 +4,8 @@
 mod home;
 mod icons;
 mod model;
+mod settings;
+mod shell;
 mod text;
 mod theme;
 
@@ -33,10 +35,10 @@ fn main() {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .with_assets(icons::Icons)
         .run(move |cx: &mut App| {
-            let bounds = Bounds::centered(None, size(px(960.), px(640.)), cx);
+            let bounds = Bounds::centered(None, size(px(1120.), px(700.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(780.), px(540.))),
+                window_min_size: Some(size(px(980.), px(620.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some(base::PRODUCT.name.into()),
                     appears_transparent: true,
@@ -45,7 +47,7 @@ fn main() {
                 ..Default::default()
             };
             let opened = cx.open_window(options, move |window, cx| {
-                cx.new(|cx| home::Home::new(dark, window, cx))
+                cx.new(|cx| shell::Shell::new(dark, window, cx))
             });
             // The window opens a moment later; without it there is nothing
             // to show, so the program ends.

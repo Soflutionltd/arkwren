@@ -3552,6 +3552,186 @@ pub fn run_admin_maintenance(task: &str, simulate: bool) -> Result<String, Maint
     run_tool(program, args, std::time::Duration::from_secs(60)).map_err(MaintenanceError::Failed)
 }
 
+/// What turning the scheduled scan on or off does, or would do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScheduleChange {
+    /// The launch agent file, written or removed.
+    pub file: PathBuf,
+    /// Its new content; `None` when the schedule is off.
+    pub text: Option<String>,
+    /// The commands, as they are run.
+    pub commands: Vec<String>,
+    pub simulated: bool,
+}
+
+/// The name the system knows the scheduled scan by.
+pub fn scan_agent_label() -> String {
+    format!("{}.scan", crate::PRODUCT.identifier)
+}
+
+pub fn scan_agent_file(home: &Path) -> PathBuf {
+    home.join("Library")
+        .join("LaunchAgents")
+        .join(format!("{}.plist", scan_agent_label()))
+}
+
+/// The launch agent that runs `program scan` at half past noon: every day,
+/// every Monday, or the first of each month. launchd runs a missed time
+/// when the computer wakes. `None` when the schedule is off.
+pub fn scan_agent_text(
+    program: &Path,
+    schedule: crate::Schedule,
+) -> Result<Option<String>, String> {
+    let when = match schedule {
+        crate::Schedule::Off => return Ok(None),
+        crate::Schedule::Daily => "",
+        crate::Schedule::Weekly => "        <key>Weekday</key>\n        <integer>1</integer>\n",
+        crate::Schedule::Monthly => "        <key>Day</key>\n        <integer>1</integer>\n",
+    };
+    let program = program
+        .to_str()
+        .filter(|_| program.is_absolute())
+        .ok_or("the scan program needs an absolute, readable path")?
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    Ok(Some(format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{label}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{program}</string>
+        <string>scan</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>12</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+{when}    </dict>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>LowPriorityIO</key>
+    <true/>
+</dict>
+</plist>
+"#,
+        label = scan_agent_label(),
+    )))
+}
+
+/// Turns the scheduled scan on, changes its rhythm, or turns it off, for
+/// the person whose session this is. macOS only: a launch agent in their
+/// own Library, loaded with `launchctl`. Simulated, it changes nothing and
+/// says what it would do.
+pub fn apply_scan_schedule(
+    home: &Path,
+    program: &Path,
+    schedule: crate::Schedule,
+    uid: u32,
+    simulate: bool,
+) -> Result<ScheduleChange, String> {
+    if host_os() != OsKind::Macos {
+        return Err("the scheduled scan is not offered on this system yet".to_string());
+    }
+    let file = scan_agent_file(home);
+    let text = scan_agent_text(program, schedule)?;
+    if text.is_some() && !program.is_file() {
+        return Err(format!(
+            "the scan program is missing: {}",
+            program.display()
+        ));
+    }
+    let domain = format!("gui/{uid}");
+    let target = format!("{domain}/{}", scan_agent_label());
+    let file_text = file.to_str().ok_or("the launch agent path is not text")?;
+    const LAUNCHCTL: &str = "/bin/launchctl";
+    let limit = std::time::Duration::from_secs(30);
+    let stop = format!("{LAUNCHCTL} bootout {target}");
+    let start = format!("{LAUNCHCTL} bootstrap {domain} {file_text}");
+    if simulate {
+        let mut commands = vec![stop];
+        if text.is_some() {
+            commands.push(start);
+        }
+        return Ok(ScheduleChange {
+            file,
+            text,
+            commands,
+            simulated: true,
+        });
+    }
+    let mut commands = Vec::new();
+    // `print` succeeds only for a loaded agent: one that is not loaded has
+    // nothing to stop.
+    if run_tool(LAUNCHCTL, &["print", &target], limit).is_ok() {
+        run_tool(LAUNCHCTL, &["bootout", &target], limit)?;
+        commands.push(stop);
+    }
+    match &text {
+        Some(text) => {
+            if let Some(folder) = file.parent() {
+                fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+            }
+            internal_files::rewrite_atomically(&file, text).map_err(|error| error.to_string())?;
+            run_tool(LAUNCHCTL, &["bootstrap", &domain, file_text], limit)?;
+            commands.push(start);
+        }
+        None => internal_files::erase_one(&file).map_err(|error| error.to_string())?,
+    }
+    Ok(ScheduleChange {
+        file,
+        text,
+        commands,
+        simulated: false,
+    })
+}
+
+/// The scan program: `arkwren-service`, beside the program that is running.
+pub fn scan_program() -> Result<PathBuf, String> {
+    let current = std::env::current_exe().map_err(|error| error.to_string())?;
+    let folder = current
+        .parent()
+        .ok_or("the running program has no folder")?;
+    let name = if cfg!(windows) {
+        "arkwren-service.exe"
+    } else {
+        "arkwren-service"
+    };
+    Ok(folder.join(name))
+}
+
+/// The owner of the home folder: the person whose session gets the agent.
+#[cfg(unix)]
+fn owner_of(home: &Path) -> Result<u32, String> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(fs::metadata(home).map_err(|error| error.to_string())?.uid())
+}
+
+#[cfg(not(unix))]
+fn owner_of(_home: &Path) -> Result<u32, String> {
+    Err("the scheduled scan is not offered on this system yet".to_string())
+}
+
+/// Changes the scan schedule for real and, only once the system accepted
+/// it, saves the choice: the setting never says more than what runs.
+pub fn set_scan_schedule(
+    settings_file: &Path,
+    home: &Path,
+    schedule: crate::Schedule,
+) -> Result<ScheduleChange, String> {
+    let mut settings = crate::load_settings(settings_file).map_err(|error| error.to_string())?;
+    let change = apply_scan_schedule(home, &scan_program()?, schedule, owner_of(home)?, false)?;
+    settings.scan_schedule = schedule;
+    crate::save_settings(settings_file, &settings).map_err(|error| error.to_string())?;
+    Ok(change)
+}
+
 /// Where each app keeps the database a compaction may rewrite, under the
 /// home folder; Mail keeps it in a folder named after its format version,
 /// and the highest one is the one in use.

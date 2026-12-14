@@ -162,6 +162,30 @@ pub enum DefaultDisposal {
     Vault,
 }
 
+/// How often the scheduled scan runs. It reports and never acts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Schedule {
+    #[default]
+    Off,
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+impl Schedule {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Daily, Self::Weekly, Self::Monthly];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Daily => "daily",
+            Self::Weekly => "weekly",
+            Self::Monthly => "monthly",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
@@ -172,6 +196,9 @@ pub struct Settings {
     pub system_trash: bool,
     /// Days the history keeps a line after its item is gone.
     pub retention_days: u32,
+    /// Absent from a settings file written before it existed: off.
+    #[serde(default)]
+    pub scan_schedule: Schedule,
 }
 
 pub const SETTINGS_VERSION: u32 = 1;
@@ -185,12 +212,19 @@ impl Default for Settings {
             disposal: DefaultDisposal::Trash,
             system_trash: true,
             retention_days: 30,
+            scan_schedule: Schedule::Off,
         }
     }
 }
 
 /// The setting names, in the order they are shown.
-pub const SETTING_KEYS: &[&str] = &["language", "disposal", "trash", "retention-days"];
+pub const SETTING_KEYS: &[&str] = &[
+    "language",
+    "disposal",
+    "trash",
+    "retention-days",
+    "scan-schedule",
+];
 
 #[derive(Debug)]
 pub enum SettingsError {
@@ -252,6 +286,12 @@ impl Settings {
                 }
                 self.retention_days = days;
             }
+            "scan-schedule" => {
+                self.scan_schedule = Schedule::ALL
+                    .into_iter()
+                    .find(|schedule| schedule.name() == value)
+                    .ok_or_else(|| bad("scan-schedule"))?;
+            }
             other => return Err(SettingsError::UnknownKey(other.to_string())),
         }
         Ok(())
@@ -278,6 +318,7 @@ impl Settings {
             }
             .to_string(),
             "retention-days" => self.retention_days.to_string(),
+            "scan-schedule" => self.scan_schedule.name().to_string(),
             other => return Err(SettingsError::UnknownKey(other.to_string())),
         })
     }

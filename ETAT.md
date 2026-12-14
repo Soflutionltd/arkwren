@@ -759,6 +759,29 @@ achats, actions irréversibles.
 - **Pas encore fait** : le squelette Tauri et Svelte reste en place tant qu'Antoine n'a pas validé cet écran.
   Windows et Linux : jamais compilés (vérification en ligne bloquée) ; les paquets Linux de gpui sont ajoutés à la CI.
 
+## Étape 7, sous-étape 7.2 : tableau de bord et scan récurrent (2026-12-14), À VALIDER PAR ANTOINE
+
+- Antoine a refusé le premier écran d'accueil (« pourrie », trop pauvre face aux concurrents). Il a montré quatre
+  captures de CleanMyMac : il veut la richesse (menus, options, chiffres), pas leur style néon. Mole (GPL) non regardé.
+- Accueil refait en tableau de bord vivant, rafraîchi toutes les 2 secondes : note de santé, processeur (courbe,
+  charge), mémoire et échange, disque, réseau (courbe, reçu et envoyé), processeur cœur par cœur, température la
+  plus haute, batterie (charge, santé, cycles), carte graphique, six programmes qui consomment le plus.
+- Navigation : la barre latérale ouvre « Accueil » et « Réglages ». Les six autres rubriques restent « Plus tard ».
+- Scan récurrent : réglage `scan-schedule` (off, daily, weekly, monthly), dans l'écran Réglages et par
+  `arkwren config set scan-schedule weekly`. Sur macOS : agent de lancement dans `~/Library/LaunchAgents`, chargé
+  par `launchctl bootstrap gui/<uid>`, qui lance `arkwren-service scan` à 12 h 30 (chaque jour, chaque lundi, ou le
+  premier du mois). Le choix n'est enregistré qu'une fois le système d'accord.
+- Le scan planifié cherche maintenant aussi les malwares dans Téléchargements et Bureau, si un paquet de règles est
+  installé ; le rapport dit combien de fichiers suspects, ou que la recherche n'a pas eu lieu. Il ne retire rien.
+- Choix faits seul : heure fixe 12 h 30 ; dossiers Téléchargements et Bureau seulement (là où arrivent les fichiers).
+- **Jamais essayé pour de vrai** : le chargement de l'agent par `launchctl` (cela inscrirait une tâche dans la vraie
+  session d'Antoine). Essayé : le texte de l'agent, la simulation, et le refus quand le programme de scan manque.
+- **Non fait** : Windows et Linux pour la récurrence (refus expliqué) ; la désinstallation ne retire pas encore
+  l'agent ; les écrans Nettoyage, Applications, Fichiers, Performance, Sécurité, Historique et un écran d'activité
+  (espace gagné au fil du temps).
+- Piège noté : macOS ne redessine pas une fenêtre cachée ; pour capturer l'app il faut la mettre devant.
+- Le cache de compilation (`target/debug`, 70 Go) a été vidé : le disque d'Antoine était tombé à 9 Go libres.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

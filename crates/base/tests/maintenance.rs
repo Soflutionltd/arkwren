@@ -274,3 +274,73 @@ fn finder_metadata_keeps_apple_double_files_whose_companion_is_there() {
         assert_eq!(refused, Err(MetadataRefusal::NotMacos));
     }
 }
+
+#[cfg(target_os = "macos")]
+mod scan_schedule {
+    use std::path::Path;
+
+    use base::{Schedule, apply_scan_schedule, scan_agent_file, scan_agent_text};
+
+    #[test]
+    fn the_agent_runs_the_scan_at_the_chosen_rhythm() {
+        let program = Path::new("/Applications/A & B.app/Contents/MacOS/arkwren-service");
+        assert_eq!(scan_agent_text(program, Schedule::Off), Ok(None));
+        let daily = scan_agent_text(program, Schedule::Daily)
+            .expect("text")
+            .expect("on");
+        assert!(daily.contains("<string>com.soflution.arkwren.scan</string>"));
+        assert!(daily.contains("A &amp; B.app/Contents/MacOS/arkwren-service</string>"));
+        assert!(daily.contains("<string>scan</string>"));
+        assert!(!daily.contains("Weekday") && !daily.contains("<key>Day</key>"));
+        let weekly = scan_agent_text(program, Schedule::Weekly)
+            .expect("text")
+            .expect("on");
+        assert!(weekly.contains("<key>Weekday</key>"));
+        let monthly = scan_agent_text(program, Schedule::Monthly)
+            .expect("text")
+            .expect("on");
+        assert!(monthly.contains("<key>Day</key>"));
+        assert!(scan_agent_text(Path::new("relative/program"), Schedule::Daily).is_err());
+    }
+
+    #[test]
+    fn simulated_it_says_what_it_would_do_and_writes_nothing() {
+        let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("schedule-home");
+        std::fs::create_dir_all(&home).expect("home");
+        let program = home.join("arkwren-service");
+        std::fs::write(&program, b"").expect("program");
+        let change =
+            apply_scan_schedule(&home, &program, Schedule::Weekly, 501, true).expect("simulated");
+        assert!(change.simulated);
+        assert_eq!(change.file, scan_agent_file(&home));
+        assert!(!change.file.exists(), "a simulation writes nothing");
+        assert_eq!(
+            change.commands,
+            [
+                "/bin/launchctl bootout gui/501/com.soflution.arkwren.scan".to_string(),
+                format!("/bin/launchctl bootstrap gui/501 {}", change.file.display()),
+            ]
+        );
+        let off = apply_scan_schedule(&home, &program, Schedule::Off, 501, true).expect("off");
+        assert_eq!(off.text, None);
+        assert_eq!(off.commands.len(), 1);
+        let missing = home.join("absent");
+        assert!(apply_scan_schedule(&home, &missing, Schedule::Daily, 501, true).is_err());
+    }
+}
+
+#[test]
+fn the_scan_schedule_is_a_setting_and_old_files_still_load() {
+    let mut settings = base::Settings::default();
+    assert_eq!(settings.value("scan-schedule").expect("value"), "off");
+    settings.set("scan-schedule", "weekly").expect("set");
+    assert_eq!(settings.scan_schedule, base::Schedule::Weekly);
+    assert!(settings.set("scan-schedule", "hourly").is_err());
+    let old = r#"{"version":1,"language":"auto","disposal":"trash","systemTrash":true,"retentionDays":30}"#;
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("old-settings");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let file = folder.join("settings.json");
+    std::fs::write(&file, old).expect("file");
+    let loaded = base::load_settings(&file).expect("an older file loads");
+    assert_eq!(loaded.scan_schedule, base::Schedule::Off);
+}

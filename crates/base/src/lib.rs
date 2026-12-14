@@ -31,12 +31,13 @@ mod verdict_cache;
 
 pub use act::{
     AppState, CompactReport, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
-    MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, SettingError, SettingRecord,
-    SettingStore, ThinError, ThinReport, admin_maintenance_command, change_setting,
-    compact_database, compactable_database, erase_journal, execute, execute_until, history,
-    maintenance_command, reconcile_journal, reseal_journal, restore, restore_acknowledged,
-    restore_quarantined, run_admin_maintenance, run_quick_maintenance, setting_changes, thin_app,
-    undo_setting,
+    MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, ScheduleChange, SettingError,
+    SettingRecord, SettingStore, ThinError, ThinReport, admin_maintenance_command,
+    apply_scan_schedule, change_setting, compact_database, compactable_database, erase_journal,
+    execute, execute_until, history, maintenance_command, reconcile_journal, reseal_journal,
+    restore, restore_acknowledged, restore_quarantined, run_admin_maintenance,
+    run_quick_maintenance, scan_agent_file, scan_agent_label, scan_agent_text, scan_program,
+    set_scan_schedule, setting_changes, thin_app, undo_setting,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
@@ -105,7 +106,7 @@ pub use service_files::{
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,
-    Settings, SettingsError, load_settings, places, process_environment, save_settings,
+    Schedule, Settings, SettingsError, load_settings, places, process_environment, save_settings,
 };
 pub use startup::{StartupItem, startup_disable, startup_items};
 pub use uninstall::{Kept, UninstallPlan, uninstall, uninstall_plan};

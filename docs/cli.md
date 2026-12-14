@@ -342,3 +342,14 @@ Fields by command:
 
 A field is only added in version 1. Removing a field or changing its meaning
 raises the version.
+
+## Scheduled scan
+
+`arkwren config set scan-schedule off|daily|weekly|monthly` turns the
+scheduled scan on or off. On macOS it writes a launch agent in
+`~/Library/LaunchAgents` and loads it; the scan then runs at 12:30 every
+day, every Monday, or on the first of each month, or when the computer
+wakes after a missed time. The choice is saved only once the system
+accepted it. The scan counts what could be cleaned, searches Downloads and
+Desktop for malware when a rule pack is installed, saves a report, and
+removes nothing. Windows and Linux: refused for now, with the reason.
