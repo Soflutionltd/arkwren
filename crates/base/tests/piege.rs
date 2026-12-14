@@ -2250,3 +2250,30 @@ fn p06_des_exclusions_illisibles_arretent_tout() {
     let absent = base::read_exclusions(&fixture.jail.place("absent").unwrap());
     assert!(matches!(absent.as_deref(), Ok([])), "{absent:?}");
 }
+
+#[test]
+fn p07_une_exclusion_accentuee_sous_l_autre_forme_est_respectee() {
+    let fixture = prepare("a.txt");
+    let folder = fixture.file.parent().unwrap();
+    let decomposed = folder.join("donne\u{301}es.txt");
+    fs::write(&decomposed, b"x").unwrap();
+    make_old(&decomposed);
+    let composed = folder.join("DONN\u{c9}ES.txt");
+    let list = fixture.jail.place("exclusions").unwrap();
+    fs::write(&list, format!("{}\n", composed.display())).unwrap();
+    let (env, template, _) = cache_layout(&fixture.home);
+    let plan = scan_rules(
+        &[rule("host.app.act", template, Action::Trash)],
+        &env,
+        &list,
+        SystemTime::now(),
+    )
+    .unwrap();
+    let names: Vec<_> = plan
+        .candidates()
+        .iter()
+        .filter_map(|candidate| candidate.path.clone())
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].ends_with("a.txt"), "{names:?}");
+}

@@ -267,11 +267,49 @@ fn is_reserved_device(segment: &str) -> bool {
     )
 }
 
+/// Two names that the file system treats as the same entry.
+/// macOS (APFS, default) ignores case and Unicode normalization: `données`
+/// written precomposed or decomposed is one file. NTFS ignores case beyond
+/// ASCII but keeps the normalization. Linux compares bytes.
 pub fn same_component(os: OsKind, left: &[u8], right: &[u8]) -> bool {
-    if os == OsKind::Linux {
-        return left == right;
+    if os != OsKind::Linux && left.is_ascii() && right.is_ascii() {
+        return left.eq_ignore_ascii_case(right);
     }
-    left.eq_ignore_ascii_case(right)
+    match os {
+        OsKind::Linux => left == right,
+        OsKind::Macos => folded(left, true) == folded(right, true),
+        OsKind::Windows => folded(left, false) == folded(right, false),
+    }
+}
+
+/// For lists that only ever keep files (exclusions): any spelling the person
+/// may have meant counts. Matching too much keeps a file; matching too little
+/// would remove one the person protected.
+pub fn same_component_loose(left: &[u8], right: &[u8]) -> bool {
+    if left.is_ascii() && right.is_ascii() {
+        return left.eq_ignore_ascii_case(right);
+    }
+    folded(left, true) == folded(right, true)
+}
+
+fn folded(name: &[u8], normalize: bool) -> std::borrow::Cow<'_, [u8]> {
+    use std::borrow::Cow;
+    if name.is_ascii() {
+        if name.iter().any(u8::is_ascii_uppercase) {
+            return Cow::Owned(name.to_ascii_lowercase());
+        }
+        return Cow::Borrowed(name);
+    }
+    let Ok(text) = std::str::from_utf8(name) else {
+        // Not text: only an identical byte sequence names the same entry.
+        return Cow::Owned(name.to_ascii_lowercase());
+    };
+    let composed = if normalize {
+        icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(text)
+    } else {
+        Cow::Borrowed(text)
+    };
+    Cow::Owned(composed.to_lowercase().into_bytes())
 }
 
 pub fn starts_with(os: OsKind, path: &[Vec<u8>], prefix: &[Vec<u8>]) -> bool {
@@ -300,4 +338,16 @@ pub fn strictly_inside(root: &LogicalPath, path: &LogicalPath) -> bool {
         && path.drive == root.drive
         && path.prefix == root.prefix
         && starts_with(path.os, &path.components, &root.components)
+}
+
+/// `strictly_inside` or equal, with `same_component_loose`.
+pub fn covered_loosely(root: &LogicalPath, path: &LogicalPath) -> bool {
+    path.components.len() >= root.components.len()
+        && path.drive == root.drive
+        && path.prefix == root.prefix
+        && path
+            .components
+            .iter()
+            .zip(&root.components)
+            .all(|(left, right)| same_component_loose(left, right))
 }

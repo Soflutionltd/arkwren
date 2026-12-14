@@ -52,6 +52,9 @@ SOFTWARE.
 - jiff 1.1.1, license Unlicense OR MIT. Linux only: writes the deletion date
   of a trashed item in local time, as the freedesktop.org trash
   specification asks.
+- icu_normalizer 2.4.0, license Unicode-3.0. Compares file names on macOS
+  as the file system does: a name written precomposed or decomposed is the
+  same entry. Exclusions use the same comparison on every system.
 - junction 2.1.0, license MIT. Test-only. Creates a Windows directory
   junction so the rename tests can check that the target is not followed.
 - jsonschema 0.65.0, license MIT. Used by `xtask` to check rule files against

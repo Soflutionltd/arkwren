@@ -202,8 +202,8 @@ fn excluded(path: &LogicalPath, os: OsKind, exclusions: &[&str]) -> bool {
     exclusions.iter().any(|exclusion| {
         let excluded_path = parse(os, exclusion);
         !excluded_path.lexical_fault()
-            && (crate::safety::logical::same_path(path, &excluded_path)
-                || strictly_inside(&excluded_path, path))
+            && excluded_path.absolute == path.absolute
+            && crate::safety::logical::covered_loosely(&excluded_path, path)
     })
 }
 
