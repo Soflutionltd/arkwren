@@ -66,6 +66,9 @@ SOFTWARE.
 
 ## Compiled dependencies, not copied
 
+- starship-battery 0.12.0 (license ISC) and uom 0.38.0 (license MIT OR
+  Apache-2.0): battery charge, health and cycle count for `status`. sysinfo
+  0.40.5 (license MIT) also gives disks, network, sensors and graphics card.
 - blake3 1.8.9 with its `pure` feature, and rayon-core 1.13.0 (license MIT OR
   Apache-2.0). File fingerprints are computed by the Rust code of BLAKE3,
   spread over the cores, so no C or assembly is compiled for them.

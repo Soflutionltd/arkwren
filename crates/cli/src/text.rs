@@ -113,6 +113,10 @@ impl Lang {
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
             ),
+            status: self.pick(
+                "The state of the computer and a health score that says what lowered it.",
+                "L'état de l'ordinateur et une note de santé qui dit ce qui l'a baissée.",
+            ),
             security: self.pick(
                 "Threats, what starts on its own, browser extensions, rule pack.",
                 "Menaces, lancements automatiques, extensions de navigateur, paquet de règles.",
@@ -836,6 +840,7 @@ pub struct HelpTexts {
     pub processes: &'static str,
     pub rules: &'static str,
     pub security: &'static str,
+    pub status: &'static str,
     pub config: &'static str,
     pub json: &'static str,
     pub lang: &'static str,

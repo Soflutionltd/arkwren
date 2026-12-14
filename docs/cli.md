@@ -157,6 +157,15 @@ Not done, on purpose: flushing the DNS cache needs administrator rights
 (left to the privileged service), and compacting app databases is left to
 the apps, which do it themselves.
 
+## Status
+
+- `status`: processor (all cores and each core, load), graphics card,
+  memory and swap, disks, network rates, the hottest sensor, battery
+  (charge, health, cycles) and the five busiest processes, with a health
+  score out of 100 and each reason that lowered it. Read only.
+- `status --watch SECONDS [--count N]`: the same, again every few seconds
+  until Ctrl-C; with `--json`, one JSON object per reading.
+
 ## Security
 
 - `security pack install FILE`: checks the pack's signature and hash, refuses

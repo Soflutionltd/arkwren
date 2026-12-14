@@ -20,6 +20,7 @@ use crate::args::{
 use crate::text::Lang;
 
 mod security;
+mod status;
 
 pub const OK: u8 = 0;
 pub const ERROR: u8 = 1;
@@ -93,6 +94,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Processes { .. } => "processes",
         Request::Rules { .. } => "rules",
         Request::Security { .. } => "security",
+        Request::Status(_) => "status",
         Request::Config { .. } => "config",
     }
 }
@@ -113,6 +115,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Processes { action } => processes(context, action),
         Request::Rules { action } => rules(context, action),
         Request::Security { action } => security::security(context, action, json),
+        Request::Status(args) => status::status(context, args, json),
         Request::Config { action } => config(context, action),
     };
     match outcome {

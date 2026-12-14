@@ -8,6 +8,7 @@ mod duplicates;
 mod extensions;
 mod finders;
 mod git_index;
+mod health;
 mod installed;
 mod internal_files;
 mod pack_store;
@@ -47,6 +48,10 @@ pub use duplicates::{
 };
 pub use extensions::{BrowserExtension, browser_extensions};
 pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_traces, find_trash};
+pub use health::{
+    BatteryStatus, DiskStatus, GpuStatus, HealthReason, MachineStatus, NetworkStatus, Sampler,
+    Temperature, health_score,
+};
 pub use installed::{
     AppRefusal, InstalledApp, app_removal, apps_in, installed_apps, last_used, leftovers,
     looks_like_bundle_id, orphans, parse_spotlight_date, presence, reset_files, spotlight_has,

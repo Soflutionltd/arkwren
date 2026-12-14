@@ -64,6 +64,17 @@ pub enum Request {
         #[command(subcommand)]
         action: ConfigAction,
     },
+    Status(StatusArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Read again every this many seconds, until Ctrl-C.
+    #[arg(long, value_name = "SECONDS")]
+    pub watch: Option<u64>,
+    /// With --watch, stop after this many readings.
+    #[arg(long, requires = "watch", value_name = "N")]
+    pub count: Option<u64>,
 }
 
 #[derive(Debug, Args)]
@@ -407,6 +418,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("rules", |command| command.about(help.rules))
         .mut_subcommand("security", |command| command.about(help.security))
         .mut_subcommand("config", |command| command.about(help.config))
+        .mut_subcommand("status", |command| command.about(help.status))
 }
 
 /// Headings and the usage line in the chosen language, at every level.

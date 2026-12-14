@@ -731,3 +731,15 @@ fn security_privacy_is_offered_on_linux_only_and_its_history_starts_empty() {
     }
     jail.close().expect("close");
 }
+
+#[test]
+fn status_reads_the_machine_and_scores_it() {
+    let jail = Jail::create().expect("jail");
+    let (code, value) = jail.json(&["status"]);
+    assert_eq!(code, 0, "{value}");
+    let score = value["score"].as_u64().expect("score");
+    assert!(score <= 100);
+    assert!(value["memory"]["total"].as_u64().expect("memory") > 0);
+    assert!(!value["cpu"]["cores"].as_array().expect("cores").is_empty());
+    jail.close().expect("close");
+}

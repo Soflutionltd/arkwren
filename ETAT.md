@@ -617,6 +617,18 @@ achats, actions irréversibles.
   documentation Markdown, fichiers YAML de GitHub. Dans des bibliothèques tierces : un peu de C (wasmtime, et
   aws-lc pour le chiffrement du téléchargement dans `xtask`), les programmes graphiques de gpui.
 
+## Étape 5 bis, sous-étape 5b.2 : tableau d'état (2026-12-14)
+
+- `base::Sampler` et `base::health_score`, lecture seule : processeur (global, par cœur, charge moyenne), carte
+  graphique, mémoire et échange, disques, débits réseau, capteurs de température, batterie (charge, santé, cycles ;
+  starship-battery 0.12.0, ISC), cinq processus les plus actifs.
+- Note sur 100, raisons dites : moins de 10 % de mémoire ou de disque libre (−20), plus de la moitié de l'échange
+  utilisée (−10), capteur à 90 °C ou à son seuil critique (−15), processeur au-dessus de 90 % (−10), batterie sous
+  80 % de sa capacité neuve (−10). Deux montages d'un même espace (macOS : `/` et `/System/Volumes/Data`) comptent
+  une fois. La « pression mémoire » de macOS n'est pas lue telle quelle : approchée par mémoire libre et échange.
+- Commande `arkwren status [--watch S] [--count N]`, JSON par relevé. Essai réel sur le Mac d'Antoine (lecture) :
+  note 70 ; disque à 2 % libre (59 Go sur 2 To).
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
