@@ -61,12 +61,11 @@ fn expected(root: &Path) -> Result<BTreeMap<String, Vec<String>>, String> {
                     entry.app
                 ));
             }
-            if platform == "win32"
-                && names
-                    .iter()
-                    .any(|name| !name.to_lowercase().ends_with(".exe"))
-            {
-                return Err(format!("{} on win32: names end with .exe", entry.app));
+            if platform == "win32" && names.iter().any(|name| !windows_file_name(name)) {
+                return Err(format!(
+                    "{} on win32: names end with .exe or .bin",
+                    entry.app
+                ));
             }
             let sourced = entry.sources.get(platform).is_some_and(|sources| {
                 !sources.is_empty() && sources.iter().all(|source| source.starts_with("https://"))
@@ -93,6 +92,12 @@ fn expected(root: &Path) -> Result<BTreeMap<String, Vec<String>>, String> {
 
 /// Write the names into the rule files. A rule that is not listed loses
 /// any names it had.
+/// A Windows process name is its image file name: `.exe`, or `.bin` as LibreOffice's `soffice.bin`.
+fn windows_file_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.len() > 4 && (lower.ends_with(".exe") || lower.ends_with(".bin"))
+}
+
 pub fn apply(root: &Path, rules_directory: &Path) -> Result<usize, String> {
     let expected = expected(root)?;
     let mut changed = 0;
@@ -187,12 +192,15 @@ mod tests {
     #[test]
     fn names_are_given_by_rule() {
         let root = root_with(&entry(
-            r#"{"win32":["example.exe"],"darwin":["Example"]}"#,
+            r#"{"win32":["example.exe","example.bin"],"darwin":["Example"]}"#,
             r#"{"win32":["https://a"],"darwin":["https://b"]}"#,
             r#"["win32.app.example","darwin.app.example"]"#,
         ));
         let names = expected(&root).expect("valid");
-        assert_eq!(names["win32.app.example"], vec!["example.exe".to_string()]);
+        assert_eq!(
+            names["win32.app.example"],
+            vec!["example.exe".to_string(), "example.bin".to_string()]
+        );
         assert_eq!(names["darwin.app.example"], vec!["Example".to_string()]);
         fs::remove_dir_all(root).expect("cleanup");
     }
@@ -202,6 +210,11 @@ mod tests {
         let cases = [
             entry(
                 r#"{"win32":["example"]}"#,
+                r#"{"win32":["https://a"]}"#,
+                r#"["win32.app.example"]"#,
+            ),
+            entry(
+                r#"{"win32":[".exe"]}"#,
                 r#"{"win32":["https://a"]}"#,
                 r#"["win32.app.example"]"#,
             ),
