@@ -1,6 +1,6 @@
 # État
 
-Étape en cours : 3 (ligne de commande), codée, CI à confirmer. Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
+Étape en cours : 3 (ligne de commande), terminée, CI verte sur les trois systèmes (run `49230641260`), en attente de validation par Antoine. Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
 
 ## Décisions
 
@@ -257,14 +257,11 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 
 ## Prochaine action
 
-Étape 3 : CI verte sur Ubuntu et macOS (run `49224517678`). Sous Windows, deux tests de bout en bout échouent deux
-fois de suite (runs `49222443217`, `49224517678`) : PowerShell, lancé pour protéger le fichier de clé du journal,
-dépasse 30 secondes quand le programme tourne avec l'environnement vidé des tests. Les tests de `base`, qui gardent
-l'environnement complet, passent. Arrêt après deux échecs. Diagnostic sur une branche jetable (run `49227015616`, branche supprimée) : PowerShell
-réussit sans rien écrire, mais met 12 à 18 secondes à démarrer avec l'environnement vidé, contre 0,3 seconde avec
-l'environnement complet. Ajouter une seule variable système ne change rien. Le moteur le lance plusieurs fois par
-nettoyage avec une limite de 30 secondes, et les tests tournent en parallèle : la limite est dépassée. Le budget
-Actions de l'organisation est passé de 30 à 50 $ par mois (2026-12-14). Choix de la correction soumis à Antoine. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
+Étape 3 terminée, à valider par Antoine. Sous Windows, PowerShell mettait 12 à 18 secondes à démarrer avec un
+environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
+la corbeille sont maintenant posés par des appels directs à Windows dans `platform` (troisième bloc `unsafe`,
+`check-unsafe` en attend trois). Run `49230641260` vert sur Ubuntu, macOS et Windows. Budget Actions de
+l'organisation passé de 30 à 50 $ par mois (2026-12-14). Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
 
 ## Vérifier
 
