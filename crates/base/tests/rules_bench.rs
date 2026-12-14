@@ -64,8 +64,11 @@ fn platform() -> &'static str {
     }
 }
 
-/// System folders sit beside the profile, as on a real machine, not inside it.
-fn environment(root: &str, home: &str) -> EnvMap {
+/// The simulated system folders sit in a hidden folder of the profile: a
+/// visible top folder is personal, and a place beside the profile is, on
+/// Windows, inside another account's tree.
+fn environment(home: &str) -> EnvMap {
+    let root = format!(r"{home}\.machine");
     let mut raw = EnvMap::new();
     raw.set("HOME", home);
     raw.set("XDG_CACHE_HOME", format!("{home}/.cache"));
@@ -311,14 +314,8 @@ fn closed(_: &str) -> AppState {
 
 fn exercise(rule: &Rule) {
     let jail = Jail::create().unwrap_or_else(|error| panic!("{} jail: {error}", rule.id));
-    let root = home_text(&jail);
-    let home_dir = jail.root.join("home");
-    fs::create_dir(&home_dir).unwrap_or_else(|error| panic!("{} home: {error}", rule.id));
-    let home = home_dir
-        .to_str()
-        .map(|text| text.strip_prefix(r"\\?\").unwrap_or(text).to_string())
-        .unwrap_or_else(|| panic!("{} home is not utf-8", rule.id));
-    let env = environment(&root, &home);
+    let home = home_text(&jail);
+    let env = environment(&home);
     let exclusions = jail.root.join("no-exclusions");
     let trash = jail.root.join("trash");
     let vault = jail.root.join("vault");
