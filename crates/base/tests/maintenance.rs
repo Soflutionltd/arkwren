@@ -4,10 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use base::{
-    OsKind, TaskKind, broken_login_items, maintenance_task, maintenance_tasks,
-    unreadable_preferences,
-};
+use base::{OsKind, TaskKind, maintenance_task, maintenance_tasks, unreadable_preferences};
 
 fn folder(name: &str) -> PathBuf {
     let base = std::env::var_os("CARGO_TARGET_TMPDIR")
@@ -75,6 +72,7 @@ fn an_unreadable_preference_is_reported_and_kept() {
 #[cfg(unix)]
 #[test]
 fn a_startup_item_whose_program_is_gone_is_reported() {
+    use base::broken_login_items;
     let home = folder("login-home");
     let root = folder("login-root");
     put(
