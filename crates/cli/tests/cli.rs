@@ -76,9 +76,26 @@ impl Jail {
                 .env("USERPROFILE", home)
                 .env("LOCALAPPDATA", format!(r"{home}\AppData\Local"))
                 .env("APPDATA", format!(r"{home}\AppData\Roaming"));
-            if let Some(root) = std::env::var_os("SystemRoot") {
-                command.env("SystemRoot", root);
+            // System tools started by the program (PowerShell for the key
+            // file permissions) need these to start. None of them names a
+            // folder the rules clean; the temporary folder stays in the jail.
+            for name in [
+                "SystemRoot",
+                "SystemDrive",
+                "ComSpec",
+                "PATHEXT",
+                "Path",
+                "OS",
+                "PROCESSOR_ARCHITECTURE",
+                "NUMBER_OF_PROCESSORS",
+            ] {
+                if let Some(value) = std::env::var_os(name) {
+                    command.env(name, value);
+                }
             }
+            let temporary = format!(r"{home}\AppData\Local\Temp");
+            fs::create_dir_all(&temporary).expect("jail temporary folder");
+            command.env("TEMP", &temporary).env("TMP", &temporary);
         }
         if cfg!(target_os = "linux") {
             command
