@@ -187,7 +187,8 @@ pub fn execute_until(
         let stopped = entry.result == "aborted";
         // An unconfirmed system-trash move keeps the intention open so the
         // next run can look again. A closing line would hide it forever.
-        if entry.reason.as_deref() != Some("trash-unconfirmed") {
+        // A simulation changes nothing, so it leaves no line in the history.
+        if !options.simulate && entry.reason.as_deref() != Some("trash-unconfirmed") {
             append_entry(options, &entry, candidate)?;
         }
         report.entries.push(entry);
