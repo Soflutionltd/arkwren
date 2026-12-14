@@ -2338,3 +2338,85 @@ fn p14_un_dossier_qui_contient_une_exclusion_n_est_pas_propose() {
         plan.candidates()
     );
 }
+
+fn grants(os: OsKind, home: &str, template: &str) -> bool {
+    let mut raw = EnvMap::new();
+    raw.set("HOME", home);
+    base::expand_scope(template, &user_environment(os, &raw), os).is_ok()
+}
+
+#[test]
+fn p08_les_racines_personnelles_ne_deviennent_pas_des_racines_de_regle() {
+    let cases = [
+        (OsKind::Macos, "/Users/me", "${HOME}/Downloads"),
+        (OsKind::Macos, "/Users/me", "${HOME}/Documents"),
+        (OsKind::Macos, "/Users/me", "${APP_SUPPORT}/Google/Chrome"),
+        (
+            OsKind::Macos,
+            "/Users/me",
+            "${APP_SUPPORT}/Google/Chrome/Default",
+        ),
+        (OsKind::Macos, "/Users/me", "${APP_SUPPORT}/Firefox"),
+        (OsKind::Macos, "/Users/me", "${HOME}/Library/Thunderbird"),
+        (OsKind::Macos, "/Users/me", "${APP_SUPPORT}/Exodus"),
+        (OsKind::Macos, "/Users/me", "${HOME}/Library/Ethereum"),
+        (OsKind::Macos, "/Users/me", "${HOME}/Google Drive"),
+        (OsKind::Linux, "/home/me", "${HOME}/Downloads"),
+        (OsKind::Linux, "/home/me", "${HOME}/Bureau"),
+        (OsKind::Linux, "/home/me", "${HOME}/Images"),
+        (OsKind::Linux, "/home/me", "${HOME}/.local/share"),
+        (OsKind::Linux, "/home/me", "${HOME}/.ethereum"),
+        (OsKind::Windows, r"C:\Users\me", "${HOME}/Downloads"),
+        (
+            OsKind::Windows,
+            r"C:\Users\me",
+            "${HOME}/AppData/Local/Google/Chrome/User Data",
+        ),
+        (
+            OsKind::Windows,
+            r"C:\Users\me",
+            "${HOME}/AppData/Roaming/Bitcoin",
+        ),
+        (
+            OsKind::Windows,
+            r"C:\Users\me",
+            "${HOME}/AppData/Local/Microsoft/Outlook",
+        ),
+    ];
+    let granted: Vec<_> = cases
+        .iter()
+        .filter(|(os, home, template)| grants(*os, home, template))
+        .collect();
+    assert!(granted.is_empty(), "{granted:#?}");
+}
+
+#[test]
+fn p08_les_vrais_caches_restent_nettoyables() {
+    let cases = [
+        (OsKind::Macos, "/Users/me", "${CACHES}/Google/Chrome"),
+        (
+            OsKind::Macos,
+            "/Users/me",
+            "${APP_SUPPORT}/Google/Chrome/Default/Code Cache",
+        ),
+        (
+            OsKind::Macos,
+            "/Users/me",
+            "${APP_SUPPORT}/Microsoft Edge/Default/GPUCache",
+        ),
+        (OsKind::Macos, "/Users/me", "${HOME}/go/pkg/mod/cache"),
+        (OsKind::Linux, "/home/me", "${HOME}/.cache/google-chrome"),
+        (OsKind::Linux, "/home/me", "${HOME}/anaconda3/pkgs"),
+        (
+            OsKind::Windows,
+            r"C:\Users\me",
+            "${HOME}/AppData/Local/Google/Chrome/User Data/Default/Cache",
+        ),
+        (OsKind::Windows, r"C:\Users\me", "${HOME}/scoop/cache"),
+    ];
+    let refused: Vec<_> = cases
+        .iter()
+        .filter(|(os, home, template)| !grants(*os, home, template))
+        .collect();
+    assert!(refused.is_empty(), "{refused:#?}");
+}

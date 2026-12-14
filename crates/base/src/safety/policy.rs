@@ -52,6 +52,29 @@ pub fn scope_can_grant(scope: &LogicalPath, home: &LogicalPath) -> bool {
         && !scope.components.is_empty()
         && !is_denied(scope, home)
         && !is_sensitive(scope, home)
+        && !personal_home_folder(scope, home)
+}
+
+/// Visible folders at the top of the profile belong to the person: Desktop,
+/// Downloads, their translated names on Linux (`Bureau`, `Images`), synced
+/// drives, projects. A rule may only reach into hidden folders or into the
+/// few visible ones that tools create for themselves.
+fn personal_home_folder(scope: &LogicalPath, home: &LogicalPath) -> bool {
+    if !strictly_inside(home, scope) {
+        return false;
+    }
+    let first = &scope.components[home.components.len()];
+    if first.first() == Some(&b'.') {
+        return false;
+    }
+    let tool_folders: &[&str] = match scope.os {
+        OsKind::Macos => &["Library", "go", "miniconda3", "anaconda3"],
+        OsKind::Linux => &["go", "snap", "miniconda3", "anaconda3"],
+        OsKind::Windows => &["AppData", "go", "scoop", "miniconda3", "anaconda3"],
+    };
+    !tool_folders
+        .iter()
+        .any(|name| same_component(scope.os, first, name.as_bytes()))
 }
 
 fn exact_denied(path: &LogicalPath) -> bool {
@@ -176,6 +199,7 @@ fn bare_home_child(path: &LogicalPath, home: &LogicalPath) -> bool {
     let names: &[&[&str]] = match path.os {
         OsKind::Macos => &[
             &["Documents"],
+            &["Downloads"],
             &["Desktop"],
             &["Pictures"],
             &["Movies"],
@@ -186,6 +210,9 @@ fn bare_home_child(path: &LogicalPath, home: &LogicalPath) -> bool {
         ],
         OsKind::Linux => &[
             &["Documents"],
+            &["Downloads"],
+            &["Templates"],
+            &[".local", "share"],
             &["Desktop"],
             &["Pictures"],
             &["Videos"],
@@ -198,6 +225,11 @@ fn bare_home_child(path: &LogicalPath, home: &LogicalPath) -> bool {
         OsKind::Windows => &[
             &["Desktop"],
             &["Documents"],
+            &["Downloads"],
+            &["Saved Games"],
+            &["Contacts"],
+            &["Favorites"],
+            &["Links"],
             &["Pictures"],
             &["Videos"],
             &["Music"],
@@ -229,6 +261,8 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
         &["Dropbox"],
         &["Nextcloud"],
         &["OneDrive"],
+        &["Google Drive"],
+        &[".ethereum"],
         &[".config", "gcloud"],
         &[".config", "gh"],
         &[".config", "Bitwarden"],
@@ -236,6 +270,7 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
         &[".config", "chromium"],
         &[".config", "microsoft-edge"],
         &[".config", "BraveSoftware"],
+        &[".config", "Exodus"],
         &[".local", "share", "keyrings"],
     ];
     if common
@@ -263,6 +298,11 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
             &["Library", "Application Support", "Bitwarden"],
             &["Library", "Application Support", "MobileSync"],
             &["Library", "Application Support", "Bitcoin"],
+            &["Library", "Application Support", "Exodus"],
+            &["Library", "Ethereum"],
+            &["Library", "Thunderbird"],
+            &["Library", "Application Support", "Thunderbird"],
+            &["Library", "Application Support", "Firefox"],
             &["Pictures", "Photos Library.photoslibrary"],
         ],
         OsKind::Windows => &[
@@ -274,12 +314,90 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
             &["AppData", "Local", "Microsoft", "Windows", "FileHistory"],
             &["AppData", "Roaming", "Thunderbird"],
             &["AppData", "Roaming", "Mozilla"],
+            &["AppData", "Roaming", "Exodus"],
+            &["AppData", "Roaming", "Ethereum"],
+            &["AppData", "Local", "Ethereum"],
+            &["AppData", "Roaming", "Bitcoin"],
+            &["AppData", "Local", "Bitcoin"],
+            &["AppData", "Roaming", "Electrum"],
+            &["AppData", "Local", "Microsoft", "Outlook"],
         ],
         OsKind::Linux => &[],
     };
-    specific
+    if specific
         .iter()
         .any(|parts| relative_prefix(os, relative, parts))
+    {
+        return true;
+    }
+    chromium_profile_outside_cache(os, relative)
+}
+
+/// Chromium user data directories hold cookies, passwords and history.
+/// Locations: chromium.googlesource.com, `docs/user_data_dir.md`.
+/// Only the folders Chromium names as caches may be cleaned inside them:
+/// `Cache` (`content/browser/network_sandbox.cc`), `Code Cache`
+/// (`content/browser/storage_partition_impl.cc`), `GPUCache`,
+/// `DawnWebGPUCache` and `DawnGraphiteCache` (`gpu/ipc/common/gpu_disk_cache_type.cc`).
+fn chromium_profile_outside_cache(os: OsKind, relative: &[Vec<u8>]) -> bool {
+    let profiles: &[&[&str]] = match os {
+        OsKind::Macos => &[
+            &["Library", "Application Support", "Google", "Chrome"],
+            &["Library", "Application Support", "Google", "Chrome Beta"],
+            &["Library", "Application Support", "Google", "Chrome Dev"],
+            &["Library", "Application Support", "Google", "Chrome Canary"],
+            &["Library", "Application Support", "Chromium"],
+            &["Library", "Application Support", "Microsoft Edge"],
+            &[
+                "Library",
+                "Application Support",
+                "BraveSoftware",
+                "Brave-Browser",
+            ],
+            &["Library", "Application Support", "Vivaldi"],
+            &["Library", "Application Support", "Arc", "User Data"],
+        ],
+        OsKind::Windows => &[
+            &["AppData", "Local", "Google", "Chrome", "User Data"],
+            &["AppData", "Local", "Google", "Chrome Beta", "User Data"],
+            &["AppData", "Local", "Google", "Chrome Dev", "User Data"],
+            &["AppData", "Local", "Google", "Chrome SxS", "User Data"],
+            &["AppData", "Local", "Chromium", "User Data"],
+            &["AppData", "Local", "Microsoft", "Edge", "User Data"],
+            &[
+                "AppData",
+                "Local",
+                "BraveSoftware",
+                "Brave-Browser",
+                "User Data",
+            ],
+            &["AppData", "Local", "Vivaldi", "User Data"],
+            &["AppData", "Local", "Arc", "User Data"],
+            // Chromium forks whose locations come from the imported rules.
+            &["AppData", "Local", "Cromite", "User Data"],
+            &["AppData", "Local", "imput", "Helium", "User Data"],
+            &["AppData", "Local", "Supermium", "User Data"],
+            &["AppData", "Local", "Thorium", "User Data"],
+        ],
+        // `~/.config/<browser>` is already refused as a whole above. Linux
+        // keeps Chromium caches in `~/.cache`.
+        OsKind::Linux => &[],
+    };
+    const CACHES: &[&str] = &[
+        "Cache",
+        "Code Cache",
+        "GPUCache",
+        "DawnWebGPUCache",
+        "DawnGraphiteCache",
+    ];
+    profiles.iter().any(|parts| {
+        relative_prefix(os, relative, parts)
+            && !relative[parts.len()..].iter().any(|component| {
+                CACHES
+                    .iter()
+                    .any(|cache| same_component(os, component, cache.as_bytes()))
+            })
+    })
 }
 
 fn final_name_is_sensitive(path: &LogicalPath) -> bool {

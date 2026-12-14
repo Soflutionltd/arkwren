@@ -256,23 +256,26 @@ fn mono_rule_does_not_take_a_unity_engine() {
     let mut raw = EnvMap::new();
     raw.set("HOME", &home);
     let env = user_environment(host_os(), &raw);
-    jail.write("Games/steamapps/common/Game_Data/Mono/engine.dll", b"unity")
-        .expect("unity");
-    jail.write("Games/steamapps/common/Redist/Mono/redist.dll", b"redist")
+    jail.write(
+        ".steam/steamapps/common/Game_Data/Mono/engine.dll",
+        b"unity",
+    )
+    .expect("unity");
+    jail.write(".steam/steamapps/common/Redist/Mono/redist.dll", b"redist")
         .expect("redist");
     make_old(
         &jail
-            .place("Games/steamapps/common/Game_Data/Mono/engine.dll")
+            .place(".steam/steamapps/common/Game_Data/Mono/engine.dll")
             .expect("place"),
     );
     make_old(
         &jail
-            .place("Games/steamapps/common/Redist/Mono/redist.dll")
+            .place(".steam/steamapps/common/Redist/Mono/redist.dll")
             .expect("place"),
     );
     let rule = rule(
         "host.steam.redist",
-        "${HOME}/Games/steamapps",
+        "${HOME}/.steam/steamapps",
         Match::Redist {
             names: vec!["Mono".to_string()],
             min_age_days: 1,

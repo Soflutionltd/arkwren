@@ -1,6 +1,6 @@
 {
   "commit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00",
-  "kept": 488,
+  "kept": 470,
   "skipped": [
     {
       "detail": "${APP_SUPPORT}/Bitwarden/Cache/Cache_Data: expanded scope is denied or sensitive",
@@ -91,12 +91,76 @@
       "id": "darwin.system.13"
     },
     {
+      "detail": "${APP_SUPPORT}/Google/Chrome: expanded scope is denied or sensitive",
+      "id": "darwin.database.google-chrome"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.google-chrome"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Microsoft Edge: expanded scope is denied or sensitive",
+      "id": "darwin.database.microsoft-edge"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.microsoft-edge"
+    },
+    {
+      "detail": "${APP_SUPPORT}/BraveSoftware/Brave-Browser: expanded scope is denied or sensitive",
+      "id": "darwin.database.brave"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.brave"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Vivaldi: expanded scope is denied or sensitive",
+      "id": "darwin.database.vivaldi"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.vivaldi"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Arc/User Data: expanded scope is denied or sensitive",
+      "id": "darwin.database.arc"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.arc"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Chromium: expanded scope is denied or sensitive",
+      "id": "darwin.database.chromium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.chromium"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Firefox/Profiles: expanded scope is denied or sensitive",
+      "id": "darwin.database.firefox"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.firefox"
+    },
+    {
       "detail": "${LIBRARY}/Safari: expanded scope is denied or sensitive",
       "id": "darwin.database.safari"
     },
     {
       "detail": "no usable root",
       "id": "darwin.database.safari"
+    },
+    {
+      "detail": "${APP_SUPPORT}/Thunderbird/Profiles: expanded scope is denied or sensitive",
+      "id": "darwin.database.thunderbird"
+    },
+    {
+      "detail": "no usable root",
+      "id": "darwin.database.thunderbird"
     },
     {
       "detail": "trash path and event-log names are not deletion rules",
@@ -569,6 +633,86 @@
     {
       "detail": "no cache root",
       "id": "win32.browser.catsxp"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Google/Chrome/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.google-chrome"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.google-chrome"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Microsoft/Edge/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.microsoft-edge"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.microsoft-edge"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/BraveSoftware/Brave-Browser/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.brave"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.brave"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Vivaldi/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.vivaldi"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.vivaldi"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Arc/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.arc"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.arc"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Chromium/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.chromium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.chromium"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Thorium/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.thorium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.thorium"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Supermium/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.supermium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.supermium"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/imput/Helium/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.helium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.helium"
+    },
+    {
+      "detail": "${LOCALAPPDATA}/Cromite/User Data: expanded scope is denied or sensitive",
+      "id": "win32.database.cromite"
+    },
+    {
+      "detail": "no usable root",
+      "id": "win32.database.cromite"
     },
     {
       "detail": "${APPDATA}/Mozilla/Firefox/Profiles: expanded scope is denied or sensitive",
