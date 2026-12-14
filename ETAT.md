@@ -422,6 +422,19 @@ achats, actions irréversibles.
 - Surveillance hebdomadaire (`.github/workflows/yara-x-watch.yml`) : signale une nouvelle version, ne met rien à jour.
 - Compilation de YARA-X et wasmtime : environ 1 min 30 en plus sur cette machine.
 
+## Étape 5, sous-étape 5.4 : archives (2026-12-14)
+
+- zip 9.9.0 (MIT, deflate en Rust seulement), tar 0.4.46 et flate2 1.1.11 (MIT ou Apache-2.0).
+- Lecture en mémoire uniquement, rien n'est écrit sur le disque. Limites : profondeur 4, 10 000 entrées, 128 Mo par
+  entrée, 512 Mo au total, rapport de décompression 250, 60 s. Entrée chiffrée, archive abîmée ou limite atteinte :
+  « non analysé », jamais sain.
+- Tests : 20 variantes EICAR (seul, avec espaces, zip, gzip, tar, tar.gz, imbrications jusqu'à 3 niveaux), bombes
+  zip et gzip arrêtées, profondeur, nombre d'entrées, délai, chiffrement, archive abîmée, et fuzzing proptest
+  (256 cas d'octets au hasard et d'archives modifiées : ni plantage ni dépassement).
+- Note pour Antoine (question du 2026-12-14) : Arkwren sera un deuxième avis à la demande, pas un antivirus en temps
+  réel. Le blocage avant ouverture demande une autorisation Apple (Endpoint Security) et un pilote signé Microsoft :
+  projet à part, à décider plus tard.
+
 ## Idées notées pour plus tard
 
 - Antoine, 2026-12-14 : visuel d'un concurrent (pas en Rust) donné **pour les fonctions seulement**, pas comme modèle.

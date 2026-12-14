@@ -7,6 +7,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::archives::{ArchiveLimits, Unread, kind_of, scan_archive};
+
 /// Compiled rules, shared by every scanning thread.
 pub struct Engine {
     rules: yara_x::Rules,
@@ -39,6 +41,11 @@ impl Engine {
         self.rules.serialize().map_err(|error| error.to_string())
     }
 
+    /// Runs `work` with a fresh scanner over these rules.
+    pub fn with_scanner<T>(&self, work: impl FnOnce(&mut yara_x::Scanner<'_>) -> T) -> T {
+        work(&mut yara_x::Scanner::new(&self.rules))
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         yara_x::Rules::deserialize(bytes)
             .map(|rules| Self { rules })
@@ -53,6 +60,9 @@ pub struct Detection {
     pub rule: String,
     /// The rule's `author` metadata, shown with the detection.
     pub author: Option<String>,
+    /// The entry inside an archive where it matched, `outer!inner` when
+    /// archives are nested; `None` for the file itself.
+    pub inner: Option<String>,
 }
 
 /// Why a file was not scanned.
@@ -62,6 +72,9 @@ pub enum NotScanned {
     Timeout,
     Unreadable(String),
     Cancelled,
+    /// The file is an archive and part of it could not be read: the entry
+    /// (empty for the archive itself) and why.
+    Archive(String, Unread),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +92,7 @@ pub struct ScanLimits {
     pub per_file: Duration,
     /// Larger files are not scanned rather than scanned in part.
     pub max_bytes: u64,
+    pub archives: ArchiveLimits,
 }
 
 impl Default for ScanLimits {
@@ -87,6 +101,7 @@ impl Default for ScanLimits {
             threads: std::thread::available_parallelism().map_or(2, |count| count.get().min(8)),
             per_file: Duration::from_secs(30),
             max_bytes: 512 * 1024 * 1024,
+            archives: ArchiveLimits::default(),
         }
     }
 }
@@ -114,7 +129,7 @@ pub fn scan_files(
                     let verdict = if cancelled.load(Ordering::Relaxed) {
                         Verdict::NotScanned(NotScanned::Cancelled)
                     } else {
-                        scan_one(&mut scanner, path, limits.max_bytes)
+                        scan_one(&mut scanner, path, &limits)
                     };
                     if let Ok(mut slots) = results.lock() {
                         slots[index] = Some(verdict);
@@ -139,34 +154,74 @@ pub fn scan_files(
         .collect()
 }
 
-fn scan_one(scanner: &mut yara_x::Scanner<'_>, path: &Path, max_bytes: u64) -> Verdict {
+fn scan_one(scanner: &mut yara_x::Scanner<'_>, path: &Path, limits: &ScanLimits) -> Verdict {
     match std::fs::metadata(path) {
-        Ok(meta) if meta.len() > max_bytes => return Verdict::NotScanned(NotScanned::TooLarge),
+        Ok(meta) if meta.len() > limits.max_bytes => {
+            return Verdict::NotScanned(NotScanned::TooLarge);
+        }
         Ok(_) => {}
         Err(error) => return Verdict::NotScanned(NotScanned::Unreadable(error.to_string())),
     }
-    match scanner.scan_file(path) {
-        Ok(results) => {
-            let found: Vec<Detection> = results
-                .matching_rules()
-                .map(|rule| Detection {
-                    namespace: rule.namespace().to_string(),
-                    rule: rule.identifier().to_string(),
-                    author: rule.metadata().find_map(|(key, value)| match value {
-                        yara_x::MetaValue::String(text) if key == "author" => {
-                            Some(text.to_string())
-                        }
-                        _ => None,
-                    }),
-                })
-                .collect();
-            if found.is_empty() {
-                Verdict::NoMatch
-            } else {
-                Verdict::Detected(found)
-            }
+    let mut found = match scanner.scan_file(path) {
+        Ok(results) => verdict_of(&results),
+        Err(yara_x::errors::ScanError::Timeout) => {
+            return Verdict::NotScanned(NotScanned::Timeout);
         }
-        Err(yara_x::errors::ScanError::Timeout) => Verdict::NotScanned(NotScanned::Timeout),
-        Err(error) => Verdict::NotScanned(NotScanned::Unreadable(error.to_string())),
+        Err(error) => return Verdict::NotScanned(NotScanned::Unreadable(error.to_string())),
+    };
+    let mut unread = None;
+    match archive_bytes(path) {
+        Ok(Some(bytes)) => {
+            let inside = scan_archive(scanner, &bytes, limits.archives);
+            found.extend(inside.detections.into_iter().map(|(entry, mut detection)| {
+                detection.inner = Some(entry);
+                detection
+            }));
+            unread = inside.unread.into_iter().next();
+        }
+        Ok(None) => {}
+        Err(error) => return Verdict::NotScanned(NotScanned::Unreadable(error.to_string())),
     }
+    if !found.is_empty() {
+        Verdict::Detected(found)
+    } else if let Some((entry, why)) = unread {
+        Verdict::NotScanned(NotScanned::Archive(entry, why))
+    } else {
+        Verdict::NoMatch
+    }
+}
+
+/// The whole file when it starts like an archive this program opens.
+fn archive_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut head = [0u8; 262];
+    let mut filled = 0;
+    while filled < head.len() {
+        let read = file.read(&mut head[filled..])?;
+        if read == 0 {
+            break;
+        }
+        filled += read;
+    }
+    if kind_of(&head[..filled]).is_none() {
+        return Ok(None);
+    }
+    std::fs::read(path).map(Some)
+}
+
+/// The rules that matched in one scan.
+pub(crate) fn verdict_of(results: &yara_x::ScanResults<'_, '_>) -> Vec<Detection> {
+    results
+        .matching_rules()
+        .map(|rule| Detection {
+            namespace: rule.namespace().to_string(),
+            rule: rule.identifier().to_string(),
+            author: rule.metadata().find_map(|(key, value)| match value {
+                yara_x::MetaValue::String(text) if key == "author" => Some(text.to_string()),
+                _ => None,
+            }),
+            inner: None,
+        })
+        .collect()
 }
