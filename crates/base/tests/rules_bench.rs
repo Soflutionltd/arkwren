@@ -64,7 +64,8 @@ fn platform() -> &'static str {
     }
 }
 
-fn environment(home: &str) -> EnvMap {
+/// System folders sit beside the profile, as on a real machine, not inside it.
+fn environment(root: &str, home: &str) -> EnvMap {
     let mut raw = EnvMap::new();
     raw.set("HOME", home);
     raw.set("XDG_CACHE_HOME", format!("{home}/.cache"));
@@ -72,15 +73,15 @@ fn environment(home: &str) -> EnvMap {
     raw.set("XDG_DATA_HOME", format!("{home}/.local/share"));
     raw.set("LOCALAPPDATA", format!(r"{home}\AppData\Local"));
     raw.set("APPDATA", format!(r"{home}\AppData\Roaming"));
-    raw.set("PROGRAMDATA", format!(r"{home}\ProgramData"));
+    raw.set("PROGRAMDATA", format!(r"{root}\ProgramData"));
     raw.set("LIBRARY", format!("{home}/Library"));
     raw.set("CACHES", format!("{home}/Library/Caches"));
     raw.set("APP_SUPPORT", format!("{home}/Library/Application Support"));
-    raw.set("TEMP", format!(r"{home}\Temp"));
+    raw.set("TEMP", format!(r"{home}\AppData\Local\Temp"));
     raw.set("TMPDIR", format!("{home}/tmp"));
-    raw.set("WINDIR", format!(r"{home}\Windows"));
-    raw.set("PROGRAMFILES", format!(r"{home}\Program Files"));
-    raw.set("PROGRAMFILES_X86", format!(r"{home}\Program Files (x86)"));
+    raw.set("WINDIR", format!(r"{root}\Windows"));
+    raw.set("PROGRAMFILES", format!(r"{root}\Program Files"));
+    raw.set("PROGRAMFILES_X86", format!(r"{root}\Program Files (x86)"));
     user_environment(host_os(), &raw)
 }
 
@@ -310,8 +311,14 @@ fn closed(_: &str) -> AppState {
 
 fn exercise(rule: &Rule) {
     let jail = Jail::create().unwrap_or_else(|error| panic!("{} jail: {error}", rule.id));
-    let home = home_text(&jail);
-    let env = environment(&home);
+    let root = home_text(&jail);
+    let home_dir = jail.root.join("home");
+    fs::create_dir(&home_dir).unwrap_or_else(|error| panic!("{} home: {error}", rule.id));
+    let home = home_dir
+        .to_str()
+        .map(|text| text.strip_prefix(r"\\?\").unwrap_or(text).to_string())
+        .unwrap_or_else(|| panic!("{} home is not utf-8", rule.id));
+    let env = environment(&root, &home);
     let exclusions = jail.root.join("no-exclusions");
     let trash = jail.root.join("trash");
     let vault = jail.root.join("vault");

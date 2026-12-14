@@ -2340,7 +2340,7 @@ fn p14_un_dossier_qui_contient_une_exclusion_n_est_pas_propose() {
     assert!(
         plan.candidates()
             .iter()
-            .any(|candidate| candidate.path.as_deref() == fixture.file.to_str()),
+            .any(|candidate| candidate.path.as_deref() == Some(plain_text(&fixture.file).as_str())),
         "the rest of the rule still works: {:?}",
         plan.candidates()
     );
