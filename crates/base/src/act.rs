@@ -1239,9 +1239,12 @@ fn record_copy_hash(
 /// unknown stays open. `home` is the caller's home, used only to look in
 /// that home's trash.
 pub fn reconcile_journal(path: &Path, home: &str) -> io::Result<()> {
+    // An intention written just before a rotation sits in the older file.
+    let older = internal_files::read_text(&internal_files::rotated_path(path))?;
     let text = internal_files::read_text(path)?;
-    let lines: Vec<JournalLine> = text
+    let lines: Vec<JournalLine> = older
         .lines()
+        .chain(text.lines())
         .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
         .collect();
     let open = open_intentions(&lines);
@@ -1468,11 +1471,39 @@ fn prepare_journal(path: &Path, home: &str) -> io::Result<()> {
     reconcile_journal(path, home)?;
     archive_receipts(path)?;
     purge_receipts(path)?;
+    // An intention still open is copied into the new journal before the old
+    // one can be rotated away a second time.
+    let open = open_intention_lines(path)?;
     internal_files::rotate_if_larger(path, JOURNAL_ROTATE_AT)?;
     if fs::symlink_metadata(path).is_err() {
         internal_files::append_line(path, "")?;
+        for line in &open {
+            internal_files::append_line(path, line)?;
+        }
     }
     Ok(())
+}
+
+/// The lines, as written and signed, of the intentions that have no result
+/// yet in the journal or in its older copy.
+fn open_intention_lines(path: &Path) -> io::Result<Vec<String>> {
+    let older = internal_files::read_text(&internal_files::rotated_path(path))?;
+    let text = internal_files::read_text(path)?;
+    let lines: Vec<(&str, JournalLine)> = older
+        .lines()
+        .chain(text.lines())
+        .filter_map(|line| Some((line, serde_json::from_str::<JournalLine>(line).ok()?)))
+        .collect();
+    let records: Vec<JournalLine> = lines.iter().map(|(_, record)| record.clone()).collect();
+    let open: std::collections::HashSet<String> = open_intentions(&records)
+        .into_iter()
+        .map(|line| line.id)
+        .collect();
+    Ok(lines
+        .into_iter()
+        .filter(|(_, record)| record.result == "intended" && open.contains(&record.id))
+        .map(|(line, _)| line.to_string())
+        .collect())
 }
 
 fn receipts_path(journal: &Path) -> PathBuf {
@@ -2093,6 +2124,15 @@ fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
         .map(unix_seconds)
         .unwrap_or(0);
     let text = internal_files::read_text(options.journal_path)?;
+    let records: Vec<JournalLine> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok())
+        .collect();
+    // An intention without a result is never dropped, however old.
+    let open: std::collections::HashSet<String> = open_intentions(&records)
+        .into_iter()
+        .map(|line| line.id)
+        .collect();
     let mut kept = String::new();
     for line in text.lines() {
         if line.is_empty() {
@@ -2103,7 +2143,8 @@ fn trim_journal(options: &ExecuteOptions<'_>) -> io::Result<()> {
             kept.push('\n');
             continue;
         };
-        if record.at >= oldest || destination_still_there(&record) {
+        let unresolved = record.result == "intended" && open.contains(&record.id);
+        if record.at >= oldest || unresolved || destination_still_there(&record) {
             kept.push_str(line);
             kept.push('\n');
         }
@@ -3077,6 +3118,36 @@ fn percent_encode(path: &Path) -> String {
 mod tests {
     use super::percent_encode;
     use std::path::Path;
+
+    #[test]
+    fn an_open_intention_survives_the_rotation_of_the_journal() {
+        let base = std::env::temp_dir().join(format!("arkwren-rotate-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("folder");
+        let journal = base.join("journal.jsonl");
+        let gone = base.join("gone").display().to_string();
+        let line = |id: &str, result: &str| {
+            serde_json::json!({
+                "at": 1, "id": id, "rule": "r", "path": gone, "bytes": 1,
+                "disposal": "trash", "result": result, "reason": null,
+                "destination": gone, "content": null, "mode": null,
+                "modified_ns": null, "readonly": null
+            })
+            .to_string()
+        };
+        let mut text = line("open", "intended");
+        text.push('\n');
+        let filler = line("done", "abandoned");
+        while (text.len() as u64) <= super::JOURNAL_ROTATE_AT {
+            text.push_str(&filler);
+            text.push('\n');
+        }
+        std::fs::write(&journal, text).expect("journal");
+        super::prepare_journal(&journal, &base.display().to_string()).expect("prepare");
+        let current = std::fs::read_to_string(&journal).expect("current journal");
+        std::fs::remove_dir_all(&base).expect("cleanup");
+        assert!(current.contains("\"id\":\"open\""), "{current}");
+        assert!(!current.contains("\"id\":\"done\""));
+    }
 
     #[cfg(unix)]
     #[test]
