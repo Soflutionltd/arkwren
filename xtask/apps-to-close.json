@@ -166,16 +166,25 @@
       "processes": {
         "darwin": [
           "Vivaldi"
+        ],
+        "linux": [
+          "vivaldi-bin",
+          "vivaldi"
         ]
       },
       "sources": {
         "darwin": [
           "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
           "https://formulae.brew.sh/api/cask/vivaldi.json"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/vivaldi/files/",
+          "https://raw.githubusercontent.com/flathub/com.vivaldi.Vivaldi/master/com.vivaldi.Vivaldi.yaml"
         ]
       },
       "rules": [
-        "darwin.browser.vivaldi"
+        "darwin.browser.vivaldi",
+        "linux.browser.vivaldi"
       ]
     },
     {
@@ -745,6 +754,760 @@
         "win32.app.chatgpt-desktop-crash-reports",
         "win32.app.chatgpt-desktop-logs",
         "win32.app.chatgpt-desktop-partitions"
+      ]
+    },
+    {
+      "app": "Chromium",
+      "processes": {
+        "darwin": [
+          "Chromium"
+        ],
+        "linux": [
+          "chromium",
+          "chromium-browser",
+          "chrome"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/chromium.json"
+        ],
+        "linux": [
+          "https://packages.debian.org/trixie/amd64/chromium/filelist",
+          "https://archlinux.org/packages/extra/x86_64/chromium/files/",
+          "https://src.fedoraproject.org/rpms/chromium/raw/rawhide/f/chromium.spec",
+          "https://git.launchpad.net/~chromium-team/chromium-browser/+git/snap-from-source/plain/launcher/chromium.launcher?h=stable"
+        ]
+      },
+      "rules": [
+        "darwin.browser.chromium",
+        "linux.browser.chromium"
+      ]
+    },
+    {
+      "app": "Thorium",
+      "processes": {
+        "darwin": [
+          "Thorium"
+        ],
+        "linux": [
+          "thorium"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/Alex313031/thorium/main/docs/BUILDING_MAC.md",
+          "https://raw.githubusercontent.com/Alex313031/thorium/main/create_dmg.py"
+        ],
+        "linux": [
+          "https://raw.githubusercontent.com/Alex313031/thorium/main/infra/portable/README.md",
+          "https://raw.githubusercontent.com/Alex313031/thorium/main/infra/Arch_Linux/thorium-browser.sh"
+        ]
+      },
+      "rules": [
+        "darwin.browser.thorium",
+        "linux.browser.thorium"
+      ]
+    },
+    {
+      "app": "Helium",
+      "processes": {
+        "darwin": [
+          "Helium"
+        ],
+        "linux": [
+          "helium"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/imputnet/helium-macos/main/dev.sh",
+          "https://formulae.brew.sh/api/cask/helium-browser.json"
+        ],
+        "linux": [
+          "https://raw.githubusercontent.com/imputnet/helium-linux/main/package/helium-wrapper.sh",
+          "https://raw.githubusercontent.com/imputnet/helium-linux/main/package/runtime-files.txt",
+          "https://raw.githubusercontent.com/imputnet/helium-linux/main/package/apparmor.cfg"
+        ]
+      },
+      "rules": [
+        "darwin.browser.helium",
+        "linux.browser.helium"
+      ]
+    },
+    {
+      "app": "LibreWolf",
+      "processes": {
+        "darwin": [
+          "librewolf"
+        ],
+        "linux": [
+          "librewolf",
+          "librewolf-bin"
+        ],
+        "win32": [
+          "librewolf.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/librewolf.json"
+        ],
+        "linux": [
+          "https://codeberg.org/librewolf/source/raw/branch/main/assets/mozconfig.new",
+          "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=librewolf-bin"
+        ],
+        "win32": [
+          "https://codeberg.org/librewolf/portable/raw/branch/main/README.md",
+          "https://codeberg.org/librewolf/winupdater/raw/branch/main/LibreWolf-WinUpdater.ahk"
+        ]
+      },
+      "rules": [
+        "darwin.browser.librewolf",
+        "linux.browser.librewolf",
+        "win32.browser.librewolf"
+      ]
+    },
+    {
+      "app": "Waterfox",
+      "processes": {
+        "darwin": [
+          "waterfox"
+        ],
+        "linux": [
+          "waterfox"
+        ],
+        "win32": [
+          "waterfox.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/waterfox.json"
+        ],
+        "linux": [
+          "https://raw.githubusercontent.com/flathub/net.waterfox.waterfox/master/net.waterfox.waterfox.yaml",
+          "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=waterfox-bin"
+        ],
+        "win32": [
+          "https://github.com/BrowserWorks/waterfox/blob/HEAD/.github/workflows/build.yml"
+        ]
+      },
+      "rules": [
+        "darwin.browser.waterfox",
+        "linux.browser.waterfox",
+        "win32.browser.waterfox"
+      ]
+    },
+    {
+      "app": "Floorp",
+      "processes": {
+        "darwin": [
+          "floorp"
+        ],
+        "linux": [
+          "floorp",
+          "floorp-bin"
+        ],
+        "win32": [
+          "floorp.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/Floorp-Projects/Floorp/main/tools/workspace-sync/README.md",
+          "https://raw.githubusercontent.com/Floorp-Projects/Floorp/main/.github/workflows/verify-release-artifact.yml"
+        ],
+        "linux": [
+          "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=floorp-bin",
+          "https://raw.githubusercontent.com/flathub/one.ablaze.floorp/master/one.ablaze.floorp.yml"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/Floorp-Projects/Floorp/main/.github/workflows/verify-release-artifact.yml",
+          "https://raw.githubusercontent.com/Microsoft/winget-pkgs/master/manifests/a/Ablaze/Floorp/12.21.0@159.0/Ablaze.Floorp.installer.yaml"
+        ]
+      },
+      "rules": [
+        "darwin.browser.floorp",
+        "linux.browser.floorp",
+        "win32.browser.floorp"
+      ]
+    },
+    {
+      "app": "Zen Browser",
+      "processes": {
+        "darwin": [
+          "zen"
+        ],
+        "linux": [
+          "zen"
+        ],
+        "win32": [
+          "zen.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/zen.json",
+          "https://raw.githubusercontent.com/zen-browser/desktop/dev/surfer.json"
+        ],
+        "linux": [
+          "https://raw.githubusercontent.com/zen-browser/desktop/dev/build/AppDir/AppRun",
+          "https://raw.githubusercontent.com/zen-browser/desktop/dev/build/AppDir/zen.desktop"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/zen-browser/desktop/dev/.github/workflows/windows-profile-build.yml"
+        ]
+      },
+      "rules": [
+        "darwin.app.zen-browser",
+        "linux.app.zen-browser",
+        "win32.app.zen-browser"
+      ]
+    },
+    {
+      "app": "Blender",
+      "processes": {
+        "darwin": [
+          "Blender"
+        ],
+        "linux": [
+          "blender"
+        ],
+        "win32": [
+          "blender.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/blender/blender/main/release/darwin/Blender.app/Contents/Info.plist",
+          "https://formulae.brew.sh/api/cask/blender.json"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/blender/files/",
+          "https://raw.githubusercontent.com/flathub/org.blender.Blender/master/org.blender.Blender.json"
+        ],
+        "win32": [
+          "https://docs.blender.org/manual/en/latest/advanced/command_line/launch/windows.html",
+          "https://raw.githubusercontent.com/blender/blender/main/source/creator/CMakeLists.txt"
+        ]
+      },
+      "rules": [
+        "darwin.app.blender",
+        "linux.app.blender",
+        "win32.app.blender"
+      ]
+    },
+    {
+      "app": "GIMP",
+      "processes": {
+        "darwin": [
+          "gimp"
+        ],
+        "linux": [
+          "gimp",
+          "gimp-2.10",
+          "gimp-3",
+          "gimp-3.0",
+          "gimp-3.2"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/gimp.json",
+          "https://gitlab.gnome.org/Infrastructure/gimp-macos-build/-/raw/gimp-2-10/package/info.plist.tmpl"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/gimp/files/",
+          "https://packages.debian.org/bookworm/amd64/gimp/filelist",
+          "https://gitlab.gnome.org/GNOME/gimp/-/raw/master/desktop/gimp.desktop.in.in",
+          "https://raw.githubusercontent.com/flathub/org.gimp.GIMP/master/org.gimp.GIMP.json"
+        ]
+      },
+      "rules": [
+        "darwin.app.gimp",
+        "linux.app.gimp"
+      ]
+    },
+    {
+      "app": "Inkscape",
+      "processes": {
+        "darwin": [
+          "inkscape"
+        ],
+        "linux": [
+          "inkscape"
+        ],
+        "win32": [
+          "inkscape.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/inkscape.json"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/inkscape/files/",
+          "https://raw.githubusercontent.com/flathub/org.inkscape.Inkscape/master/org.inkscape.Inkscape.json"
+        ],
+        "win32": [
+          "https://gitlab.com/inkscape/inkscape/-/raw/master/CMakeScripts/ConfigCPack.cmake"
+        ]
+      },
+      "rules": [
+        "darwin.app.inkscape",
+        "linux.app.inkscape",
+        "win32.app.inkscape"
+      ]
+    },
+    {
+      "app": "Krita",
+      "processes": {
+        "darwin": [
+          "krita"
+        ],
+        "linux": [
+          "krita"
+        ],
+        "win32": [
+          "krita.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/KDE/krita/master/krita/CMakeLists.txt",
+          "https://raw.githubusercontent.com/KDE/krita/master/krita/Info.plist.template"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/krita/files/",
+          "https://raw.githubusercontent.com/flathub/org.kde.krita/master/org.kde.krita.yaml"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/KDE/krita/master/packaging/windows/installer/installer_krita.nsi"
+        ]
+      },
+      "rules": [
+        "darwin.app.krita",
+        "linux.app.krita",
+        "win32.app.krita"
+      ]
+    },
+    {
+      "app": "HandBrake",
+      "processes": {
+        "darwin": [
+          "HandBrake"
+        ],
+        "linux": [
+          "ghb"
+        ],
+        "win32": [
+          "HandBrake.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/HandBrake/HandBrake/master/macosx/Info.plist.m4",
+          "https://raw.githubusercontent.com/HandBrake/HandBrake/master/macosx/HandBrake.xcodeproj/project.pbxproj"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/handbrake/files/",
+          "https://packages.debian.org/bookworm/amd64/handbrake/filelist",
+          "https://raw.githubusercontent.com/flathub/fr.handbrake.ghb/master/fr.handbrake.ghb.json"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/HandBrake/HandBrake/master/win/CS/HandBrakeWPF/HandBrakeWPF.csproj"
+        ]
+      },
+      "rules": [
+        "darwin.app.handbrake",
+        "linux.app.handbrake",
+        "win32.app.handbrake"
+      ]
+    },
+    {
+      "app": "Kodi",
+      "processes": {
+        "darwin": [
+          "Kodi"
+        ],
+        "linux": [
+          "kodi.bin",
+          "kodi"
+        ],
+        "win32": [
+          "kodi.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/xbmc/xbmc/master/CMakeLists.txt",
+          "https://raw.githubusercontent.com/xbmc/xbmc/master/version.txt"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/kodi/files/",
+          "https://packages.debian.org/bookworm/amd64/kodi-bin/filelist",
+          "https://raw.githubusercontent.com/flathub/tv.kodi.Kodi/master/tv.kodi.Kodi.yml"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/xbmc/xbmc/master/project/Win32BuildSetup/genNsisInstaller.nsi",
+          "https://raw.githubusercontent.com/xbmc/xbmc/master/CMakeLists.txt"
+        ]
+      },
+      "rules": [
+        "darwin.app.kodi",
+        "linux.app.kodi",
+        "win32.app.kodi"
+      ]
+    },
+    {
+      "app": "LibreOffice",
+      "processes": {
+        "darwin": [
+          "soffice"
+        ],
+        "linux": [
+          "soffice.bin",
+          "oosplash"
+        ],
+        "win32": [
+          "soffice.exe",
+          "soffice.bin"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/LibreOffice/core/master/sysui/desktop/macosx/Info.plist.in"
+        ],
+        "linux": [
+          "https://packages.debian.org/bookworm/amd64/libreoffice-core/filelist",
+          "https://archlinux.org/packages/extra/x86_64/libreoffice-fresh/files/"
+        ],
+        "win32": [
+          "https://ask.libreoffice.org/t/libreoffice-wont-appear-despite-active-processes/26126",
+          "https://bugs.documentfoundation.org/show_bug.cgi?id=38915"
+        ]
+      },
+      "rules": [
+        "darwin.app.libreoffice",
+        "linux.app.libreoffice",
+        "win32.app.libreoffice"
+      ]
+    },
+    {
+      "app": "Thunderbird",
+      "processes": {
+        "darwin": [
+          "thunderbird"
+        ],
+        "linux": [
+          "thunderbird",
+          "thunderbird-bin"
+        ],
+        "win32": [
+          "thunderbird.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://hg.mozilla.org/comm-central/raw-file/tip/mail/app/macbuild/Contents/Info.plist.in",
+          "https://hg.mozilla.org/comm-central/raw-file/tip/mail/moz.configure"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/thunderbird/files/",
+          "https://raw.githubusercontent.com/flathub/org.mozilla.Thunderbird/master/org.mozilla.Thunderbird.json"
+        ],
+        "win32": [
+          "https://hg.mozilla.org/comm-central/raw-file/tip/mail/installer/windows/nsis/defines.nsi.in",
+          "https://hg.mozilla.org/comm-central/raw-file/tip/mail/moz.configure"
+        ]
+      },
+      "rules": [
+        "darwin.app.thunderbird",
+        "linux.app.thunderbird",
+        "win32.app.thunderbird"
+      ]
+    },
+    {
+      "app": "FileZilla",
+      "processes": {
+        "darwin": [
+          "filezilla"
+        ],
+        "linux": [
+          "filezilla"
+        ],
+        "win32": [
+          "filezilla.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://trac.filezilla-project.org/ticket/1376"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/filezilla/files/",
+          "https://raw.githubusercontent.com/flathub/org.filezillaproject.Filezilla/master/org.filezillaproject.Filezilla.json"
+        ],
+        "win32": [
+          "https://wiki.filezilla-project.org/Client_Installation",
+          "https://en.filezilla-project.org/versions.php"
+        ]
+      },
+      "rules": [
+        "darwin.app.filezilla",
+        "linux.app.filezilla",
+        "win32.app.filezilla"
+      ]
+    },
+    {
+      "app": "qBittorrent",
+      "processes": {
+        "darwin": [
+          "qbittorrent"
+        ],
+        "linux": [
+          "qbittorrent"
+        ],
+        "win32": [
+          "qbittorrent.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/src/app/CMakeLists.txt",
+          "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/dist/mac/Info.plist"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/qbittorrent/files/",
+          "https://raw.githubusercontent.com/flathub/org.qbittorrent.qBittorrent/master/org.qbittorrent.qBittorrent.yaml"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/dist/windows/installer.nsh"
+        ]
+      },
+      "rules": [
+        "darwin.app.qbittorrent",
+        "linux.app.qbittorrent",
+        "win32.app.qbittorrent"
+      ]
+    },
+    {
+      "app": "Transmission",
+      "processes": {
+        "darwin": [
+          "Transmission"
+        ],
+        "linux": [
+          "transmission-gtk",
+          "transmission-qt"
+        ],
+        "win32": [
+          "transmission-qt.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://raw.githubusercontent.com/transmission/transmission/main/macosx/Info.plist.in"
+        ],
+        "linux": [
+          "https://archlinux.org/packages/extra/x86_64/transmission-gtk/files/",
+          "https://archlinux.org/packages/extra/x86_64/transmission-qt/files/",
+          "https://packages.debian.org/bookworm/amd64/transmission-gtk/filelist",
+          "https://raw.githubusercontent.com/flathub/com.transmissionbt.Transmission/master/com.transmissionbt.Transmission.yaml"
+        ],
+        "win32": [
+          "https://raw.githubusercontent.com/transmission/transmission/main/dist/msi/components/QtClient.wxs"
+        ]
+      },
+      "rules": [
+        "darwin.app.transmission",
+        "linux.app.transmission",
+        "win32.app.transmission"
+      ]
+    },
+    {
+      "app": "TeamViewer",
+      "processes": {
+        "linux": [
+          "TeamViewer"
+        ],
+        "win32": [
+          "TeamViewer.exe"
+        ]
+      },
+      "sources": {
+        "linux": [
+          "https://community.teamviewer.com/English/discussion/127867/solved-teamviewer-15-38-3-deb-gui-failing-to-launch",
+          "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=teamviewer"
+        ],
+        "win32": [
+          "https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/for-developers/command-line-parameters/"
+        ]
+      },
+      "rules": [
+        "linux.app.teamviewer",
+        "win32.app.teamviewer"
+      ]
+    },
+    {
+      "app": "1Password",
+      "processes": {
+        "linux": [
+          "1password"
+        ],
+        "win32": [
+          "1Password.exe"
+        ]
+      },
+      "sources": {
+        "linux": [
+          "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=1password"
+        ],
+        "win32": [
+          "https://www.1password.community/1password-at-home-31/unable-to-upgrade-or-fresh-install-20519"
+        ]
+      },
+      "rules": [
+        "linux.app.1password",
+        "win32.app.1password"
+      ]
+    },
+    {
+      "app": "Bitwarden",
+      "processes": {
+        "win32": [
+          "Bitwarden.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://github.com/bitwarden/clients/blob/main/.github/workflows/build-desktop.yml"
+        ]
+      },
+      "rules": [
+        "win32.app.bitwarden"
+      ]
+    },
+    {
+      "app": "Todoist",
+      "processes": {
+        "darwin": [
+          "Todoist"
+        ],
+        "linux": [
+          "todoist"
+        ],
+        "win32": [
+          "Todoist.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/cterence/nixos-config/blob/4ede546d0b50e11c02a2bc9d194ececa980eeb8e/packages/todoist-electron/package.nix"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.todoist.Todoist/blob/master/todoist.sh",
+          "https://github.com/flathub/com.todoist.Todoist/blob/master/com.todoist.Todoist.yaml"
+        ],
+        "win32": [
+          "https://www.file.net/process/todoist.exe.html"
+        ]
+      },
+      "rules": [
+        "darwin.app.todoist",
+        "linux.app.todoist",
+        "win32.app.todoist"
+      ]
+    },
+    {
+      "app": "Battle.net",
+      "processes": {
+        "win32": [
+          "Battle.net.exe",
+          "Agent.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://eu.forums.blizzard.com/en/wow/t/battlenet-app-wont-start/136026",
+          "https://www.file.net/process/battle.net.exe.html"
+        ]
+      },
+      "rules": [
+        "win32.gaming.battlenet"
+      ]
+    },
+    {
+      "app": "EA app",
+      "processes": {
+        "win32": [
+          "EADesktop.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://www.file.net/process/eadesktop.exe.html"
+        ]
+      },
+      "rules": [
+        "win32.gaming.ea"
+      ]
+    },
+    {
+      "app": "GOG Galaxy",
+      "processes": {
+        "win32": [
+          "GalaxyClient.exe",
+          "GalaxyClientService.exe",
+          "GalaxyCommunication.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://support.gog.com/hc/en-us/articles/360013537477-GOG-GALAXY-Installation-failed-E3-Update-failed-E3-Failed-to-connect-to-GOG-com-servers?product=gog"
+        ]
+      },
+      "rules": [
+        "win32.gaming.gog"
+      ]
+    },
+    {
+      "app": "Riot Client",
+      "processes": {
+        "win32": [
+          "RiotClientServices.exe",
+          "RiotClientUx.exe",
+          "RiotClientUxRender.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://support.riotgames.com/en-us/valorant/performance/your-firewall-vs-valorant/",
+          "https://usekudu.com/guides/gaming/fix-riot-client-not-opening-or-stuck-loading"
+        ]
+      },
+      "rules": [
+        "win32.gaming.riot"
+      ]
+    },
+    {
+      "app": "Xbox app",
+      "processes": {
+        "win32": [
+          "XboxPcApp.exe",
+          "XboxApp.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://learn.microsoft.com/en-us/answers/questions/4040077/windows-10-xbox-app-crashes-soon-after-running-it",
+          "https://www.capcom-support.com/hc/en-us/articles/29868922024092-Onimusha-Way-of-the-Sword-Demo-Version-General-Troubleshooting-Guide-Windows",
+          "https://www.freefixer.com/library/file/XboxApp.exe-200882/"
+        ]
+      },
+      "rules": [
+        "win32.gaming.xbox"
       ]
     }
   ]

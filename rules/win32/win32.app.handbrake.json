@@ -24,5 +24,8 @@
     "references": []
   },
   "origin": "kudu",
-  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00"
+  "originCommit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00",
+  "requiresClosed": [
+    "HandBrake.exe"
+  ]
 }
