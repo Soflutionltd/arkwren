@@ -101,6 +101,14 @@ impl Lang {
                 "List, remove or reset apps, and find what removed apps left (macOS).",
                 "Liste, supprime ou réinitialise les apps, et trouve ce que les apps supprimées ont laissé (macOS).",
             ),
+            startup: self.pick(
+                "List what starts with the session and disable your own items.",
+                "Liste ce qui démarre avec la session et désactive vos propres éléments.",
+            ),
+            processes: self.pick(
+                "List the busiest processes and ask one of yours to stop.",
+                "Liste les processus les plus actifs et demande à l'un des vôtres de s'arrêter.",
+            ),
             rules: self.pick(
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
@@ -231,6 +239,86 @@ impl Lang {
             Self::Fr => {
                 format!("{groups_text} de fichiers identiques, {copies_text}, {size} à libérer")
             }
+        }
+    }
+
+    pub fn startup_line(self, name: &str, broken: bool, own: bool, disabled: bool) -> String {
+        let mut marks = Vec::new();
+        if broken {
+            marks.push(self.pick(
+                "broken: its program is gone",
+                "cassé : son programme a disparu",
+            ));
+        }
+        if disabled {
+            marks.push(self.pick("already disabled", "déjà désactivé"));
+        }
+        if !own {
+            marks.push(self.pick(
+                "for the whole computer, listed only",
+                "pour tout l'ordinateur, affiché seulement",
+            ));
+        }
+        if marks.is_empty() {
+            name.to_string()
+        } else {
+            format!("{name}  ({})", marks.join(", "))
+        }
+    }
+
+    pub fn process_line(
+        self,
+        pid: u32,
+        name: &str,
+        cpu: f32,
+        memory: &str,
+        started: u64,
+        note: &str,
+    ) -> String {
+        match self {
+            Self::En => format!("{pid}  {name}  {cpu:.1}% CPU  {memory}  started {started}{note}"),
+            Self::Fr => format!("{pid}  {name}  {cpu:.1} % CPU  {memory}  démarré {started}{note}"),
+        }
+    }
+
+    pub fn process_protected(self) -> &'static str {
+        self.pick("  (protected)", "  (protégé)")
+    }
+
+    pub fn process_would_end(self, pid: u32, name: &str) -> String {
+        match self {
+            Self::En => format!("{name} ({pid}) would be asked to stop. Add --yes to do it."),
+            Self::Fr => {
+                format!("{name} ({pid}) serait invité à s'arrêter. Ajoutez --yes pour le faire.")
+            }
+        }
+    }
+
+    pub fn process_ended(self, pid: u32, name: &str) -> String {
+        match self {
+            Self::En => format!("{name} ({pid}) was asked to stop."),
+            Self::Fr => format!("{name} ({pid}) a été invité à s'arrêter."),
+        }
+    }
+
+    pub fn process_refused(self, refusal: base::EndRefusal) -> &'static str {
+        match refusal {
+            base::EndRefusal::NotTheSame => self.pick(
+                "This process ended or its number now names another one: nothing was done.",
+                "Ce processus s'est arrêté ou son numéro désigne maintenant un autre : rien n'a été fait.",
+            ),
+            base::EndRefusal::Protected => self.pick(
+                "This process is protected: the system or this program needs it.",
+                "Ce processus est protégé : le système ou ce programme en a besoin.",
+            ),
+            base::EndRefusal::NotOwn => self.pick(
+                "This process is not yours: it is left alone.",
+                "Ce processus n'est pas à vous : il est laissé tranquille.",
+            ),
+            base::EndRefusal::Failed => self.pick(
+                "The system refused to pass the request.",
+                "Le système a refusé de transmettre la demande.",
+            ),
         }
     }
 
@@ -734,6 +822,8 @@ pub struct HelpTexts {
     pub duplicates: &'static str,
     pub sweep: &'static str,
     pub apps: &'static str,
+    pub startup: &'static str,
+    pub processes: &'static str,
     pub rules: &'static str,
     pub config: &'static str,
     pub json: &'static str,
@@ -811,6 +901,15 @@ impl HelpTexts {
             "name" => (
                 "The app's name: folders with this name are listed as uncertain.",
                 "Le nom de l'app : les dossiers à ce nom sont listés comme incertains.",
+            ),
+            "count" => (
+                "How many processes to show (15 by default).",
+                "Combien de processus afficher (15 par défaut).",
+            ),
+            "pid" => ("The process number.", "Le numéro du processus."),
+            "started" => (
+                "Its start time, as the list shows it.",
+                "Son heure de démarrage, telle que la liste l'affiche.",
             ),
             "for_good" => (
                 "Agree that emptying the trash cannot be undone.",

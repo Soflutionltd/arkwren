@@ -573,3 +573,21 @@ fn apps_refuse_what_cannot_be_proven() {
     // are left to the system's own uninstaller.
     assert_eq!(code, 3);
 }
+
+#[test]
+fn startup_and_processes_answer_and_refuse_a_stale_process() {
+    let jail = Jail::create().expect("jail");
+    let (code, listed) = jail.json(&["startup", "list"]);
+    assert_eq!(code, 0, "{listed}");
+    assert!(listed["items"].is_array());
+    let (code, shown) = jail.json(&["processes", "list", "--limit", "3"]);
+    assert_eq!(code, 0, "{shown}");
+    assert!(
+        shown["processes"]
+            .as_array()
+            .is_some_and(|rows| rows.len() <= 3)
+    );
+    // A start time no process has: never acted on.
+    let (code, _) = jail.json(&["processes", "end", "1", "--started", "1", "--yes"]);
+    assert_eq!(code, 3);
+}

@@ -389,6 +389,22 @@ achats, actions irréversibles.
 - Tests : dossier personnel simulé, Spotlight remplacé par une doublure. Aucun essai sur le vrai `/Applications`.
 - Limite : un paquet de plus de 100 000 entrées n'est pas proposé (plafond du parcours).
 
+## Étape 4, sous-étape 4.6 : performance (2026-12-14)
+
+- `arkwren startup list|disable` : éléments au démarrage (agents macOS, autostart Linux, dossier Démarrage Windows),
+  cassés quand le programme visé a disparu. **Désactivation persistante et réversible** : le fichier va au coffre par
+  la seule porte qui déplace des fichiers ; une restauration le remet. Seulement les éléments de la personne ; ceux de
+  l'ordinateur sont affichés, pas touchés (ils demandent le service privilégié, étape 6).
+- `arkwren processes list|end` : moniteur (CPU, mémoire) et fin de processus. On n'envoie qu'une demande d'arrêt
+  (SIGTERM), seulement à un processus de la personne, hors liste protégée, et **seulement si le numéro désigne
+  toujours le même processus** (même heure de démarrage, même nom). Windows : fin de processus non disponible.
+- **Choix faits sans Antoine** : vider le cache DNS demande les droits administrateur, renvoyé au service de
+  l'étape 6 ; le compactage des bases d'apps fermées n'est pas fait (bénéfice faible, les apps le font elles-mêmes,
+  et ce serait écrire dans leurs fichiers).
+- Clés Run du registre Windows et tâches planifiées : pas encore lues (étape 5.6, persistance).
+- Mesures de l'étape 4 (tableau de PROMPT.md) : à refaire sur une machine au calme, avec `dua` et `du` le même jour ;
+  les chiffres de 4.2 ont été pris avec une charge de 65 à 155.
+
 ## Idées notées pour plus tard
 
 - Antoine, 2026-12-14 : visuel d'un concurrent (pas en Rust) donné **pour les fonctions seulement**, pas comme modèle.

@@ -428,7 +428,7 @@ fn candidate(
     let restorable = item.disposal != Disposal::Permanent;
     let risk = if !restorable {
         "permanent"
-    } else if item.rule.starts_with("app.") {
+    } else if item.rule.starts_with("app.") || item.rule.starts_with("startup.") {
         "recoverable"
     } else {
         "regenerable"

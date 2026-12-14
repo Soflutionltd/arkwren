@@ -15,6 +15,8 @@ arkwren apps    list [--unused DAYS]
 arkwren apps    remove|reset APP [selection]
 arkwren apps    leftovers BUNDLE_ID [--name NAME] [selection]
 arkwren apps    orphans [selection]
+arkwren startup list | disable [selection]
+arkwren processes list [--limit N] | end PID --started TIME [--yes]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
 ```
@@ -135,6 +137,26 @@ then it simulates, and `--apply` works like `clean --apply`.
 - `reset APP`: the files of an installed app by its identifier, the app
   closed first.
 
+## Startup and processes
+
+- `startup list`: macOS launch agents (`~/Library/LaunchAgents`, and
+  `/Library/LaunchAgents` and `/Library/LaunchDaemons`, listed only), Linux
+  `~/.config/autostart` entries, the Windows Startup folder. An item whose
+  program is an absolute path that no longer exists is marked broken.
+- `startup disable`: moves your own items to the vault, so they no longer
+  start at the next session; restore them from the history. Broken items
+  are selected. An agent already running keeps running until you log out.
+- `processes list`: the busiest processes, with their start time.
+- `processes end PID --started TIME`: asks one of your processes to stop
+  (SIGTERM), only if that number still names the process started at TIME,
+  and never a protected one (the system's session and desktop, this
+  program). Without `--yes` it only shows what it would do. Not available on
+  Windows yet.
+
+Not done, on purpose: flushing the DNS cache needs administrator rights
+(left to the privileged service), and compacting app databases is left to
+the apps, which do it themselves.
+
 ## Settings
 
 | Key              | Values                  | Default |
@@ -201,6 +223,10 @@ Fields by command:
 - `apps list`: `apps` (each with `name`, `path`, `bundleId`, `version`,
   `apple`, `lastUsed` in Unix seconds or null). The other `apps` commands
   answer like `sweep`.
+- `startup list`: `items` (each with `name`, `path`, `program`, `broken`,
+  `own`, `disabled`). `startup disable` answers like `sweep`.
+- `processes list`: `processes` (each with `pid`, `name`, `started`, `cpu`,
+  `memory`, `own`, `protected`). `processes end`: `pid`, `name`, `ended`.
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,

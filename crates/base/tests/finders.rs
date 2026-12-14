@@ -422,3 +422,90 @@ fn a_trace_grant_never_opens_another_file_of_the_profile() {
         chosen_plan(&found, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
     assert!(plan.candidates().is_empty());
 }
+
+#[test]
+fn a_broken_startup_item_is_suggested_and_goes_to_the_vault() {
+    let home = Home::new();
+    let (good, broken, gone) = match host_os() {
+        OsKind::Macos => {
+            let agent = |label: &str, program: &str| {
+                format!(
+                    r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array><string>{program}</string></array></dict></plist>"#
+                )
+            };
+            home.write(
+                "Library/LaunchAgents/com.example.good.plist",
+                agent("com.example.good", "/bin/ls").as_bytes(),
+            );
+            let gone = home.write(
+                "Library/LaunchAgents/com.example.gone.plist",
+                agent(
+                    "com.example.gone",
+                    "/Applications/Gone.app/Contents/MacOS/Gone",
+                )
+                .as_bytes(),
+            );
+            ("com.example.good", "com.example.gone", gone)
+        }
+        OsKind::Linux => {
+            home.write(
+                ".config/autostart/good.desktop",
+                b"[Desktop Entry]\nName=Good\nExec=/bin/ls -l\n",
+            );
+            let gone = home.write(
+                ".config/autostart/gone.desktop",
+                b"[Desktop Entry]\nName=Gone\nExec=/opt/gone/bin/gone --tray\n",
+            );
+            ("Good", "Gone", gone)
+        }
+        OsKind::Windows => {
+            let folder = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup";
+            home.write(&format!("{folder}/Good.lnk"), b"shortcut");
+            let gone = home.write(&format!("{folder}/Gone.lnk"), b"shortcut");
+            ("Good", "Gone", gone)
+        }
+    };
+    let items: Vec<base::StartupItem> = base::startup_items(&home.env())
+        .into_iter()
+        .filter(|item| item.own)
+        .collect();
+    let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
+    assert_eq!(names, [broken, good]);
+    let found = base::startup_disable(&items);
+    let places = places(&home);
+    let mut plan =
+        chosen_plan(&found, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    assert_eq!(plan.candidates().len(), 2);
+    let suggested: Vec<String> = plan
+        .candidates()
+        .iter()
+        .filter(|candidate| candidate.suggested)
+        .map(|candidate| candidate.id.clone())
+        .collect();
+    assert_eq!(suggested.len(), usize::from(host_os() != OsKind::Windows));
+    let selection = [plan
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.path.as_deref() == gone.to_str())
+        .expect("gone item")
+        .id
+        .clone()];
+    let token = plan.issue_token(&selection).expect("token");
+    let home_text = home.text();
+    let report = execute(
+        &mut plan,
+        &token,
+        &selection,
+        &options(&home_text, &places, false, &closed),
+    )
+    .expect("execute");
+    assert_eq!(report.entries[0].result, "moved", "{report:#?}");
+    assert!(!gone.exists());
+    let in_vault = fs::read_dir(&places.vault)
+        .expect("vault")
+        .flatten()
+        .count();
+    assert!(in_vault > 0);
+}

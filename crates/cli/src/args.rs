@@ -44,6 +44,14 @@ pub enum Request {
         #[command(subcommand)]
         action: AppsAction,
     },
+    Startup {
+        #[command(subcommand)]
+        action: StartupAction,
+    },
+    Processes {
+        #[command(subcommand)]
+        action: ProcessesAction,
+    },
     Rules {
         #[command(subcommand)]
         action: RulesAction,
@@ -183,6 +191,37 @@ pub struct Selection {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum StartupAction {
+    /// What starts with the session; broken items are marked.
+    List,
+    /// Move your own startup items to the vault: they no longer start.
+    Disable {
+        #[command(flatten)]
+        run: Selection,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProcessesAction {
+    /// The busiest processes.
+    List {
+        /// How many to show.
+        #[arg(long = "limit", default_value_t = 15)]
+        count: usize,
+    },
+    /// Ask one of your processes to stop, if it is still the one shown.
+    End {
+        pid: u32,
+        /// Its start time, as `processes list` shows it.
+        #[arg(long)]
+        started: u64,
+        /// Really ask it to stop. Without it, the command only shows it.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 pub enum AppsAction {
     /// The installed apps.
     List {
@@ -288,6 +327,8 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("duplicates", |command| command.about(help.duplicates))
         .mut_subcommand("sweep", |command| command.about(help.sweep))
         .mut_subcommand("apps", |command| command.about(help.apps))
+        .mut_subcommand("startup", |command| command.about(help.startup))
+        .mut_subcommand("processes", |command| command.about(help.processes))
         .mut_subcommand("rules", |command| command.about(help.rules))
         .mut_subcommand("config", |command| command.about(help.config))
 }

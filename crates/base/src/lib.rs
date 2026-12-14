@@ -9,10 +9,12 @@ mod git_index;
 mod installed;
 mod internal_files;
 mod plan;
+mod processes;
 mod product;
 mod rules;
 mod safety;
 mod settings;
+mod startup;
 
 pub use act::{
     AppState, ExecuteError, ExecuteOptions, HistoryEntry, ReceiptEntry, Report, RestoreError,
@@ -42,6 +44,7 @@ pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,
 };
+pub use processes::{EndRefusal, ProcessInfo, end_process, list_processes};
 pub use product::PRODUCT;
 pub use product::ProductIdentity;
 pub use rules::{
@@ -60,3 +63,4 @@ pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,
     Settings, SettingsError, load_settings, places, process_environment, save_settings,
 };
+pub use startup::{StartupItem, startup_disable, startup_items};

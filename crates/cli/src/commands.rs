@@ -13,8 +13,9 @@ use base::{
 use serde_json::{Value, json};
 
 use crate::args::{
-    AppsAction, CleanArgs, ConfigAction, DuplicatesArgs, HistoryArgs, KeepArg, Request,
-    RestoreArgs, RulesAction, ScanArgs, Selection, SizeArgs, SweepArgs, SweepKind,
+    AppsAction, CleanArgs, ConfigAction, DuplicatesArgs, HistoryArgs, KeepArg, ProcessesAction,
+    Request, RestoreArgs, RulesAction, ScanArgs, Selection, SizeArgs, StartupAction, SweepArgs,
+    SweepKind,
 };
 use crate::text::Lang;
 
@@ -86,6 +87,8 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Duplicates(_) => "duplicates",
         Request::Sweep(_) => "sweep",
         Request::Apps { .. } => "apps",
+        Request::Startup { .. } => "startup",
+        Request::Processes { .. } => "processes",
         Request::Rules { .. } => "rules",
         Request::Config { .. } => "config",
     }
@@ -103,6 +106,8 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Duplicates(args) => duplicates(context, args, json),
         Request::Sweep(args) => sweep(context, args, json),
         Request::Apps { action } => apps(context, action, json),
+        Request::Startup { action } => startup(context, action, json),
+        Request::Processes { action } => processes(context, action),
         Request::Rules { action } => rules(context, action),
         Request::Config { action } => config(context, action),
     };
@@ -1267,6 +1272,132 @@ fn apps(context: &Context, action: &AppsAction, json: bool) -> Result<Done, Fail
         },
         |candidate| select_all || run.all || candidate.suggested,
     )
+}
+
+fn startup(context: &Context, action: &StartupAction, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let items = base::startup_items(&context.env);
+    match action {
+        StartupAction::List => {
+            let mut text: Vec<String> = items
+                .iter()
+                .map(|item| lang.startup_line(&item.name, item.broken, item.own, item.disabled))
+                .collect();
+            if text.is_empty() {
+                text.push(lang.nothing_found().to_string());
+            }
+            let rows: Vec<Value> = items
+                .iter()
+                .map(|item| {
+                    json!({
+                        "name": item.name,
+                        "path": item.path.to_string_lossy(),
+                        "program": item.program,
+                        "broken": item.broken,
+                        "own": item.own,
+                        "disabled": item.disabled,
+                    })
+                })
+                .collect();
+            Ok(Done {
+                code: OK,
+                json: json!({ "items": rows }),
+                text,
+            })
+        }
+        StartupAction::Disable { run } => {
+            let found = base::startup_disable(&items);
+            let loaded = load(context)?;
+            let interrupt = interrupt_flag()?;
+            offer(
+                context,
+                &loaded,
+                json,
+                interrupt,
+                Offer {
+                    found: &found,
+                    run,
+                    for_good: false,
+                },
+                |candidate| run.all || candidate.suggested,
+            )
+        }
+    }
+}
+
+fn processes(context: &Context, action: &ProcessesAction) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let list = base::list_processes().map_err(Failure::Error)?;
+    match action {
+        ProcessesAction::List { count } => {
+            let shown: Vec<&base::ProcessInfo> = list.iter().take(*count).collect();
+            let text = shown
+                .iter()
+                .map(|process| {
+                    let note = if process.protected {
+                        lang.process_protected()
+                    } else {
+                        ""
+                    };
+                    lang.process_line(
+                        process.pid,
+                        &process.name,
+                        process.cpu,
+                        &lang.size(process.memory),
+                        process.start_time,
+                        note,
+                    )
+                })
+                .collect();
+            let rows: Vec<Value> = shown
+                .iter()
+                .map(|process| {
+                    json!({
+                        "pid": process.pid,
+                        "name": process.name,
+                        "started": process.start_time,
+                        "cpu": process.cpu,
+                        "memory": process.memory,
+                        "own": process.own,
+                        "protected": process.protected,
+                    })
+                })
+                .collect();
+            Ok(Done {
+                code: OK,
+                json: json!({ "processes": rows }),
+                text,
+            })
+        }
+        ProcessesAction::End { pid, started, yes } => {
+            let refused = |refusal: base::EndRefusal| {
+                Failure::Refused(lang.process_refused(refusal).to_string())
+            };
+            let process = list
+                .iter()
+                .find(|process| process.pid == *pid && process.start_time == *started)
+                .ok_or_else(|| refused(base::EndRefusal::NotTheSame))?;
+            if process.protected {
+                return Err(refused(base::EndRefusal::Protected));
+            }
+            if !process.own {
+                return Err(refused(base::EndRefusal::NotOwn));
+            }
+            if !*yes {
+                return Ok(Done {
+                    code: OK,
+                    json: json!({"pid": pid, "name": process.name, "ended": false}),
+                    text: vec![lang.process_would_end(*pid, &process.name)],
+                });
+            }
+            base::end_process(*pid, *started, &process.name).map_err(refused)?;
+            Ok(Done {
+                code: OK,
+                json: json!({"pid": pid, "name": process.name, "ended": true}),
+                text: vec![lang.process_ended(*pid, &process.name)],
+            })
+        }
+    }
 }
 
 fn app_list(context: &Context, installed: &[base::InstalledApp], unused: Option<u64>) -> Done {
