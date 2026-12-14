@@ -1,6 +1,6 @@
 # État
 
-Étape en cours : 4, plan à présenter. L'étape 3 (ligne de commande) est validée par Antoine le 2026-12-14 (CI `49230641260` verte sur les trois systèmes). Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
+Étape en cours : 4, lot 4.0 (points reportés) en cours. L'étape 3 (ligne de commande) est validée par Antoine le 2026-12-14 (CI `49230641260` verte sur les trois systèmes). Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
 
 ## Décisions
 
@@ -249,6 +249,28 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 - Preuves sur macOS : `cargo fmt`, `clippy` (macOS et cible Linux), tous les tests, les quatre `xtask` et
   `cargo deny` passent.
 
+## Étape 4, lot 4.0 (2026-12-14)
+
+Plan accordé par Antoine le 2026-12-14 (« Oui, go ») : lot de 30 apps parmi les plus utilisées dans le monde
+d'abord, puis les lots suivants jusqu'à couvrir toutes les règles d'apps avant la publication.
+
+| Commit | Contenu |
+|---|---|
+| `0a13200` | Détection des apps ouvertes (`sysinfo` 0.40.5, MIT, seule la fonction `system`) : nom du processus et nom du fichier exécutable, sans tenir compte de la casse, nom coupé à 15 octets sous Linux accepté. Liste illisible : toutes les apps « inconnues », donc gardées. |
+| `4f7d8df` | Liste sourcée `xtask/apps-to-close.json` (app, noms par système, sources https, règles). `cargo xtask apply-apps-to-close` l'écrit dans les règles, `import-kudu` l'applique après un import, `check-rules` échoue si une règle et la liste diffèrent. |
+| `b2a1569` | Profils Linux des navigateurs dérivés refusés en entier, aussi en Flatpak et Snap : Opera, Opera GX, Thorium, Helium, Yandex, LibreWolf, Zen, Floorp, Waterfox. Les sources faibles sont gardées ici, car refuser ne fait que garder plus. |
+| `bceb4bd` | Noms des programmes de 28 apps sur 70 règles. Seuls les noms à source vérifiée sont utilisés. |
+
+Notes :
+- Lot 1 : 91 couples app et système étudiés, 67 vérifiés, 22 faibles, 2 non vérifiés. 23 règles restent gardées faute
+  de nom vérifié (dont Teams, dont les règles visent l'ancien client, Minecraft, Roblox, CapCut, Steam sous Linux,
+  Epic, Spotify, Notion, Obsidian et OBS sous macOS). Pas de version Linux : Arc, WhatsApp, Notion, Figma, nouveau Teams.
+- Les journaux de l'app Claude (partagés avec l'outil en ligne de commande) et ceux de mise à jour d'Edge restent gardés.
+- Essai réel dans un HOME simulé : cache de VLC déplacé quand VLC est fermé, gardé quand un programme nommé VLC tourne.
+  Le cache de Chrome a été gardé car le vrai Chrome tournait sur le Mac.
+- Reste : N5 (copie entre disques interrompue), options à présenter à Antoine ; lots suivants des noms d'apps
+  (environ 330 règles restent sans nom, toutes gardées) ; un contrôle avant publication qui refuse une règle d'app sans nom.
+
 ## Idées notées pour plus tard
 
 - Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de
@@ -261,7 +283,7 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
 la corbeille sont maintenant posés par des appels directs à Windows dans `platform` (troisième bloc `unsafe`,
 `check-unsafe` en attend trois). Run `49230641260` vert sur Ubuntu, macOS et Windows. Budget Actions de
-l'organisation passé de 30 à 50 $ par mois (2026-12-14). Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
+l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; reste N5 (options à présenter).
 
 ## Vérifier
 
