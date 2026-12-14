@@ -136,6 +136,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "getrandom 0.4.4",
+ "jiff 1.1.1",
  "objc2",
  "objc2-foundation",
  "platform",

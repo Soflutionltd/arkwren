@@ -2151,3 +2151,81 @@ fn p13_un_parent_qui_n_est_pas_un_dossier_bloque_la_restauration() {
     assert!(refused.is_err(), "{refused:?}");
     assert_eq!(fs::read(&parent).unwrap(), b"a file where the folder was");
 }
+
+#[cfg(target_os = "linux")]
+fn trash_into_linux(fixture: &Fixture, plan: &mut base::Plan, id: &String) -> PathBuf {
+    let mut options = options(fixture, false, SystemTime::now(), &closed);
+    options.system_trash = true;
+    let token = plan.issue_token(std::slice::from_ref(id)).unwrap();
+    let report = execute(plan, &token, std::slice::from_ref(id), &options).unwrap();
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    PathBuf::from(report.entries[0].destination.clone().unwrap())
+}
+
+#[cfg(target_os = "linux")]
+fn info_of(destination: &Path) -> PathBuf {
+    let name = destination.file_name().unwrap().to_str().unwrap();
+    destination
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("info")
+        .join(format!("{name}.trashinfo"))
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn p08_la_corbeille_linux_porte_la_vraie_date() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let destination = trash_into_linux(&fixture, &mut plan, &id);
+    let body = fs::read_to_string(info_of(&destination)).unwrap();
+    let date = body
+        .lines()
+        .find_map(|line| line.strip_prefix("DeletionDate="))
+        .unwrap();
+    let year: u32 = date[..4].parse().unwrap();
+    assert!(year >= 2026, "{body}");
+    assert_eq!(date.len(), "2026-12-14T10:00:00".len(), "{body}");
+    assert!(body.contains("Path=/"), "{body}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn p08_deux_noms_identiques_dans_la_corbeille_linux() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let first = trash_into_linux(&fixture, &mut plan, &id);
+    fs::write(&fixture.file, b"second-bytes").unwrap();
+    make_old(&fixture.file);
+    let (mut plan, second_id) = one(&fixture);
+    let second = trash_into_linux(&fixture, &mut plan, &second_id);
+    assert_ne!(first, second);
+    assert!(info_of(&first).is_file());
+    assert!(info_of(&second).is_file());
+    assert_eq!(fs::read(&first).unwrap(), b"cache-bytes");
+    assert_eq!(fs::read(&second).unwrap(), b"second-bytes");
+    let restored = restore(&fixture.journal, &second_id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"second-bytes");
+    assert!(!info_of(&second).exists());
+    assert!(info_of(&first).is_file());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn p08_la_restauration_retire_la_description() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let destination = trash_into_linux(&fixture, &mut plan, &id);
+    let info = info_of(&destination);
+    assert!(info.is_file());
+    restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert!(!info.exists());
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+}

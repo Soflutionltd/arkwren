@@ -49,6 +49,9 @@ SOFTWARE.
 - trash 5.4.0, license MIT. Windows recycle bin. The call takes a path.
   The handle rename above is used for the vault and for restore, not for
   this bin.
+- jiff 1.1.1, license Unlicense OR MIT. Linux only: writes the deletion date
+  of a trashed item in local time, as the freedesktop.org trash
+  specification asks.
 - junction 2.1.0, license MIT. Test-only. Creates a Windows directory
   junction so the rename tests can check that the target is not followed.
 - jsonschema 0.65.0, license MIT. Used by `xtask` to check rule files against

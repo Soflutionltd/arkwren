@@ -295,6 +295,14 @@ fn finish_restore(
         }
     }
     moved?;
+    // The item left the Linux trash: its description goes too, or the
+    // desktop would list a file that is no longer there.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if record.disposal == disposal_label(Disposal::Trash)
+        && let Some(info) = linux_trash_info(&destination)
+    {
+        let _ = fs::remove_file(info);
+    }
     // The date is set before the mode and the read-only attribute. Opening
     // for write after either of those is refused, and the file would already
     // be back while the receipt stayed open.
@@ -481,40 +489,45 @@ fn act_on(
         return Ok(entry(candidate, "simulated", None, None));
     }
     let planned = planned_destination(candidate, options);
-    record_intention(candidate, options, planned.as_deref(), &snapshot)?;
-    Ok(match place(path, candidate, options, &snapshot) {
-        Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
-        Place::Copied(destination, _) => {
-            let _ = delete_tree(&destination);
-            entry(candidate, "kept", Some("backup-failed".to_string()), None)
-        }
-        Place::Deleted => entry(candidate, "deleted", None, None),
-        Place::Watching => entry(
-            candidate,
-            "aborted",
-            Some("trash-unconfirmed".to_string()),
-            None,
-        ),
-        Place::Moved(destination, verified_hash) => {
-            let recorded = Some(destination.display().to_string());
-            if !arrival_matches(path, &destination, &snapshot, verified_hash.as_deref()) {
-                entry(
-                    candidate,
-                    "aborted",
-                    Some("arrival-mismatch".to_string()),
-                    recorded,
-                )
-            } else {
-                entry(candidate, "moved", None, recorded)
+    if let Err(error) = record_intention(candidate, options, planned.as_deref(), &snapshot) {
+        release_system_trash(candidate, options, planned.as_deref());
+        return Err(error);
+    }
+    Ok(
+        match place(path, candidate, options, &snapshot, planned.as_deref()) {
+            Place::Kept(reason) => entry(candidate, "kept", Some(reason), None),
+            Place::Copied(destination, _) => {
+                let _ = delete_tree(&destination);
+                entry(candidate, "kept", Some("backup-failed".to_string()), None)
             }
-        }
-        Place::Abort(reason, destination) => entry(
-            candidate,
-            "aborted",
-            Some(reason),
-            destination.map(|path| path.display().to_string()),
-        ),
-    })
+            Place::Deleted => entry(candidate, "deleted", None, None),
+            Place::Watching => entry(
+                candidate,
+                "aborted",
+                Some("trash-unconfirmed".to_string()),
+                None,
+            ),
+            Place::Moved(destination, verified_hash) => {
+                let recorded = Some(destination.display().to_string());
+                if !arrival_matches(path, &destination, &snapshot, verified_hash.as_deref()) {
+                    entry(
+                        candidate,
+                        "aborted",
+                        Some("arrival-mismatch".to_string()),
+                        recorded,
+                    )
+                } else {
+                    entry(candidate, "moved", None, recorded)
+                }
+            }
+            Place::Abort(reason, destination) => entry(
+                candidate,
+                "aborted",
+                Some(reason),
+                destination.map(|path| path.display().to_string()),
+            ),
+        },
+    )
 }
 
 fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>) -> Option<String> {
@@ -682,6 +695,7 @@ fn place(
     candidate: &Candidate,
     options: &ExecuteOptions<'_>,
     snapshot: &Snapshot,
+    planned: Option<&Path>,
 ) -> Place {
     let Some(expected) = candidate.identity else {
         return Place::Kept("changed".to_string());
@@ -706,7 +720,7 @@ fn place(
         );
     }
     let trash = if options.system_trash {
-        system_place(path, expected, options)
+        system_place(path, expected, options, planned)
     } else {
         move_into(path, options.trash_dir, &name, expected)
     };
@@ -838,8 +852,13 @@ fn copy_then_remove(path: &Path, destination: &Path) -> Place {
     Place::Copied(destination.to_path_buf(), hash)
 }
 
-fn system_place(path: &Path, expected: FileIdentity, options: &ExecuteOptions<'_>) -> Place {
-    match system_trash(path, expected, options.trash_dir) {
+fn system_place(
+    path: &Path,
+    expected: FileIdentity,
+    options: &ExecuteOptions<'_>,
+    planned: Option<&Path>,
+) -> Place {
+    match system_trash(path, expected, options.trash_dir, planned) {
         Ok(destination) => Place::Moved(destination, None),
         Err(SystemTrash::NotMoved) => Place::Kept("trash-unavailable".to_string()),
         Err(SystemTrash::Unverified) => Place::Watching,
@@ -856,6 +875,7 @@ fn system_trash(
     path: &Path,
     expected: FileIdentity,
     _trash_dir: &Path,
+    _planned: Option<&Path>,
 ) -> Result<PathBuf, SystemTrash> {
     // The Foundation call takes a path. Identity was checked by the caller
     // on a descriptor immediately before this function. The destination URL
@@ -884,29 +904,26 @@ fn system_trash(
     path: &Path,
     expected: FileIdentity,
     trash_dir: &Path,
+    planned: Option<&Path>,
 ) -> Result<PathBuf, SystemTrash> {
+    // The `.trashinfo` file was created before the intention, so the name is
+    // reserved and carries the real deletion date. A failed move removes it:
+    // an info file without its item is an orphan for the desktop.
+    let destination = planned.ok_or(SystemTrash::NotMoved)?.to_path_buf();
+    let info = linux_trash_info(&destination).ok_or(SystemTrash::NotMoved)?;
     let files = trash_dir.join("files");
-    let info = trash_dir.join("info");
-    fs::create_dir_all(&files).map_err(|_| SystemTrash::NotMoved)?;
-    fs::create_dir_all(&info).map_err(|_| SystemTrash::NotMoved)?;
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or(SystemTrash::NotMoved)?;
-    let destination = linux_trash_file(trash_dir, name).ok_or(SystemTrash::NotMoved)?;
-    if fs::symlink_metadata(&destination).is_ok() {
+    let Some(name) = destination.file_name() else {
+        let _ = fs::remove_file(&info);
+        return Err(SystemTrash::NotMoved);
+    };
+    if move_tree(path, &files, name, expected).is_err() {
+        let _ = fs::remove_file(&info);
         return Err(SystemTrash::NotMoved);
     }
-    move_tree(path, &files, name.as_ref(), expected).map_err(|_| SystemTrash::NotMoved)?;
     match file_identity(&destination) {
-        Ok(identity) if identity == expected => {}
-        _ => return Err(SystemTrash::Unverified),
+        Ok(identity) if identity == expected => Ok(destination),
+        _ => Err(SystemTrash::Unverified),
     }
-    let info_path = info.join(format!("{name}.trashinfo"));
-    let encoded = percent_encode(path);
-    let body = format!("[Trash Info]\nPath={encoded}\nDeletionDate=1970-01-01T00:00:00\n");
-    fs::write(info_path, body).map_err(|_| SystemTrash::Unverified)?;
-    Ok(destination)
 }
 
 #[cfg(windows)]
@@ -914,6 +931,7 @@ fn system_trash(
     path: &Path,
     expected: FileIdentity,
     _trash_dir: &Path,
+    _planned: Option<&Path>,
 ) -> Result<PathBuf, SystemTrash> {
     // The recycle bin is reached by path. The caller checked identity on the
     // nofollow handle and closed it so the shell can move the file. The gap
@@ -986,8 +1004,7 @@ fn known_system_trash(candidate: &Candidate, options: &ExecuteOptions<'_>) -> Op
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let source = Path::new(candidate.path.as_deref()?);
-        let name = source.file_name()?.to_str()?;
-        linux_trash_file(options.trash_dir, name)
+        reserve_linux_trash(options.trash_dir, source, options.now).ok()
     }
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     {
@@ -996,12 +1013,113 @@ fn known_system_trash(candidate: &Candidate, options: &ExecuteOptions<'_>) -> Op
     }
 }
 
+/// Undo a Linux trash reservation when nothing will be moved.
+fn release_system_trash(
+    candidate: &Candidate,
+    options: &ExecuteOptions<'_>,
+    planned: Option<&Path>,
+) {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if candidate.disposal == Disposal::Trash
+        && options.system_trash
+        && let Some(info) = planned.and_then(linux_trash_info)
+    {
+        let _ = fs::remove_file(info);
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let _ = (candidate, options, planned);
+    }
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
-fn linux_trash_file(trash_dir: &Path, name: &str) -> Option<PathBuf> {
-    if name.is_empty() || name.contains(['/', '\\']) {
+const LINUX_TRASH_TRIES: u32 = 1000;
+
+/// Reserve a name in the Linux trash as the freedesktop.org specification
+/// asks: create `info/<name>.trashinfo` without replacing, then write the
+/// original path and the deletion date in local time. A taken name gets a
+/// number. GNOME purges by that date, so it must be the real one.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn reserve_linux_trash(trash_dir: &Path, source: &Path, now: SystemTime) -> io::Result<PathBuf> {
+    let name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "file has no name"))?;
+    let files = trash_dir.join("files");
+    let info = trash_dir.join("info");
+    fs::create_dir_all(&files)?;
+    fs::create_dir_all(&info)?;
+    let body = format!(
+        "[Trash Info]\nPath={}\nDeletionDate={}\n",
+        percent_encode(source),
+        deletion_date(now)?
+    );
+    for attempt in 1..=LINUX_TRASH_TRIES {
+        let candidate = if attempt == 1 {
+            name.to_string()
+        } else {
+            format!("{name}.{attempt}")
+        };
+        let info_path = info.join(format!("{candidate}.trashinfo"));
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&info_path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        let destination = files.join(&candidate);
+        if fs::symlink_metadata(&destination).is_ok() {
+            drop(file);
+            fs::remove_file(&info_path)?;
+            continue;
+        }
+        let written = file
+            .write_all(body.as_bytes())
+            .and_then(|()| file.sync_all());
+        if let Err(error) = written {
+            drop(file);
+            let _ = fs::remove_file(&info_path);
+            return Err(error);
+        }
+        return Ok(destination);
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free name in the trash",
+    ))
+}
+
+/// `YYYY-MM-DDThh:mm:ss` in local time, as the specification asks. A time
+/// zone that cannot be read stops the reservation: the file then goes to the
+/// vault, and the receipt says the trash was unavailable.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn deletion_date(now: SystemTime) -> io::Result<String> {
+    let instant = jiff::Timestamp::try_from(now).map_err(io::Error::other)?;
+    let zone = jiff::tz::TimeZone::try_system().map_err(io::Error::other)?;
+    Ok(instant
+        .to_zoned_datetime(zone)
+        .strftime("%Y-%m-%dT%H:%M:%S")
+        .to_string())
+}
+
+/// `<trash>/files/<name>` has its description at `<trash>/info/<name>.trashinfo`.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn linux_trash_info(destination: &Path) -> Option<PathBuf> {
+    let files = destination.parent()?;
+    if files.file_name()? != "files" {
         return None;
     }
-    Some(trash_dir.join("files").join(name))
+    let name = destination.file_name()?.to_str()?;
+    Some(
+        files
+            .parent()?
+            .join("info")
+            .join(format!("{name}.trashinfo")),
+    )
 }
 
 fn record_intention(
