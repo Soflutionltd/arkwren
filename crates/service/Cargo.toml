@@ -10,6 +10,16 @@ rust-version.workspace = true
 [dependencies]
 base = { path = "../base" }
 security = { path = "../security" }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+serde_json = "=1.0.157"
+
+[features]
+# Accepts an unsigned client of the same user, without elevated rights.
+# Never enabled in a published build.
+dev = []
 
 [lints]
 workspace = true

@@ -691,6 +691,29 @@ achats, actions irréversibles.
   Apache-2.0). Syntaxe des scripts bash et zsh vérifiée (`bash -n`, `zsh -n`).
 - L'étape 5 bis est terminée. Mise à jour automatique : étape 8, comme prévu.
 
+## Étape 6, sous-étape 6.1 : cœur du service (2026-12-14)
+
+- Crate `service` : protocole version 1 (`docs/service.md`), trames bornées à 64 Ko, débit borné (30 demandes en
+  10 s), autorisation du client (`Policy`), session par connexion, plans construits par le service à partir
+  d'identifiants de règles de sa propre liste, exécution d'une sélection par jeton à usage unique en repassant
+  par `base::execute` (donc tous les contrôles de la porte unique).
+- Aucun champ « chemin » n'existe dans une demande ; un champ inconnu rend le message invalide.
+- Le service ne supprime jamais définitivement et ne met rien en quarantaine.
+- Tests (`crates/service/tests/service.rs`, dossier personnel simulé) : client non signé, mauvaise équipe, mauvais
+  identifiant, client distant, polkit refusé ou absent, message malformé (7 formes), version inconnue, trame trop
+  grande (corps non lu), règle hors périmètre, plan inconnu, jeton forgé, rejeu refusé, plan d'une autre connexion
+  refusé, débit dépassé.
+- Mode développement : fonction `dev` de la crate, absente par défaut.
+- **Reste pour 6.2, non fait** : l'écoute réelle (socket Unix, canal nommé), la lecture de l'identité du client
+  auprès du noyau (jeton d'audit macOS et vérification de signature, identité du canal Windows et signature,
+  `SO_PEERCRED` et polkit sous Linux), l'inscription auprès du système (`SMAppService`, service Windows, unité et
+  minuterie systemd), le scan planifié et le mode réduit de l'application.
+- **Impossible à tester sans signature réelle, à ne pas supposer** : la vérification de signature du client sur
+  macOS et Windows, l'approbation du daemon dans les Réglages de macOS, l'autorisation polkit réelle. Les tests
+  actuels utilisent des identités fabriquées.
+- Choix fait seul : la liste des règles du service est son périmètre entier (pas de liste noire). Quelles règles
+  y entrent se décide en 6.2, avec les opérations qui demandent vraiment des droits élevés.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

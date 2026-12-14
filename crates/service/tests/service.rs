@@ -1,0 +1,425 @@
+//! The service's refusals and its one allowed path through a plan, a token
+//! and a run, in a pretend home inside a test folder. The peer identities
+//! here are made up: reading a real one from the kernel is the transport's
+//! work, listed in the project state as not testable without a signature.
+
+use std::fs::{self, File};
+use std::io::{Cursor, Read, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
+
+use base::{
+    Action, EnvMap, Evidence, Match, OsKind, Rule, Settings, host_os, places, user_environment,
+};
+use serde_json::{Value, json};
+use service::{
+    MAX_FRAME, MAX_REQUESTS, PeerIdentity, PeerRefusal, Policy, Service, Session, Signer,
+    read_frame, serve, write_frame,
+};
+
+const TEAM: &str = "TEAMEXAMPLE";
+const APP: &str = "com.example.app";
+
+struct Home {
+    root: PathBuf,
+}
+
+impl Home {
+    fn create() -> Self {
+        static TICK: AtomicU64 = AtomicU64::new(0);
+        let base = std::env::var_os("CARGO_TARGET_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let root = base.join(format!(
+            "arkwren-service-{}-{}",
+            std::process::id(),
+            TICK.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("home");
+        let root = fs::canonicalize(&root).expect("canonical");
+        let text = root.to_str().expect("utf-8");
+        Self {
+            root: PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text)),
+        }
+    }
+
+    fn old_file(&self, relative: &str) -> PathBuf {
+        let path = relative
+            .split('/')
+            .fold(self.root.clone(), |path, part| path.join(part));
+        fs::create_dir_all(path.parent().expect("parent")).expect("folders");
+        let mut file = File::create(&path).expect("create");
+        file.write_all(b"old cache").expect("write");
+        file.set_modified(SystemTime::now() - Duration::from_secs(10 * 86_400))
+            .expect("mtime");
+        path
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn rule(id: &str, root: &str) -> Rule {
+    Rule {
+        schema: None,
+        schema_version: 1,
+        id: id.to_string(),
+        revision: 1,
+        platform: match host_os() {
+            OsKind::Macos => "darwin",
+            OsKind::Linux => "linux",
+            OsKind::Windows => "win32",
+        }
+        .to_string(),
+        category: "system".to_string(),
+        risk: "regenerable".to_string(),
+        preselected: false,
+        restorable: true,
+        roots: vec![root.to_string()],
+        match_kind: Match::Children { min_age_days: 1 },
+        action: Action::Trash,
+        evidence: Evidence {
+            status: "candidate".to_string(),
+            rationale: "Test rule, not verified.".to_string(),
+            references: Vec::new(),
+        },
+        origin: "test".to_string(),
+        origin_commit: None,
+        requires_closed: Vec::new(),
+    }
+}
+
+/// A service whose whole scope is one rule on a cache folder of the
+/// pretend home, and the file that rule finds.
+fn service(home: &Home) -> (Service, PathBuf) {
+    let text = home.root.display().to_string();
+    let mut raw = EnvMap::new();
+    raw.set("HOME", text.clone());
+    let (template, relative) = match host_os() {
+        OsKind::Macos => (
+            "${HOME}/Library/Caches/com.example.service",
+            "Library/Caches/com.example.service",
+        ),
+        OsKind::Linux => {
+            raw.set("XDG_CACHE_HOME", format!("{text}/.cache"));
+            (
+                "${XDG_CACHE_HOME}/com.example.service",
+                ".cache/com.example.service",
+            )
+        }
+        OsKind::Windows => {
+            raw.set("LOCALAPPDATA", format!(r"{text}\AppData\Local"));
+            raw.set("APPDATA", format!(r"{text}\AppData\Roaming"));
+            (
+                "${LOCALAPPDATA}/com.example.service",
+                "AppData/Local/com.example.service",
+            )
+        }
+    };
+    let found = home.old_file(&format!("{relative}/old.bin"));
+    let places = places(host_os(), &raw).expect("places");
+    let settings = Settings {
+        system_trash: false,
+        ..Settings::default()
+    };
+    (
+        Service {
+            rules: vec![rule("test.service.cache", template)],
+            env: user_environment(host_os(), &raw),
+            home: text,
+            places,
+            settings,
+            policy: Policy::Signed {
+                team: TEAM.to_string(),
+                identifiers: vec![APP.to_string()],
+            },
+            last_report: None,
+        },
+        found,
+    )
+}
+
+fn signed(team: &str, identifier: &str) -> PeerIdentity {
+    PeerIdentity {
+        uid: Some(501),
+        remote: false,
+        signer: Some(Signer {
+            team: team.to_string(),
+            identifier: identifier.to_string(),
+        }),
+        polkit_authorized: None,
+    }
+}
+
+fn ask(session: &mut Session<'_>, id: u64, request: &Value) -> Value {
+    let frame = serde_json::to_vec(&json!({"v": 1, "id": id, "request": request})).expect("json");
+    serde_json::to_value(session.handle(&frame, SystemTime::now())).expect("reply")
+}
+
+fn reason(reply: &Value) -> &str {
+    reply["response"]["reason"].as_str().unwrap_or("")
+}
+
+#[test]
+fn a_client_that_is_not_the_signed_app_is_refused() {
+    let home = Home::create();
+    let (service, _) = service(&home);
+    let mut unsigned = signed(TEAM, APP);
+    unsigned.signer = None;
+    let mut remote = signed(TEAM, APP);
+    remote.remote = true;
+    for (peer, refusal) in [
+        (unsigned, PeerRefusal::Unsigned),
+        (signed("OTHERTEAM", APP), PeerRefusal::WrongSigner),
+        (signed(TEAM, "com.example.other"), PeerRefusal::WrongSigner),
+        (remote, PeerRefusal::Remote),
+    ] {
+        assert_eq!(Session::open(&service, &peer).err(), Some(refusal));
+    }
+    assert!(Session::open(&service, &signed(TEAM, APP)).is_ok());
+
+    let polkit = Policy::Polkit;
+    let mut local = signed(TEAM, APP);
+    local.polkit_authorized = Some(false);
+    assert_eq!(polkit.check(&local), Err(PeerRefusal::NotAuthorized));
+    local.polkit_authorized = None;
+    assert_eq!(polkit.check(&local), Err(PeerRefusal::NotAuthorized));
+    local.polkit_authorized = Some(true);
+    assert_eq!(polkit.check(&local), Ok(()));
+    local.uid = None;
+    assert_eq!(polkit.check(&local), Err(PeerRefusal::NotAuthorized));
+}
+
+/// A stream that hands out prepared frames and keeps what is written.
+struct Wire {
+    input: Cursor<Vec<u8>>,
+    output: Vec<u8>,
+}
+
+impl Read for Wire {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.input.read(buffer)
+    }
+}
+
+impl Write for Wire {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.output.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn replies(wire: &Wire) -> Vec<Value> {
+    let mut output = Cursor::new(wire.output.clone());
+    let mut found = Vec::new();
+    while let Ok(frame) = read_frame(&mut output) {
+        found.push(serde_json::from_slice(&frame).expect("reply json"));
+    }
+    found
+}
+
+#[test]
+fn an_unauthorized_peer_gets_one_refusal_and_no_answer_to_its_requests() {
+    let home = Home::create();
+    let (service, found) = service(&home);
+    let mut input = Vec::new();
+    let hello =
+        serde_json::to_vec(&json!({"v": 1, "id": 1, "request": {"type": "hello"}})).expect("json");
+    write_frame(&mut input, &hello).expect("frame");
+    let mut wire = Wire {
+        input: Cursor::new(input),
+        output: Vec::new(),
+    };
+    serve(
+        &service,
+        &signed("OTHERTEAM", APP),
+        &mut wire,
+        &SystemTime::now,
+    )
+    .expect("serve");
+    let replies = replies(&wire);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(reason(&replies[0]), "unauthorized");
+    assert!(found.is_file());
+}
+
+#[test]
+fn malformed_messages_are_refused_and_a_path_is_never_a_field() {
+    let home = Home::create();
+    let (service, found) = service(&home);
+    let mut session = Session::open(&service, &signed(TEAM, APP)).expect("session");
+    for frame in [
+        &b"not json"[..],
+        br#"{"v":1,"id":1}"#,
+        br#"{"v":1,"id":1,"request":{"type":"delete","path":"/etc/hosts"}}"#,
+        br#"{"v":1,"id":1,"request":{"type":"plan","rules":["test.service.cache"],"path":"/etc"}}"#,
+        br#"{"v":1,"id":1,"request":{"type":"execute","plan":"p","token":"t","items":["a"],"simulate":false,"path":"/etc/hosts"}}"#,
+        br#"{"v":1,"id":1,"request":{"type":"plan","rules":"all"}}"#,
+        br#"{"v":1,"id":1,"request":{"type":"hello"},"extra":true}"#,
+    ] {
+        let reply = serde_json::to_value(session.handle(frame, SystemTime::now())).expect("reply");
+        assert_eq!(reason(&reply), "malformed", "{}", String::from_utf8_lossy(frame));
+    }
+    let other_version =
+        serde_json::to_vec(&json!({"v": 2, "id": 9, "request": {"type": "hello"}})).expect("json");
+    let reply =
+        serde_json::to_value(session.handle(&other_version, SystemTime::now())).expect("reply");
+    assert_eq!(reason(&reply), "version");
+    assert_eq!(reply["id"], 9);
+    let empty = ask(&mut session, 2, &json!({"type": "plan", "rules": []}));
+    assert_eq!(reason(&empty), "malformed");
+    assert!(found.is_file());
+}
+
+#[test]
+fn a_frame_over_the_limit_ends_the_connection_unread() {
+    let home = Home::create();
+    let (service, _) = service(&home);
+    let mut input = u32::try_from(MAX_FRAME + 1)
+        .expect("length")
+        .to_be_bytes()
+        .to_vec();
+    input.extend(vec![b'x'; 16]);
+    let mut wire = Wire {
+        input: Cursor::new(input),
+        output: Vec::new(),
+    };
+    serve(&service, &signed(TEAM, APP), &mut wire, &SystemTime::now).expect("serve");
+    let replies = replies(&wire);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(reason(&replies[0]), "too-large");
+    assert_eq!(wire.input.position(), 4, "the oversized body is not read");
+}
+
+#[test]
+fn a_rule_outside_the_services_scope_is_refused() {
+    let home = Home::create();
+    let (service, found) = service(&home);
+    let mut session = Session::open(&service, &signed(TEAM, APP)).expect("session");
+    for rules in [
+        json!(["darwin.system.7"]),
+        json!(["test.service.cache", "linux.system.3"]),
+        json!(["/etc/hosts"]),
+    ] {
+        let reply = ask(&mut session, 1, &json!({"type": "plan", "rules": rules}));
+        assert_eq!(reason(&reply), "out-of-scope", "{reply}");
+    }
+    let unknown = ask(
+        &mut session,
+        2,
+        &json!({"type": "select", "plan": "nope", "items": ["a"]}),
+    );
+    assert_eq!(reason(&unknown), "unknown-plan");
+    assert!(found.is_file());
+}
+
+fn planned(session: &mut Session<'_>) -> (String, String) {
+    let reply = ask(
+        session,
+        1,
+        &json!({"type": "plan", "rules": ["test.service.cache"]}),
+    );
+    assert_eq!(reply["response"]["type"], "planned", "{reply}");
+    let items = reply["response"]["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1, "{reply}");
+    (
+        reply["response"]["plan"]
+            .as_str()
+            .expect("plan")
+            .to_string(),
+        items[0]["id"].as_str().expect("id").to_string(),
+    )
+}
+
+#[test]
+fn a_token_runs_its_selection_once_and_a_replay_is_refused() {
+    let home = Home::create();
+    let (service, found) = service(&home);
+    let mut session = Session::open(&service, &signed(TEAM, APP)).expect("session");
+    let (plan, item) = planned(&mut session);
+
+    let forged = ask(
+        &mut session,
+        2,
+        &json!({"type": "execute", "plan": plan, "token": "0000", "items": [item], "simulate": false}),
+    );
+    assert_eq!(reason(&forged), "token", "{forged}");
+    let stranger = ask(
+        &mut session,
+        3,
+        &json!({"type": "select", "plan": plan, "items": ["not-an-item"]}),
+    );
+    assert_eq!(reason(&stranger), "token");
+    assert!(found.is_file(), "a refused run moves nothing");
+
+    let token = ask(
+        &mut session,
+        4,
+        &json!({"type": "select", "plan": plan, "items": [item]}),
+    )["response"]["token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+    let simulated = ask(
+        &mut session,
+        5,
+        &json!({"type": "execute", "plan": plan, "token": token, "items": [item], "simulate": true}),
+    );
+    assert_eq!(simulated["response"]["simulated"], true, "{simulated}");
+    assert!(found.is_file(), "a simulation moves nothing");
+
+    let run = json!({"type": "execute", "plan": plan, "token": token, "items": [item], "simulate": false});
+    let done = ask(&mut session, 6, &run);
+    assert_eq!(done["response"]["type"], "done", "{done}");
+    assert!(
+        !found.exists(),
+        "the selected file went to the tool's trash"
+    );
+    assert!(
+        fs::read_dir(&service.places.folder_trash)
+            .is_ok_and(|mut entries| entries.next().is_some())
+    );
+
+    let replay = ask(&mut session, 7, &run);
+    assert_eq!(reason(&replay), "token", "{replay}");
+
+    // Another connection never sees this connection's plans.
+    let mut other = Session::open(&service, &signed(TEAM, APP)).expect("session");
+    let foreign = ask(&mut other, 8, &run);
+    assert_eq!(reason(&foreign), "unknown-plan");
+}
+
+#[test]
+fn too_many_requests_in_a_short_time_are_refused() {
+    let home = Home::create();
+    let (service, _) = service(&home);
+    let mut session = Session::open(&service, &signed(TEAM, APP)).expect("session");
+    let start = SystemTime::now();
+    let hello =
+        serde_json::to_vec(&json!({"v": 1, "id": 1, "request": {"type": "hello"}})).expect("json");
+    for _ in 0..MAX_REQUESTS {
+        let reply = serde_json::to_value(session.handle(&hello, start)).expect("reply");
+        assert_eq!(reply["response"]["type"], "welcome");
+    }
+    let reply = serde_json::to_value(session.handle(&hello, start)).expect("reply");
+    assert_eq!(reason(&reply), "too-fast");
+    let later = start + Duration::from_secs(11);
+    let reply = serde_json::to_value(session.handle(&hello, later)).expect("reply");
+    assert_eq!(
+        reply["response"]["type"], "welcome",
+        "the window has passed"
+    );
+    let report =
+        serde_json::to_vec(&json!({"v": 1, "id": 2, "request": {"type": "report"}})).expect("json");
+    let reply = serde_json::to_value(session.handle(&report, later)).expect("reply");
+    assert_eq!(reply["response"]["at"], Value::Null);
+}
