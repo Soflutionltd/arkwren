@@ -581,6 +581,14 @@ achats, actions irréversibles.
 - Le script shell de téléchargement des sources de règles est remplacé par `cargo xtask fetch-rule-sources`
   (ureq 3.6.0, sha2, tar, flate2, zip ; outil de développement seulement, jamais dans le produit). Essai réel :
   mêmes empreintes, même paquet principal (6 366 règles, même taille au octet près).
+- Antoine (2026-12-14) : « Si elle a des risques avec le C, transforme-le en Rust ». Fait :
+  - téléchargement des règles chiffré par rustls-rustcrypto (Rust pur) au lieu d'aws-lc (C) ; essai réel réussi ;
+  - empreintes BLAKE3 en Rust pur (`pure`) réparties sur les cœurs (`rayon`). Mesuré sur le Mac d'Antoine :
+    C NEON 1,59 Go/s, Rust pur un cœur 0,27 Go/s, Rust pur plusieurs cœurs 2,81 Go/s.
+  - Restent en C : `helpers.c` de wasmtime (50 lignes, macOS et Linux, moteur YARA-X) ; objc2-exception-helper et
+    embed-resource, amenés par Tauri, qui partiront avec Tauri à l'étape 7.
+  - Conséquence : la vérification croisée Linux depuis le Mac ne couvre plus que `base` (la commande `cli` tire le
+    moteur et son C) ; Ubuntu vérifie tout en ligne.
 - Restent hors Rust, parce que ce ne sont pas des programmes : règles YARA, règles de nettoyage JSON, réglages TOML,
   documentation Markdown, fichiers YAML de GitHub. Dans des bibliothèques tierces : un peu de C (wasmtime, et
   aws-lc pour le chiffrement du téléchargement dans `xtask`), les programmes graphiques de gpui.
