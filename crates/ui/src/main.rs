@@ -1,6 +1,7 @@
 //! The window of the application. It shows what `base` reports and asks
 //! `base` to act; it holds no cleaning logic of its own.
 
+mod cleaning;
 mod home;
 mod icons;
 mod model;

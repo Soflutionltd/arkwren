@@ -4,6 +4,7 @@ use gpui::{
     Context, Entity, FontWeight, IntoElement, Render, Role, Window, div, prelude::*, px, svg,
 };
 
+use crate::cleaning::Cleaning;
 use crate::home::{Home, say};
 use crate::model;
 use crate::settings::Settings;
@@ -23,6 +24,7 @@ const SECTION_ICONS: [&str; 7] = [
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
     Home,
+    Cleaning,
     Settings,
 }
 
@@ -30,6 +32,7 @@ pub struct Shell {
     look: Look,
     screen: Screen,
     home: Entity<Home>,
+    cleaning: Entity<Cleaning>,
     settings: Entity<Settings>,
 }
 
@@ -52,6 +55,7 @@ impl Shell {
             look,
             screen: Screen::Home,
             home: cx.new(|cx| Home::new(look, &session, cx)),
+            cleaning: cx.new(|_| Cleaning::new(look, &session)),
             settings: cx.new(|_| Settings::new(look, &session)),
         }
     }
@@ -99,8 +103,13 @@ impl Shell {
         let lang = self.look.lang;
         let mut list = div().flex().flex_col().gap_1();
         for (index, (label, icon)) in lang.sections().into_iter().zip(SECTION_ICONS).enumerate() {
-            if index == 0 {
-                list = list.child(self.link(colors, Screen::Home, "open-home", icon, label, cx));
+            let open = match index {
+                0 => Some((Screen::Home, "open-home")),
+                1 => Some((Screen::Cleaning, "open-cleaning")),
+                _ => None,
+            };
+            if let Some((screen, name)) = open {
+                list = list.child(self.link(colors, screen, name, icon, label, cx));
                 continue;
             }
             let tint = colors.faint;
@@ -180,6 +189,7 @@ impl Render for Shell {
                     .pb(px(28.))
                     .child(match self.screen {
                         Screen::Home => self.home.clone().into_any_element(),
+                        Screen::Cleaning => self.cleaning.clone().into_any_element(),
                         Screen::Settings => self.settings.clone().into_any_element(),
                     }),
             )

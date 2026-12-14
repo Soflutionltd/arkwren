@@ -954,3 +954,63 @@ fn a_quarantine_restore_never_overwrites_and_refuses_an_altered_seal() {
     assert!(restore_quarantined(&sample.journal, &id, &sample.home, &key).is_err());
     assert!(!sample.file.exists());
 }
+
+#[test]
+fn a_selection_confirmed_on_screen_is_previewed_then_moved_to_the_folder_trash() {
+    let fixture = prepare("screen.bin");
+    let (env, _, _) = cache_layout(&fixture.home);
+    let places = base::places(host_os(), &env).expect("places");
+    let settings = base::Settings {
+        system_trash: false,
+        ..base::Settings::default()
+    };
+    let mut plan = scan_plan(&fixture);
+    let selection: Vec<String> = plan
+        .candidates()
+        .iter()
+        .map(|candidate| candidate.id.clone())
+        .collect();
+
+    let preview = base::clean_selection(
+        &mut plan,
+        &selection,
+        &places,
+        &settings,
+        &fixture.home,
+        true,
+    )
+    .expect("preview");
+    assert_eq!(preview.entries.len(), 1);
+    assert_eq!(preview.entries[0].result, "simulated");
+    assert!(fixture.file.exists(), "a preview moves nothing");
+
+    let done = base::clean_selection(
+        &mut plan,
+        &selection,
+        &places,
+        &settings,
+        &fixture.home,
+        false,
+    )
+    .expect("run");
+    assert_eq!(done.entries[0].result, "moved");
+    assert!(!fixture.file.exists(), "the file left its place");
+    let kept_in_trash = fs::read_dir(&places.folder_trash)
+        .expect("trash")
+        .filter_map(Result::ok)
+        .count();
+    assert_eq!(kept_in_trash, 1, "and waits in the folder trash");
+
+    // The plan is spent: the same confirmation cannot run twice.
+    assert!(
+        base::clean_selection(
+            &mut plan,
+            &selection,
+            &places,
+            &settings,
+            &fixture.home,
+            false,
+        )
+        .is_err()
+    );
+}

@@ -782,6 +782,17 @@ achats, actions irréversibles.
 - Piège noté : macOS ne redessine pas une fenêtre cachée ; pour capturer l'app il faut la mettre devant.
 - Le cache de compilation (`target/debug`, 70 Go) a été vidé : le disque d'Antoine était tombé à 9 Go libres.
 
+## Étape 7, sous-étape 7.3 : écran Nettoyage (2026-12-14), À VALIDER PAR ANTOINE
+
+- Rubrique « Nettoyage » ouverte dans la barre latérale : Analyser, liste par catégorie (taille, nombre, app à fermer),
+  cases à cocher, Aperçu (simulation), puis « Mettre à la corbeille », actif seulement si la sélection est exactement
+  celle de l'aperçu. Corbeille seulement, jamais de suppression définitive ni de quarantaine.
+- Les lignes dont l'app à fermer est inconnue sont montrées grisées, non cochables (le moteur les garde de toute façon).
+- Les nettoyages faits par un outil externe (pnpm, uv, Docker) ne sont pas proposés dans cet écran.
+- Essayé dans un HOME simulé : aperçu juste, 2 éléments déplacés dans la corbeille interne, 1 gardé car Chrome ouvert,
+  historique à jour. Test ajouté en dossier temporaire.
+- Reste : Sécurité, Applications, Fichiers, Performance, Historique, écran d'activité. Voir `docs/reprise.md`.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

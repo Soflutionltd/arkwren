@@ -10,6 +10,6 @@ pub use validate::{RuleFailure, load_rules, validate_rules};
 /// open while it runs. Such a rule acts only when it names the programs that
 /// must be closed first. GPU shader caches are left out: every program that
 /// draws on screen uses them, and the driver rebuilds a missing entry.
-pub(crate) fn needs_closed_apps(category: &str) -> bool {
+pub fn needs_closed_apps(category: &str) -> bool {
     matches!(category, "app" | "browser" | "gaming" | "steam" | "privacy")
 }

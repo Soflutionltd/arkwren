@@ -13,6 +13,7 @@ pub struct Session {
     pub language: base::Language,
     pub home: std::path::PathBuf,
     pub schedule: base::Schedule,
+    pub settings: base::Settings,
 }
 
 /// The person's environment and settings, as the command line reads them.
@@ -30,6 +31,7 @@ pub fn session() -> Result<Session, String> {
         language: settings.language,
         home,
         schedule: settings.scan_schedule,
+        settings,
     })
 }
 
@@ -116,4 +118,126 @@ pub fn last_analysis(places: &Places) -> Result<Option<ScheduledReport>, String>
 /// last analysis, and removes nothing.
 pub fn analyse(env: &EnvMap, places: &Places) -> Result<ScheduledReport, String> {
     base::analyse_and_report(env, places, SystemTime::now())
+}
+
+/// One line of the cleaning screen: everything one rule found.
+pub struct CleanRow {
+    pub rule: String,
+    pub name: String,
+    pub description: String,
+    pub category: String,
+    pub ids: Vec<String>,
+    pub bytes: u64,
+    /// Apps that must be closed for these items to go.
+    pub requires_closed: Vec<String>,
+    /// The engine keeps these whatever is asked: nobody knows which app
+    /// must be closed first. Shown, never offered.
+    pub blocked: bool,
+    pub selected: bool,
+}
+
+/// What the bundled rules find, grouped by rule, largest first. A line
+/// starts selected only when the engine suggests every item of it.
+pub fn cleaning_scan(
+    env: &EnvMap,
+    places: &Places,
+    language: &str,
+) -> Result<(base::Plan, Vec<CleanRow>), String> {
+    let rules = base::bundled_rules()?;
+    let labels = base::rule_labels(language)?;
+    let plan = base::scan_rules(&rules, env, &places.exclusions_file, SystemTime::now())
+        .map_err(|error| format!("{error:?}"))?;
+    let mut rows: Vec<CleanRow> = Vec::new();
+    for candidate in plan.candidates() {
+        // Items a tool of the system removes by itself (a package manager's
+        // own pruning) are not offered here: this screen only moves files to
+        // the trash.
+        if candidate.disposal == base::Disposal::Native {
+            continue;
+        }
+        let at = match rows.iter().position(|row| row.rule == candidate.rule) {
+            Some(at) => at,
+            None => {
+                let label = labels.get(&candidate.rule);
+                rows.push(CleanRow {
+                    rule: candidate.rule.clone(),
+                    name: label.map_or_else(|| candidate.rule.clone(), |label| label.name.clone()),
+                    description: label.map_or_else(String::new, |label| label.description.clone()),
+                    category: candidate.category.clone(),
+                    ids: Vec::new(),
+                    bytes: 0,
+                    requires_closed: candidate.requires_closed.clone(),
+                    blocked: base::needs_closed_apps(&candidate.category)
+                        && candidate.requires_closed.is_empty(),
+                    selected: true,
+                });
+                rows.len() - 1
+            }
+        };
+        let row = &mut rows[at];
+        row.ids.push(candidate.id.clone());
+        row.bytes += candidate.bytes;
+        row.selected &= candidate.suggested && !row.blocked;
+    }
+    rows.sort_by(|left, right| {
+        right
+            .bytes
+            .cmp(&left.bytes)
+            .then(left.name.cmp(&right.name))
+    });
+    Ok((plan, rows))
+}
+
+/// The outcome of a preview or of a real run, counted for the screen.
+pub struct CleanOutcome {
+    pub simulated: bool,
+    pub done: usize,
+    pub done_bytes: u64,
+    /// Kept items by reason, most frequent first.
+    pub kept: Vec<(String, u64)>,
+}
+
+pub fn clean(
+    plan: &mut base::Plan,
+    selection: &[String],
+    session: &CleanSession,
+    simulate: bool,
+) -> Result<CleanOutcome, String> {
+    let report = base::clean_selection(
+        plan,
+        selection,
+        &session.places,
+        &session.settings,
+        &session.home,
+        simulate,
+    )?;
+    let mut outcome = CleanOutcome {
+        simulated: simulate,
+        done: 0,
+        done_bytes: 0,
+        kept: Vec::new(),
+    };
+    for entry in &report.entries {
+        if entry.result == "kept" {
+            let reason = entry.reason.clone().unwrap_or_default();
+            match outcome.kept.iter_mut().find(|(known, _)| *known == reason) {
+                Some((_, count)) => *count += 1,
+                None => outcome.kept.push((reason, 1)),
+            }
+        } else {
+            outcome.done += 1;
+            outcome.done_bytes += entry.bytes;
+        }
+    }
+    outcome.kept.sort_by_key(|kept| std::cmp::Reverse(kept.1));
+    Ok(outcome)
+}
+
+/// What a cleaning run needs from the session.
+#[derive(Clone)]
+pub struct CleanSession {
+    pub env: EnvMap,
+    pub places: Places,
+    pub settings: base::Settings,
+    pub home: String,
 }

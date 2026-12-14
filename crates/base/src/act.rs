@@ -3552,6 +3552,50 @@ pub fn run_admin_maintenance(task: &str, simulate: bool) -> Result<String, Maint
     run_tool(program, args, std::time::Duration::from_secs(60)).map_err(MaintenanceError::Failed)
 }
 
+/// Runs, or simulates, the selection the person confirmed on screen. The
+/// items go to the trash chosen in the settings (or to the vault when the
+/// plan says so): never a permanent deletion, never a quarantine. An item
+/// whose app is open, or whose state cannot be read, is kept.
+pub fn clean_selection(
+    plan: &mut Plan,
+    selection: &[String],
+    places: &crate::Places,
+    settings: &crate::Settings,
+    home: &str,
+    simulate: bool,
+) -> Result<Report, String> {
+    let token = plan
+        .issue_token(selection)
+        .map_err(|error| format!("{error:?}"))?;
+    let exclusions =
+        crate::read_exclusions(&places.exclusions_file).map_err(|error| error.to_string())?;
+    let exclusion_refs: Vec<&str> = exclusions.iter().map(String::as_str).collect();
+    let running = crate::running_apps();
+    let app_state = |name: &str| match &running {
+        Ok(running) => running.state(name),
+        Err(_) => AppState::Unknown,
+    };
+    let options = ExecuteOptions {
+        simulate,
+        now: SystemTime::now(),
+        home,
+        exclusions: &exclusion_refs,
+        trash_dir: if settings.system_trash {
+            &places.system_trash
+        } else {
+            &places.folder_trash
+        },
+        system_trash: settings.system_trash,
+        vault_dir: &places.vault,
+        journal_path: &places.journal,
+        permanent_confirmed: false,
+        retention: std::time::Duration::from_secs(u64::from(settings.retention_days) * 86_400),
+        app_state: &app_state,
+        quarantine: None,
+    };
+    execute(plan, &token, selection, &options).map_err(|error| error.to_string())
+}
+
 /// What turning the scheduled scan on or off does, or would do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduleChange {

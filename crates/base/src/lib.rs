@@ -33,9 +33,9 @@ pub use act::{
     AppState, CompactReport, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
     MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, ScheduleChange, SettingError,
     SettingRecord, SettingStore, ThinError, ThinReport, admin_maintenance_command,
-    apply_scan_schedule, change_setting, compact_database, compactable_database, erase_journal,
-    execute, execute_until, history, maintenance_command, reconcile_journal, reseal_journal,
-    restore, restore_acknowledged, restore_quarantined, run_admin_maintenance,
+    apply_scan_schedule, change_setting, clean_selection, compact_database, compactable_database,
+    erase_journal, execute, execute_until, history, maintenance_command, reconcile_journal,
+    reseal_journal, restore, restore_acknowledged, restore_quarantined, run_admin_maintenance,
     run_quick_maintenance, scan_agent_file, scan_agent_label, scan_agent_text, scan_program,
     set_scan_schedule, setting_changes, thin_app, undo_setting,
 };
@@ -89,8 +89,8 @@ pub use product::PRODUCT;
 pub use product::ProductIdentity;
 pub use quarantine::{KeyStore, QUARANTINE_LIMIT, SystemKeychain, quarantine_key};
 pub use rules::{
-    Action, Evidence, Match, Rule, RuleFailure, RuleLabel, bundled_rules, load_rules, rule_labels,
-    validate_rules,
+    Action, Evidence, Match, Rule, RuleFailure, RuleLabel, bundled_rules, load_rules,
+    needs_closed_apps, rule_labels, validate_rules,
 };
 pub use safety::{
     BackupOutcome, EnvMap, ExclusionError, ExpandError, FsFacts, Grant, OsKind, PathReview,

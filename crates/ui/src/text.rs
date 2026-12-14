@@ -217,6 +217,143 @@ impl Lang {
         }
     }
 
+    /// `fr` or `en`, as the engine names the languages of its rule labels.
+    pub fn code(self) -> &'static str {
+        self.pick("en", "fr")
+    }
+
+    pub fn cleaning_about(self) -> &'static str {
+        self.pick(
+            "The analysis lists what can go. You choose, you preview, then you confirm. Everything goes to the trash and can be put back.",
+            "L'analyse liste ce qui peut partir. Vous choisissez, vous regardez l'aperçu, puis vous confirmez. Tout va à la corbeille et peut être remis.",
+        )
+    }
+
+    pub fn nothing_found(self) -> &'static str {
+        self.pick(
+            "Nothing to clean was found.",
+            "Rien à nettoyer n'a été trouvé.",
+        )
+    }
+
+    pub fn category(self, category: &str) -> String {
+        match category {
+            "app" => self.pick("Applications", "Applications"),
+            "browser" => self.pick("Browsers", "Navigateurs"),
+            "gaming" | "steam" => self.pick("Games", "Jeux"),
+            "system" => self.pick("System", "Système"),
+            "database" => self.pick("Databases", "Bases de données"),
+            "gpu" => self.pick("Graphics caches", "Caches graphiques"),
+            other => return other.to_string(),
+        }
+        .to_string()
+    }
+
+    pub fn items(self, count: usize) -> String {
+        match (self, count) {
+            (Self::En, 1) => "1 item".to_string(),
+            (Self::Fr, 1) => "1 élément".to_string(),
+            (Self::En, _) => format!("{count} items"),
+            (Self::Fr, _) => format!("{count} éléments"),
+        }
+    }
+
+    pub fn close_first(self, apps: &str) -> String {
+        match self {
+            Self::En => format!("Close {apps} first"),
+            Self::Fr => format!("Fermez d'abord {apps}"),
+        }
+    }
+
+    pub fn chosen(self, size: &str, count: usize) -> String {
+        match self {
+            Self::En => format!("Selected: {size} in {}", self.items(count)),
+            Self::Fr => format!("Sélection : {size} en {}", self.items(count)),
+        }
+    }
+
+    pub fn preview(self) -> &'static str {
+        self.pick("Preview", "Aperçu")
+    }
+
+    pub fn to_trash(self) -> &'static str {
+        self.pick("Move to the trash", "Mettre à la corbeille")
+    }
+
+    pub fn preview_first(self) -> &'static str {
+        self.pick(
+            "Look at the preview first: the button then acts on exactly what it showed.",
+            "Regardez d'abord l'aperçu : le bouton agit ensuite exactement sur ce qu'il a montré.",
+        )
+    }
+
+    pub fn working(self) -> &'static str {
+        self.pick("Working…", "En cours…")
+    }
+
+    pub fn outcome(self, simulated: bool, done: usize, size: &str) -> String {
+        let items = self.items(done);
+        match (self, simulated) {
+            (Self::En, true) => {
+                format!("Preview: {items} would go to the trash, {size}. Nothing was moved.")
+            }
+            (Self::Fr, true) => {
+                format!("Aperçu : {items} à mettre à la corbeille, {size}. Rien n'a été déplacé.")
+            }
+            (Self::En, false) => format!("Done: {items} moved to the trash, {size}."),
+            (Self::Fr, false) => format!("Fait : {items} à la corbeille, {size}."),
+        }
+    }
+
+    /// Why the engine kept an item, said plainly. An unknown code is shown
+    /// as it is.
+    pub fn kept(self, count: u64, reason: &str) -> String {
+        let (kind, detail) = match reason.split_once(": ") {
+            Some((kind, detail)) => (kind, Some(detail)),
+            None => (reason, None),
+        };
+        let text = match kind {
+            "app-open" => self.pick(
+                "the app that uses it is open",
+                "l'app qui l'utilise est ouverte",
+            ),
+            "app-unknown" => self.pick(
+                "the app that uses it may be open",
+                "l'app qui l'utilise est peut-être ouverte",
+            ),
+            "changed" => self.pick(
+                "it changed since the preview",
+                "il a changé depuis l'aperçu",
+            ),
+            "unreadable" => self.pick("it cannot be read", "il ne peut pas être lu"),
+            "backup-failed" => self.pick(
+                "the copy could not be made",
+                "la copie n'a pas pu être faite",
+            ),
+            "source-busy" => self.pick("it is in use", "il est en cours d'utilisation"),
+            "destination-exists" => self.pick(
+                "the trash already holds that name",
+                "la corbeille porte déjà ce nom",
+            ),
+            other => other,
+        };
+        let text = match detail {
+            Some(detail) => format!("{text} ({detail})"),
+            None => text.to_string(),
+        };
+        match self {
+            Self::En => format!("Kept, {count}: {text}."),
+            Self::Fr => format!("Gardé, {count} : {text}."),
+        }
+    }
+
+    pub fn blocked(self) -> &'static str {
+        self.pick(
+            "Kept as a precaution: the app to close first is not known yet",
+            "Gardé par prudence : l'app à fermer d'abord n'est pas encore connue",
+        )
+    }
+
     pub fn measuring(self) -> &'static str {
         self.pick("Measuring…", "Mesure en cours…")
     }

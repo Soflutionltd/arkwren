@@ -1,0 +1,60 @@
+# Prompt de reprise du projet Arkwren
+
+Tu reprends le projet Arkwren, dans ce dossier (dépôt privé GitHub `Soflutionltd/arkwren`, branche `wip/squelette`).
+C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface en gpui 0.3.0.
+
+## À lire d'abord, dans cet ordre
+
+1. `AGENTS.md` : règles non négociables (licences GPL interdites, sûreté des données, 0 avertissement, pas de
+   `#[allow]`, pas de `unwrap()` hors tests, `unsafe` seulement dans `crates/platform`, commandes externes en chemin
+   absolu sans shell). Tu les respectes toutes.
+2. `ETAT.md` : où en est chaque étape. Tu le mets à jour à chaque sous-étape finie.
+3. `PROMPT.md` : le plan complet du produit.
+4. `docs/cli.md`, `docs/service.md` : ce que le moteur sait déjà faire.
+
+## Ce qui est fait
+
+- Moteur `crates/base` : analyse par règles, plan signé, exécution vers corbeille ou coffre, historique, restauration,
+  doublons, apps, désinstallation, santé du système, entretien, scan récurrent (macOS, agent launchd).
+- Antimalware `crates/security` (YARA-X, paquet de règles signé). Service `crates/service` (Mac). CLI `crates/cli`.
+- Interface `crates/ui` : Accueil (tableau de bord vivant), Nettoyage (analyse, choix, aperçu, corbeille), Réglages
+  (scan récurrent). Les autres rubriques affichent « Plus tard ».
+
+## Ce qui reste à faire, dans cet ordre
+
+1. Écran **Sécurité** : lancer une recherche de malwares (`security::scan_files`), lister les fichiers suspects avec la
+   règle qui les signale, mise en quarantaine scellée après aperçu et confirmation, liste et restauration de la
+   quarantaine, éléments lancés au démarrage (le moteur les liste déjà, voir la CLI).
+2. Écran **Applications** : apps installées avec leur taille, désinstallation avec restes, après aperçu.
+3. Écran **Fichiers** : gros fichiers, doublons (le moteur le fait), même schéma aperçu puis confirmation.
+4. Écran **Performance** : tâches d'entretien proposées par le moteur (`run_admin_maintenance`, entretien utilisateur).
+5. Écran **Historique** et écran **Activité** : historique des actions avec restauration, cumul de l'espace gagné,
+   nombre de recherches de malwares, dernière analyse.
+6. Scan récurrent sur Linux (minuterie systemd utilisateur) et Windows (planificateur de tâches) ; la désinstallation
+   d'Arkwren doit retirer l'agent de scan.
+7. Retirer l'ancien squelette Tauri et Svelte (`crates/app`) et son job CI, une fois l'interface gpui validée.
+8. Étape 6.2 restante : transport Linux, tube nommé Windows, enregistrement du service (`SMAppService`).
+9. Étape 8 : préparation de la version, mise à jour automatique. **Ne rien publier, signer, notariser ni rendre public
+   sans l'accord explicite d'Antoine.**
+
+## Règles de travail
+
+- Aucune logique métier dans `crates/ui` : chaque écran appelle une fonction de `crates/base` ou `crates/security`.
+- Seuls `act.rs` et `internal_files.rs` de `crates/base` écrivent, déplacent ou suppriment. Jamais de suppression sans
+  aperçu puis confirmation portant sur exactement la même sélection.
+- Les essais ne touchent jamais le vrai dossier personnel : dossier temporaire, `HOME` simulé.
+- Avant chaque commit, tout doit passer :
+  `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo clippy -p base --all-targets --target x86_64-unknown-linux-gnu -- -D warnings`,
+  `cargo clippy -p service -p cli --all-targets --features service/dev -- -D warnings`,
+  `cargo test --workspace`, `cargo test -p service --features dev`,
+  `cargo run -p xtask -- check-deletions` (et `check-unsafe`, `check-vendor`, `check-rules`, `check-product`),
+  `cargo deny check all`.
+- Un commit par changement, format `type(scope): description` en anglais, poussé sur `wip/squelette`.
+- Toute dépendance nouvelle : licence permissive (jamais GPL, LGPL, AGPL) et une ligne dans `THIRD_PARTY_NOTICES.md`
+  dans le même commit.
+- Pour voir l'app : `cargo run -p ui -- --appearance light` avec `HOME` pointé vers un dossier d'essai. macOS ne
+  redessine pas une fenêtre cachée : la garder au premier plan pour la capturer.
+- Le dossier `target/debug` grossit vite (70 Go) : surveiller l'espace disque.
+- Tout ce qu'Antoine lit est en français, court, sans tiret cadratin, avec une partie « Risques » et « Mon avis ».
