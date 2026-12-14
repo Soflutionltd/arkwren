@@ -1,0 +1,348 @@
+//! Cleaners that need more than a rule's root: project build folders,
+//! installer files and the trash. Each one only lists paths; the plan is
+//! built by `chosen_plan`, which surveys every item with the chosen-folder
+//! checks, and acting goes through `act.rs` like every other item.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::SystemTime;
+
+use crate::git_index;
+use crate::plan::{Candidate, Disposal, Plan, ScanError, Survey, survey_directory};
+use crate::plan::{candidate_id, file_identity, new_plan_key, path_allowed};
+use crate::safety::{
+    EnvMap, OsKind, cloud_placeholder, host_os, read_exclusions, user_environment,
+};
+
+/// One path a finder proposes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// `artifact.<ecosystem>`, `installer` or `trash`.
+    pub rule: String,
+    pub path: PathBuf,
+    /// The folder the search started from: the checks before acting replay against it.
+    pub scope: PathBuf,
+    pub disposal: Disposal,
+}
+
+/// What a project leaves behind that a build recreates, by the file that marks the project.
+const ECOSYSTEMS: &[(&str, &[&str], &[&str])] = &[
+    ("cargo", &["Cargo.toml"], &["target"]),
+    (
+        "node",
+        &["package.json"],
+        &[
+            "node_modules",
+            ".next",
+            ".nuxt",
+            ".svelte-kit",
+            ".turbo",
+            ".parcel-cache",
+        ],
+    ),
+    ("maven", &["pom.xml"], &["target"]),
+    (
+        "gradle",
+        &[
+            "build.gradle",
+            "build.gradle.kts",
+            "settings.gradle",
+            "settings.gradle.kts",
+        ],
+        &["build", ".gradle"],
+    ),
+    ("swift", &["Package.swift"], &[".build"]),
+    ("dart", &["pubspec.yaml"], &[".dart_tool", "build"]),
+    (
+        "python",
+        &[
+            "pyproject.toml",
+            "setup.py",
+            "setup.cfg",
+            "requirements.txt",
+        ],
+        &[
+            ".pytest_cache",
+            ".mypy_cache",
+            ".ruff_cache",
+            ".tox",
+            ".nox",
+            "__pycache__",
+        ],
+    ),
+    ("elixir", &["mix.exs"], &["_build", "deps"]),
+    ("haskell", &["stack.yaml"], &[".stack-work"]),
+    ("ocaml", &["dune-project"], &["_build"]),
+    ("elm", &["elm.json"], &["elm-stuff"]),
+    (
+        "zig",
+        &["build.zig"],
+        &["zig-cache", ".zig-cache", "zig-out"],
+    ),
+];
+
+/// The tag that marks a cache folder (bford.info/cachedir).
+const CACHEDIR_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
+const MAX_DEPTH: usize = 12;
+const MAX_FOLDERS: usize = 200_000;
+
+/// Build folders of projects under `roots`. A folder is listed only when the
+/// project's marker file sits next to it (or it carries a cache tag), and
+/// never when its repository tracks anything inside it or its index cannot
+/// be read. Folders inside a listed one are not searched.
+pub fn find_artifacts(roots: &[PathBuf], cancelled: &AtomicBool) -> Vec<Found> {
+    let mut found = Vec::new();
+    let mut visited = 0usize;
+    for root in roots {
+        let mut pending = vec![(root.clone(), 0usize)];
+        while let Some((folder, depth)) = pending.pop() {
+            if cancelled.load(Ordering::Relaxed) || visited >= MAX_FOLDERS {
+                return found;
+            }
+            visited += 1;
+            let Ok(read) = fs::read_dir(&folder) else {
+                continue;
+            };
+            let mut names = Vec::new();
+            let mut folders = Vec::new();
+            for entry in read.flatten() {
+                let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+                    continue;
+                };
+                let name = entry.file_name();
+                if meta.is_dir() && !cloud_placeholder(&meta) {
+                    folders.push(name.clone());
+                }
+                names.push(name);
+            }
+            let has = |name: &str| names.iter().any(|entry| entry == name);
+            for child in &folders {
+                let Some(name) = child.to_str() else {
+                    continue;
+                };
+                let path = folder.join(child);
+                let ecosystem = ECOSYSTEMS
+                    .iter()
+                    .find(|(_, markers, targets)| {
+                        targets.contains(&name) && markers.iter().any(|marker| has(marker))
+                    })
+                    .map(|(ecosystem, _, _)| *ecosystem)
+                    .or_else(|| cache_tagged(&path).then_some("cachedir"));
+                if let Some(ecosystem) = ecosystem {
+                    if untracked(&path) {
+                        found.push(Found {
+                            rule: format!("artifact.{ecosystem}"),
+                            path,
+                            scope: root.clone(),
+                            disposal: Disposal::Trash,
+                        });
+                    }
+                    continue;
+                }
+                if depth + 1 < MAX_DEPTH && searchable(name, depth) {
+                    pending.push((path, depth + 1));
+                }
+            }
+        }
+    }
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
+}
+
+/// Hidden folders, the system's own folders and repositories are not searched.
+fn searchable(name: &str, depth: usize) -> bool {
+    if name.starts_with('.') {
+        return false;
+    }
+    !(depth == 0 && matches!(name, "Library" | "AppData" | "Applications"))
+}
+
+fn cache_tagged(folder: &Path) -> bool {
+    let mut buffer = [0u8; CACHEDIR_SIGNATURE.len()];
+    fs::File::open(folder.join("CACHEDIR.TAG"))
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut buffer))
+        .is_ok_and(|()| buffer == CACHEDIR_SIGNATURE)
+}
+
+/// True when no repository holds `folder`, or its repository tracks nothing in it.
+fn untracked(folder: &Path) -> bool {
+    let Ok(found) = git_index::repository_of(folder) else {
+        return false;
+    };
+    let Some((work_tree, git_dir)) = found else {
+        return true;
+    };
+    let Ok(relative) = folder.strip_prefix(&work_tree) else {
+        return false;
+    };
+    let Some(relative) = relative.to_str() else {
+        return false;
+    };
+    let relative = relative.replace('\\', "/");
+    match git_index::tracked(&git_dir) {
+        Ok(tracked) => !tracked.covers(relative.as_bytes()),
+        Err(_) => false,
+    }
+}
+
+/// Installer files directly in `folders` (Downloads, Desktop): disk images
+/// and packages on macOS, setup programs on Windows, packages on Linux.
+pub fn find_installers(folders: &[PathBuf]) -> Vec<Found> {
+    let extensions: &[&str] = match host_os() {
+        OsKind::Macos => &["dmg", "pkg", "mpkg"],
+        OsKind::Windows => &["exe", "msi", "msix", "msixbundle", "appx", "appxbundle"],
+        OsKind::Linux => &["deb", "rpm", "appimage", "flatpakref", "snap"],
+    };
+    let mut found = Vec::new();
+    for folder in folders {
+        let Ok(read) = fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in read.flatten() {
+            let path = entry.path();
+            let installer = path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    extensions
+                        .iter()
+                        .any(|wanted| extension.eq_ignore_ascii_case(wanted))
+                });
+            let is_file = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file());
+            if installer && is_file {
+                found.push(Found {
+                    rule: "installer".to_string(),
+                    path,
+                    scope: folder.clone(),
+                    disposal: Disposal::Trash,
+                });
+            }
+        }
+    }
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
+}
+
+/// What sits in the person's trash. Emptying it cannot be undone: the items
+/// are proposed for permanent deletion only, which needs a second confirmation.
+/// On Windows the recycle bin is left to the system.
+pub fn find_trash(env: &EnvMap) -> Vec<Found> {
+    let resolved = user_environment(host_os(), env);
+    let Some(home) = resolved.get("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let folder = match host_os() {
+        OsKind::Macos => home.join(".Trash"),
+        OsKind::Linux => resolved
+            .get("XDG_DATA_HOME")
+            .map_or_else(|| home.join(".local").join("share"), PathBuf::from)
+            .join("Trash")
+            .join("files"),
+        OsKind::Windows => return Vec::new(),
+    };
+    let Ok(read) = fs::read_dir(&folder) else {
+        return Vec::new();
+    };
+    let mut found: Vec<Found> = read
+        .flatten()
+        .filter(|entry| entry.file_name() != ".DS_Store")
+        .map(|entry| Found {
+            rule: "trash".to_string(),
+            path: entry.path(),
+            scope: folder.clone(),
+            disposal: Disposal::Permanent,
+        })
+        .collect();
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
+}
+
+/// A plan with one candidate per found path the checks accept. Folders are
+/// surveyed whole: anything inside them that a check refuses keeps the folder.
+pub fn chosen_plan(
+    found: &[Found],
+    env: &EnvMap,
+    exclusions_file: &Path,
+    now: SystemTime,
+) -> Result<Plan, ScanError> {
+    let os = host_os();
+    let exclusions = read_exclusions(exclusions_file)
+        .map_err(|error| ScanError::Exclusions(error.to_string()))?;
+    let exclusion_refs: Vec<&str> = exclusions.iter().map(String::as_str).collect();
+    let resolved = user_environment(os, env);
+    let home = resolved.get("HOME").unwrap_or("");
+    let candidates = found
+        .iter()
+        .filter_map(|item| candidate(item, home, &exclusion_refs, os, now))
+        .collect();
+    Ok(Plan::new(
+        now,
+        now + crate::plan::PLAN_TTL,
+        candidates,
+        new_plan_key()?,
+    ))
+}
+
+fn candidate(
+    item: &Found,
+    home: &str,
+    exclusions: &[&str],
+    os: OsKind,
+    now: SystemTime,
+) -> Option<Candidate> {
+    let path = item.path.to_str()?;
+    let scope = item.scope.to_str()?;
+    let meta = fs::symlink_metadata(&item.path).ok()?;
+    if meta.file_type().is_symlink()
+        || cloud_placeholder(&meta)
+        || !path_allowed(path, home, &[scope], exclusions, os, true)
+    {
+        return None;
+    }
+    let (bytes, modified, contents) = if meta.is_dir() {
+        survey_directory(
+            &item.path,
+            &Survey {
+                scope,
+                home,
+                exclusions,
+                os,
+                now,
+                min_age_days: 0,
+                chosen: true,
+            },
+        )?
+    } else if meta.is_file() {
+        (meta.len(), meta.modified().ok()?, String::new())
+    } else {
+        return None;
+    };
+    let restorable = item.disposal != Disposal::Permanent;
+    Some(Candidate {
+        id: candidate_id(&item.rule, path),
+        rule: item.rule.clone(),
+        risk: if restorable {
+            "regenerable"
+        } else {
+            "permanent"
+        }
+        .to_string(),
+        disposal: item.disposal,
+        restorable,
+        suggested: false,
+        path: Some(path.to_string()),
+        tool: None,
+        identity: Some(file_identity(&item.path).ok()?),
+        bytes,
+        modified: Some(modified),
+        scope: Some(scope.to_string()),
+        requires_closed: Vec::new(),
+        category: item.rule.split('.').next().unwrap_or("").to_string(),
+        directory: meta.is_dir(),
+        destination_name: None,
+        contents,
+        duplicate: None,
+        chosen: true,
+    })
+}

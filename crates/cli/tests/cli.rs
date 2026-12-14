@@ -526,3 +526,41 @@ fn duplicates_list_then_move_every_copy_but_one() {
     assert_eq!(after["groups"], serde_json::json!([]));
     assert!(older.exists());
 }
+
+#[test]
+fn sweep_lists_build_folders_and_moves_only_what_is_picked() {
+    let jail = Jail::create().expect("jail");
+    jail.write_old("Projects/rusty/Cargo.toml", b"[package]")
+        .expect("marker");
+    let target = jail
+        .write_old("Projects/rusty/target/debug/app", &[3u8; 4_000])
+        .expect("artifact");
+    let folder = jail.path("Projects");
+    let folder = folder.to_str().expect("utf-8");
+
+    let (code, listed) = jail.json(&["sweep", "artifacts", folder]);
+    assert_eq!(code, 0, "{listed}");
+    let candidates = listed["candidates"].as_array().expect("candidates");
+    assert_eq!(candidates.len(), 1);
+    assert!(listed["action"].is_null());
+    let item = candidates[0]["item"].as_str().expect("item")[..12].to_string();
+    assert_eq!(jail.json(&["sweep", "artifacts"]).0, 2);
+
+    let plan = listed["planId"].as_str().expect("plan")[..12].to_string();
+    let apply = [
+        "sweep",
+        "artifacts",
+        folder,
+        "--item",
+        &item,
+        "--apply",
+        "--plan",
+        &plan,
+        "--yes",
+    ];
+    let (code, moved) = jail.json(&apply);
+    assert_eq!(code, 0, "{moved}");
+    assert_eq!(moved["action"]["entries"][0]["result"], "moved");
+    assert!(!target.exists());
+    assert!(jail.path("Projects/rusty/Cargo.toml").exists());
+}

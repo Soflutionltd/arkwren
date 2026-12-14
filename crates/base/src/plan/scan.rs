@@ -7,8 +7,8 @@ use crate::plan::model::{Candidate, Disposal, Plan, candidate_id, tree_digest, t
 use crate::rules::{Action, Match, Rule};
 use crate::safety::logical::{OsKind, host_os, parse, same_path, strictly_inside};
 use crate::safety::{
-    EnvMap, FsFacts, PathReview, expand_scope, inspect_path, read_exclusions, review_path,
-    user_environment,
+    EnvMap, FsFacts, PathReview, expand_scope, inspect_path, read_exclusions, review_chosen_path,
+    review_path, user_environment,
 };
 use crate::{installer_name_matches, mono_redist_hit};
 
@@ -361,19 +361,23 @@ fn accept(
     min_age_days: u32,
 ) -> Option<Candidate> {
     let file = Path::new(path);
-    if link_or_cloud(file) || !path_allowed(path, ctx.home, &[scope], ctx.exclusions, ctx.os) {
+    if link_or_cloud(file) || !path_allowed(path, ctx.home, &[scope], ctx.exclusions, ctx.os, false)
+    {
         return None;
     }
     let meta = fs::symlink_metadata(file).ok()?;
     let (bytes, modified, contents) = if meta.is_dir() {
         survey_directory(
             file,
-            scope,
-            ctx.home,
-            ctx.exclusions,
-            ctx.os,
-            ctx.now,
-            min_age_days,
+            &Survey {
+                scope,
+                home: ctx.home,
+                exclusions: ctx.exclusions,
+                os: ctx.os,
+                now: ctx.now,
+                min_age_days,
+                chosen: false,
+            },
         )?
     } else if meta.is_file() {
         let modified = meta.modified().ok()?;
@@ -404,18 +408,35 @@ fn accept(
         destination_name: None,
         contents,
         duplicate: None,
+        chosen: false,
     })
 }
 
-fn survey_directory(
+/// Where a folder is surveyed from, and which checks every entry passes.
+pub(crate) struct Survey<'a> {
+    pub(crate) scope: &'a str,
+    pub(crate) home: &'a str,
+    pub(crate) exclusions: &'a [&'a str],
+    pub(crate) os: OsKind,
+    pub(crate) now: SystemTime,
+    pub(crate) min_age_days: u32,
+    /// A folder the person chose, rather than a rule's root.
+    pub(crate) chosen: bool,
+}
+
+pub(crate) fn survey_directory(
     directory: &Path,
-    scope: &str,
-    home: &str,
-    exclusions: &[&str],
-    os: OsKind,
-    now: SystemTime,
-    min_age_days: u32,
+    survey: &Survey<'_>,
 ) -> Option<(u64, SystemTime, String)> {
+    let Survey {
+        scope,
+        home,
+        exclusions,
+        os,
+        now,
+        min_age_days,
+        chosen,
+    } = *survey;
     let mut bytes = 0u64;
     let mut tree = Vec::new();
     let mut newest = None;
@@ -437,13 +458,14 @@ fn survey_directory(
             if carried_link {
                 // Like a folder, a link is structure: its size and date do
                 // not count toward the totals.
-                if !link_entry_allowed(text, home, scope, exclusions, os) {
+                if !link_entry_allowed(text, home, scope, exclusions, os, chosen) {
                     return None;
                 }
                 tree.push(tree_entry(directory, &entry, &meta)?);
                 continue;
             }
-            if link_or_cloud(&entry) || !path_allowed(text, home, &[scope], exclusions, os) {
+            if link_or_cloud(&entry) || !path_allowed(text, home, &[scope], exclusions, os, chosen)
+            {
                 return None;
             }
             tree.push(tree_entry(directory, &entry, &meta)?);
@@ -489,7 +511,14 @@ fn owned_by_other(path: &str, our_root: &str, ctx: &Ctx<'_>) -> bool {
     })
 }
 
-fn path_allowed(path: &str, home: &str, scopes: &[&str], exclusions: &[&str], os: OsKind) -> bool {
+pub(crate) fn path_allowed(
+    path: &str,
+    home: &str,
+    scopes: &[&str],
+    exclusions: &[&str],
+    os: OsKind,
+    chosen: bool,
+) -> bool {
     let facts = inspect_path(
         Path::new(path),
         Path::new(scopes.first().copied().unwrap_or(path)),
@@ -499,15 +528,19 @@ fn path_allowed(path: &str, home: &str, scopes: &[&str], exclusions: &[&str], os
         blocked.same_filesystem = false;
         blocked
     });
-    review_path(&PathReview {
+    let review = PathReview {
         os,
         home,
         scopes,
         exclusions,
         path,
         facts: &facts,
-    })
-    .allowed()
+    };
+    if chosen {
+        review_chosen_path(&review).allowed()
+    } else {
+        review_path(&review).allowed()
+    }
 }
 
 /// The link itself is checked by name (scope, exclusions, protected places).
@@ -518,16 +551,22 @@ fn link_entry_allowed(
     scope: &str,
     exclusions: &[&str],
     os: OsKind,
+    chosen: bool,
 ) -> bool {
-    review_path(&PathReview {
+    let facts = FsFacts::same_disk();
+    let review = PathReview {
         os,
         home,
         scopes: &[scope],
         exclusions,
         path,
-        facts: &FsFacts::same_disk(),
-    })
-    .allowed()
+        facts: &facts,
+    };
+    if chosen {
+        review_chosen_path(&review).allowed()
+    } else {
+        review_path(&review).allowed()
+    }
 }
 
 /// A fresh random key: only this plan can mint tokens for its list.
@@ -557,6 +596,7 @@ fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
         destination_name: None,
         contents: String::new(),
         duplicate: None,
+        chosen: false,
     }
 }
 

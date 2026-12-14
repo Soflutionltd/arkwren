@@ -616,7 +616,7 @@ fn act_on(
     let Some(scope) = candidate.scope.as_deref() else {
         return Ok(entry(candidate, "kept", Some("no-scope".to_string()), None));
     };
-    if let Some(reason) = replay(path_text, scope, options, candidate.duplicate.is_some()) {
+    if let Some(reason) = replay(path_text, scope, options, candidate.chosen) {
         return Ok(entry(candidate, "kept", Some(reason), None));
     }
     if let Some(reason) = still_the_same(path, candidate) {

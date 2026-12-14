@@ -3,6 +3,8 @@ mod apps;
 mod disk;
 mod disk_index;
 mod duplicates;
+mod finders;
+mod git_index;
 mod internal_files;
 mod plan;
 mod product;
@@ -29,6 +31,7 @@ pub use duplicates::{
     DUPLICATE_RULE, DuplicateFile, DuplicateGroup, DuplicateOptions, DuplicateProgress,
     DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
 };
+pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_trash};
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,

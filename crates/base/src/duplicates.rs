@@ -601,6 +601,7 @@ pub fn duplicate_plan(
                     hash: group.hash.clone(),
                     copies,
                 }),
+                chosen: true,
             });
         }
     }

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::args::{
     CleanArgs, ConfigAction, DuplicatesArgs, HistoryArgs, KeepArg, Request, RestoreArgs,
-    RulesAction, ScanArgs, SizeArgs,
+    RulesAction, ScanArgs, SizeArgs, SweepArgs, SweepKind,
 };
 use crate::text::Lang;
 
@@ -84,6 +84,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::History(_) => "history",
         Request::Size(_) => "size",
         Request::Duplicates(_) => "duplicates",
+        Request::Sweep(_) => "sweep",
         Request::Rules { .. } => "rules",
         Request::Config { .. } => "config",
     }
@@ -99,6 +100,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::History(args) => history(context, args),
         Request::Size(args) => size(context, args, json),
         Request::Duplicates(args) => duplicates(context, args, json),
+        Request::Sweep(args) => sweep(context, args, json),
         Request::Rules { action } => rules(context, action),
         Request::Config { action } => config(context, action),
     };
@@ -334,14 +336,26 @@ fn table(
 }
 
 fn select(context: &Context, plan: &Plan, args: &CleanArgs) -> Result<Vec<String>, Failure> {
+    pick(context, plan, &args.items, |candidate| {
+        args.all || !args.scan.rules.is_empty() || candidate.suggested
+    })
+}
+
+/// The items named by the start of their code, or else every item `default` keeps.
+fn pick(
+    context: &Context,
+    plan: &Plan,
+    items: &[String],
+    default: impl Fn(&Candidate) -> bool,
+) -> Result<Vec<String>, Failure> {
     let eligible: Vec<&Candidate> = plan
         .candidates()
         .iter()
         .filter(|candidate| candidate.disposal != Disposal::Native)
         .collect();
-    if !args.items.is_empty() {
+    if !items.is_empty() {
         let mut chosen: Vec<String> = Vec::new();
-        for given in &args.items {
+        for given in items {
             if given.len() < MIN_ITEM_PREFIX {
                 return Err(Failure::Usage(context.lang.unknown_item(given)));
             }
@@ -363,7 +377,7 @@ fn select(context: &Context, plan: &Plan, args: &CleanArgs) -> Result<Vec<String
     }
     Ok(eligible
         .into_iter()
-        .filter(|candidate| args.all || !args.scan.rules.is_empty() || candidate.suggested)
+        .filter(|candidate| default(candidate))
         .map(|candidate| candidate.id.clone())
         .collect())
 }
@@ -399,6 +413,7 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
         &Confirmation {
             interrupt,
             apply: args.apply,
+            permanent: false,
             plan: args.plan.as_deref(),
             yes: args.yes,
             json,
@@ -412,6 +427,8 @@ struct Confirmation<'a> {
     /// Set by Ctrl+C: the item in progress ends, the rest is not touched.
     interrupt: Arc<AtomicBool>,
     apply: bool,
+    /// The person asked for permanent deletion in so many words.
+    permanent: bool,
     plan: Option<&'a str>,
     yes: bool,
     json: bool,
@@ -472,7 +489,7 @@ fn run_selection(
         system_trash: loaded.settings.system_trash,
         vault_dir: &loaded.places.vault,
         journal_path: &loaded.places.journal,
-        permanent_confirmed: false,
+        permanent_confirmed: confirmation.permanent,
         retention: Duration::from_secs(u64::from(loaded.settings.retention_days) * 86_400),
         app_state: &app_state,
     };
@@ -1001,6 +1018,125 @@ fn duplicates(context: &Context, args: &DuplicatesArgs, json: bool) -> Result<Do
         &Confirmation {
             interrupt: Arc::clone(&interrupt),
             apply: args.apply,
+            permanent: false,
+            plan: args.plan.as_deref(),
+            yes: args.yes,
+            json,
+            vault,
+        },
+    )?;
+    text.extend(done.text);
+    value["action"] = done.json;
+    Ok(Done {
+        code: done.code,
+        json: value,
+        text,
+    })
+}
+
+fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let loaded = load(context)?;
+    let interrupt = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupt);
+    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    let found = match args.kind {
+        SweepKind::Artifacts => {
+            if args.paths.is_empty() {
+                return Err(Failure::Usage(lang.sweep_needs_paths().to_string()));
+            }
+            base::find_artifacts(&args.paths, &interrupt)
+        }
+        SweepKind::Installers => {
+            let folders = if args.paths.is_empty() {
+                let home = std::path::PathBuf::from(&loaded.home);
+                vec![home.join("Downloads"), home.join("Desktop")]
+            } else {
+                args.paths.clone()
+            };
+            base::find_installers(&folders)
+        }
+        SweepKind::Trash => base::find_trash(&context.env),
+    };
+    if interrupt.load(Ordering::SeqCst) {
+        return Ok(Done {
+            code: INTERRUPTED,
+            json: json!({"interrupted": true}),
+            text: vec![lang.size_interrupted().to_string()],
+        });
+    }
+    let mut plan = base::chosen_plan(
+        &found,
+        &context.env,
+        &loaded.places.exclusions_file,
+        SystemTime::now(),
+    )
+    .map_err(|error| Failure::Error(error.to_string()))?;
+    let labels = labels(lang)?;
+    let fingerprint = plan_fingerprint(&plan, &loaded.settings);
+    let total: u64 = plan
+        .candidates()
+        .iter()
+        .map(|candidate| candidate.bytes)
+        .sum();
+    let mut text = Vec::new();
+    if plan.candidates().is_empty() {
+        text.push(lang.nothing_found().to_string());
+    } else {
+        text.push(lang.plan_line(
+            short(&fingerprint),
+            plan.candidates().len(),
+            &lang.size(total),
+        ));
+        text.extend(table(lang, plan.candidates(), &labels));
+    }
+    let mut value = json!({
+        "interrupted": false,
+        "planId": fingerprint,
+        "totalBytes": total,
+        "candidates": plan
+            .candidates()
+            .iter()
+            .map(|candidate| candidate_json(candidate, &labels))
+            .collect::<Vec<_>>(),
+        "action": Value::Null,
+    });
+    let selection = pick(context, &plan, &args.items, |_| args.all)?;
+    if selection.is_empty() {
+        if !plan.candidates().is_empty() {
+            text.push(lang.sweep_pick_hint().to_string());
+        }
+        return Ok(Done {
+            code: OK,
+            json: value,
+            text,
+        });
+    }
+    let permanent = plan.candidates().iter().any(|candidate| {
+        selection.contains(&candidate.id) && candidate.disposal == Disposal::Permanent
+    });
+    if permanent && args.apply && !args.for_good {
+        return Err(Failure::Refused(lang.sweep_needs_for_good().to_string()));
+    }
+    let vault = loaded.settings.disposal == DefaultDisposal::Vault;
+    if vault {
+        for candidate in plan.candidates().to_vec() {
+            if selection.contains(&candidate.id) && candidate.disposal == Disposal::Trash {
+                plan.set_disposal(&candidate.id, Disposal::Vault)
+                    .map_err(|error| Failure::Error(format!("{error:?}")))?;
+            }
+        }
+    }
+    let done = run_selection(
+        context,
+        &loaded,
+        &mut plan,
+        &selection,
+        &Confirmation {
+            interrupt,
+            apply: args.apply,
+            permanent: args.for_good,
             plan: args.plan.as_deref(),
             yes: args.yes,
             json,

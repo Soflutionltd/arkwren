@@ -9,6 +9,8 @@ arkwren history [--limit N]
 arkwren size    PATH [--top N] [--files N] [--old DAYS] [--save]
 arkwren duplicates PATH... [--min-size BYTES] [--groups N]
                 [--keep newest|oldest [--apply [--plan PLAN [--yes]]]]
+arkwren sweep   artifacts|installers|trash [PATH]... [--item ITEM]... [--all]
+                [--apply [--plan PLAN [--yes]]] [--for-good]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
 ```
@@ -83,6 +85,24 @@ bytes; if not, the copy is kept (`no-copy-left`). Copies inside `.git`, in an
 excluded folder or in a sensitive place stay as copies and are never
 selected.
 
+## Build folders, installers, trash
+
+`sweep` lists and selects nothing by default; pick with `--item` or `--all`,
+then it simulates, and `--apply` works like `clean --apply`.
+
+- `artifacts PATH...`: build folders next to their project file (`target`
+  beside `Cargo.toml`, `node_modules` beside `package.json`, and others), or
+  any folder carrying a `CACHEDIR.TAG`. A folder is never listed when its git
+  repository tracks anything inside it, or when the repository index cannot
+  be read (the index is read directly, versions 2 to 4; a split index counts
+  as unreadable). Hidden folders and `Library`, `AppData`, `Applications` at
+  the top are not searched.
+- `installers [PATH...]`: disk images, packages and setup programs directly
+  in the folders given, `Downloads` and `Desktop` by default.
+- `trash`: the items in the trash (macOS, Linux). They are deleted for good:
+  `--apply` also needs `--for-good`. On Windows the recycle bin is left to the
+  system.
+
 ## Settings
 
 | Key              | Values                  | Default |
@@ -144,6 +164,8 @@ Fields by command:
   `reclaimable`, `files`, each with `path`, `item` or null when it cannot be
   selected, `modified`, `links`, `keep`), `action` (null without `--keep`,
   else the `clean` object).
+- `sweep`: `interrupted`, `planId`, `totalBytes`, `candidates` (as for
+  `scan`), `action` (null when nothing is selected, else the `clean` object).
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,

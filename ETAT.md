@@ -338,6 +338,27 @@ achats, actions irréversibles.
 - Choix fait sans demander (consigne du 2026-12-14) : la copie gardée est choisie par date (`newest` ou `oldest`) ;
   l'interface pourra laisser choisir copie par copie.
 
+## Étape 4, sous-étape 4.4 : nettoyeurs spécialisés, première partie (2026-12-14)
+
+- Déjà couverts par les règles avant cette étape : caches de navigateurs (sans fermeture forcée, `requiresClosed`),
+  jeux (redistribuables exclus), outils de développement et d'IA.
+- Nouveau `base::find_artifacts` : dossiers de compilation à côté du fichier qui marque le projet (12 écosystèmes) ou
+  portant un `CACHEDIR.TAG`. **Jamais un dossier dont le dépôt git suit un fichier** : l'index git est lu directement
+  (versions 2, 3, 4, SHA-1 et SHA-256, dossiers d'index clairsemé), sans lancer git ; index illisible ou scindé, on
+  garde.
+- `find_installers` (Downloads et Desktop par défaut), `find_trash` (macOS et Linux, suppression définitive avec la
+  seconde confirmation `--for-good`; Windows laissé au système).
+- `chosen_plan` : chaque dossier est parcouru en entier avec les contrôles « dossier choisi » ; un seul élément
+  refusé à l'intérieur garde tout le dossier. Rien n'est présélectionné.
+- `arkwren sweep artifacts|installers|trash`.
+- Limites : sous Linux, vider la corbeille laisse le fichier `.trashinfo` de chaque élément (ignoré par les
+  gestionnaires de fichiers) ; un dossier de plus de 100 000 entrées n'est pas proposé.
+- Reste pour la seconde partie : traces de confidentialité (base sauvegardée avant modification) et pièces jointes
+  Mail en IMAP seulement.
+- Antoine, le 2026-12-14 : « J'adore la bibliothèque gpui de zed pour le design ». gpui 0.3.0, Apache-2.0, dépôt
+  séparé depuis le 2026-12-09, macOS, Windows et Linux, avant 1.0 (changements cassants annoncés). À l'étape 7 :
+  essai court en gpui, comparé à Tauri et Svelte sur l'écran d'accueil, accessibilité vérifiée, puis choix d'Antoine.
+
 ## Idées notées pour plus tard
 
 - Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de

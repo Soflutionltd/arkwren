@@ -93,6 +93,10 @@ impl Lang {
                 "Find identical files. Moves copies to the trash only with --keep and --apply.",
                 "Trouve les fichiers identiques. Ne déplace des copies qu'avec --keep et --apply.",
             ),
+            sweep: self.pick(
+                "List project build folders, installers or the trash; move what you pick.",
+                "Liste les dossiers de compilation, les installateurs ou la corbeille ; déplace ce que vous choisissez.",
+            ),
             rules: self.pick(
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
@@ -224,6 +228,27 @@ impl Lang {
                 format!("{groups_text} de fichiers identiques, {copies_text}, {size} à libérer")
             }
         }
+    }
+
+    pub fn sweep_needs_paths(self) -> &'static str {
+        self.pick(
+            "Give the folders to search for build folders.",
+            "Indiquez les dossiers où chercher les dossiers de compilation.",
+        )
+    }
+
+    pub fn sweep_needs_for_good(self) -> &'static str {
+        self.pick(
+            "Emptying the trash cannot be undone: add --for-good.",
+            "Vider la corbeille est définitif : ajoutez --for-good.",
+        )
+    }
+
+    pub fn sweep_pick_hint(self) -> &'static str {
+        self.pick(
+            "Nothing is selected: choose with --item or --all.",
+            "Rien n'est sélectionné : choisissez avec --item ou --all.",
+        )
     }
 
     pub fn duplicates_none(self) -> &'static str {
@@ -639,6 +664,7 @@ pub struct HelpTexts {
     pub history: &'static str,
     pub size: &'static str,
     pub duplicates: &'static str,
+    pub sweep: &'static str,
     pub rules: &'static str,
     pub config: &'static str,
     pub json: &'static str,
@@ -697,6 +723,14 @@ impl HelpTexts {
             "limit" => ("Only the last lines.", "Seulement les dernières lignes."),
             "path" => ("The folder to measure.", "Le dossier à mesurer."),
             "paths" => ("The folders to search.", "Les dossiers où chercher."),
+            "kind" => (
+                "artifacts, installers or trash.",
+                "artifacts (dossiers de compilation), installers (installateurs) ou trash (corbeille).",
+            ),
+            "for_good" => (
+                "Agree that emptying the trash cannot be undone.",
+                "Accepte que vider la corbeille soit définitif.",
+            ),
             "min_size" => (
                 "Smaller files are not compared (1 byte by default).",
                 "Les fichiers plus petits ne sont pas comparés (1 octet par défaut).",

@@ -39,6 +39,7 @@ pub enum Request {
     History(HistoryArgs),
     Size(SizeArgs),
     Duplicates(DuplicatesArgs),
+    Sweep(SweepArgs),
     Rules {
         #[command(subcommand)]
         action: RulesAction,
@@ -142,6 +143,44 @@ pub struct DuplicatesArgs {
     pub yes: bool,
 }
 
+#[derive(Debug, Args)]
+pub struct SweepArgs {
+    /// What to look for.
+    #[arg(value_enum)]
+    pub kind: SweepKind,
+    /// Where to look. Artifacts: required. Installers: Downloads and Desktop by default.
+    #[arg(value_name = "PATH")]
+    pub paths: Vec<std::path::PathBuf>,
+    /// Only this item, by the start of its id (repeatable).
+    #[arg(long = "item", value_name = "ITEM")]
+    pub items: Vec<String>,
+    /// Every item found.
+    #[arg(long, conflicts_with = "items")]
+    pub all: bool,
+    /// Really move the items. Without it, the command only simulates.
+    #[arg(long)]
+    pub apply: bool,
+    /// Id of the plan already shown (at least 12 characters).
+    #[arg(long, value_name = "PLAN", requires = "apply")]
+    pub plan: Option<String>,
+    /// Confirm without a prompt. Needs --plan.
+    #[arg(long, requires = "plan")]
+    pub yes: bool,
+    /// Agree that emptying the trash cannot be undone.
+    #[arg(long)]
+    pub for_good: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SweepKind {
+    /// Build folders of projects, never one git tracks anything in.
+    Artifacts,
+    /// Disk images, packages and setup programs.
+    Installers,
+    /// The items in the trash, deleted for good.
+    Trash,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum KeepArg {
     Newest,
@@ -198,6 +237,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("history", |command| command.about(help.history))
         .mut_subcommand("size", |command| command.about(help.size))
         .mut_subcommand("duplicates", |command| command.about(help.duplicates))
+        .mut_subcommand("sweep", |command| command.about(help.sweep))
         .mut_subcommand("rules", |command| command.about(help.rules))
         .mut_subcommand("config", |command| command.about(help.config))
 }

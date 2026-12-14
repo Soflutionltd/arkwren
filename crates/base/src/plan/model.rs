@@ -50,6 +50,10 @@ pub struct Candidate {
     /// Set for a copy of a duplicate file: the action hashes it again and
     /// needs another copy, outside the selection, with the same content.
     pub duplicate: Option<DuplicateGuard>,
+    /// Found in a folder the person chose (duplicates, project artifacts,
+    /// installers), not under a rule's root: the checks before acting use
+    /// the chosen-folder grant.
+    pub chosen: bool,
 }
 
 /// What the action checks before removing one copy of a duplicate file.
@@ -399,6 +403,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             .as_ref()
             .map(|guard| format!("{}:{}", guard.hash, guard.copies.join("\u{1}")))
             .unwrap_or_default();
+        let duplicate = format!("{duplicate}\t{}", u8::from(candidate.chosen));
         let line = format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
