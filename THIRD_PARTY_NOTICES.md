@@ -108,6 +108,8 @@ SOFTWARE.
   of flate2 only; tar 0.4.46 (MIT OR Apache-2.0), without default
   features; flate2 1.1.11 (MIT OR Apache-2.0) with miniz_oxide. Read the
   inside of archives in memory for the malware scan.
+- sha2 0.11.3 (MIT OR Apache-2.0). SHA-256 of scanned files, for the
+  verdict cache and the list of files known as safe.
 - icu_normalizer 2.4.0, license Unicode-3.0. Compares file names on macOS
   as the file system does: a name written precomposed or decomposed is the
   same entry. Exclusions use the same comparison on every system.

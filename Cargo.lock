@@ -4313,6 +4313,7 @@ dependencies = [
  "base",
  "flate2",
  "proptest",
+ "sha2 0.11.3",
  "tar",
  "yara-x",
  "zip",

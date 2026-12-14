@@ -41,6 +41,13 @@ impl Engine {
         self.rules.serialize().map_err(|error| error.to_string())
     }
 
+    /// SHA-256 of the compiled rules, in hex: verdicts are only reused
+    /// with the very rules that gave them.
+    pub fn digest(&self) -> Result<String, String> {
+        use sha2::Digest;
+        Ok(hex(&sha2::Sha256::digest(self.to_bytes()?)))
+    }
+
     /// Runs `work` with a fresh scanner over these rules.
     pub fn with_scanner<T>(&self, work: impl FnOnce(&mut yara_x::Scanner<'_>) -> T) -> T {
         work(&mut yara_x::Scanner::new(&self.rules))
@@ -224,4 +231,8 @@ pub(crate) fn verdict_of(results: &yara_x::ScanResults<'_, '_>) -> Vec<Detection
             inner: None,
         })
         .collect()
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

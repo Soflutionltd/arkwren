@@ -15,6 +15,7 @@ mod rules;
 mod safety;
 mod settings;
 mod startup;
+mod verdict_cache;
 
 pub use act::{
     AppState, ExecuteError, ExecuteOptions, HistoryEntry, ReceiptEntry, Report, RestoreError,
@@ -64,3 +65,6 @@ pub use settings::{
     Settings, SettingsError, load_settings, places, process_environment, save_settings,
 };
 pub use startup::{StartupItem, startup_disable, startup_items};
+pub use verdict_cache::{
+    CachedVerdict, VERDICT_FORMAT, VerdictCache, load_verdicts, save_verdicts,
+};

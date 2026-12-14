@@ -435,7 +435,26 @@ achats, actions irréversibles.
   réel. Le blocage avant ouverture demande une autorisation Apple (Endpoint Security) et un pilote signé Microsoft :
   projet à part, à décider plus tard.
 
+## Étape 5, sous-étape 5.5 : cache des verdicts et fichiers connus comme sains (2026-12-14)
+
+- Cache enregistré par `base` (fichier interne, écriture atomique) : chemin, taille, date, SHA-256, verdict. Seul
+  « aucune règle ne correspond » est réutilisé, et seulement si taille, date, empreinte et règles sont identiques ;
+  une détection ou un fichier non analysé en entier est toujours réanalysé. Règles changées : cache vidé.
+- Liste locale de fichiers sains (une empreinte SHA-256 par ligne) : un fichier connu comme sain **garde sa
+  détection**, le rapport montre les deux. sha2 0.11.3 (MIT OR Apache-2.0).
+- Pas encore fait : le sous-ensemble réel de CIRCL hashlookup (CC BY) n'est pas téléchargé (taille à choisir,
+  mention à ajouter avec les données), et la consultation en ligne n'est pas codée. Elle restera désactivée par
+  défaut et expliquée, car elle envoie l'empreinte des fichiers.
+
 ## Idées notées pour plus tard
+
+- **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
+  d'entretien (cache DNS, index Spotlight, vignettes, compactage SQLite apps fermées, préférences invalides,
+  états sauvegardés anciens, éléments de connexion cassés), un tableau d'état en direct (processeur, GPU, mémoire,
+  batterie, température), le retrait des tranches Intel avec vérification de signature, les métadonnées Finder sur
+  disque externe, les sauvegardes Time Machine ratées, les firmwares iOS en cache, Homebrew et simulateurs Xcode par
+  leur propre commande, mise à jour et retrait de l'outil, complétion du shell. Écartés (risque) : Touch ID dans PAM,
+  remise à zéro réseau, réparation des permissions. Proposition : étape « entretien et état » après l'étape 5.
 
 - Antoine, 2026-12-14 : visuel d'un concurrent (pas en Rust) donné **pour les fonctions seulement**, pas comme modèle.
   Rien n'est repris (ni textes, ni mise en page, ni icônes). Fonctions qu'il montre et qui nous manquent encore :
