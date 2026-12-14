@@ -435,6 +435,7 @@ fn grant_code(grant: Grant) -> u8 {
         Grant::Rule => 0,
         Grant::Chosen => 1,
         Grant::Trace => 2,
+        Grant::App => 3,
     }
 }
 

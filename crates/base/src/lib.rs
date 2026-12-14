@@ -1,10 +1,12 @@
 mod act;
 mod apps;
+mod command;
 mod disk;
 mod disk_index;
 mod duplicates;
 mod finders;
 mod git_index;
+mod installed;
 mod internal_files;
 mod plan;
 mod product;
@@ -32,6 +34,10 @@ pub use duplicates::{
     DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
 };
 pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_traces, find_trash};
+pub use installed::{
+    AppRefusal, InstalledApp, app_removal, apps_in, installed_apps, last_used, leftovers,
+    looks_like_bundle_id, orphans, parse_spotlight_date, presence, reset_files, spotlight_has,
+};
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,
@@ -47,8 +53,8 @@ pub use safety::{
     Presence, Probe, Refusal, SettingRefusal, Verdict, action_allowed_after_backup, expand_scope,
     host_os, inspect_path, installer_name_matches, macos_dataless, may_treat_as_uninstalled,
     mono_redist_hit, nested_mount_blocks, orphan_candidate, parse, presence_from_probe,
-    read_exclusions, require_bool, review_chosen_path, review_path, rule_root_template,
-    user_environment, windows_cloud_attributes,
+    read_exclusions, require_bool, review_chosen_path, review_path, review_with,
+    rule_root_template, user_environment, windows_cloud_attributes,
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,

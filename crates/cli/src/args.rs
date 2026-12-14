@@ -40,6 +40,10 @@ pub enum Request {
     Size(SizeArgs),
     Duplicates(DuplicatesArgs),
     Sweep(SweepArgs),
+    Apps {
+        #[command(subcommand)]
+        action: AppsAction,
+    },
     Rules {
         #[command(subcommand)]
         action: RulesAction,
@@ -151,6 +155,16 @@ pub struct SweepArgs {
     /// Where to look. Artifacts: required. Installers: Downloads and Desktop by default.
     #[arg(value_name = "PATH")]
     pub paths: Vec<std::path::PathBuf>,
+    #[command(flatten)]
+    pub run: Selection,
+    /// Agree that emptying the trash cannot be undone.
+    #[arg(long)]
+    pub for_good: bool,
+}
+
+/// Which items to act on, and whether to act for real.
+#[derive(Debug, Args)]
+pub struct Selection {
     /// Only this item, by the start of its id (repeatable).
     #[arg(long = "item", value_name = "ITEM")]
     pub items: Vec<String>,
@@ -166,9 +180,42 @@ pub struct SweepArgs {
     /// Confirm without a prompt. Needs --plan.
     #[arg(long, requires = "plan")]
     pub yes: bool,
-    /// Agree that emptying the trash cannot be undone.
-    #[arg(long)]
-    pub for_good: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AppsAction {
+    /// The installed apps.
+    List {
+        /// Only apps not opened for this many days.
+        #[arg(long, value_name = "DAYS")]
+        unused: Option<u64>,
+    },
+    /// Move an app to the trash, closed first.
+    Remove {
+        app: String,
+        #[command(flatten)]
+        run: Selection,
+    },
+    /// What a removed app left, once it is proven gone.
+    Leftovers {
+        bundle_id: String,
+        /// The app's name, to also list folders named after it (uncertain).
+        #[arg(long)]
+        name: Option<String>,
+        #[command(flatten)]
+        run: Selection,
+    },
+    /// Files of apps no longer on this computer.
+    Orphans {
+        #[command(flatten)]
+        run: Selection,
+    },
+    /// The files of an installed app, to start it afresh.
+    Reset {
+        app: String,
+        #[command(flatten)]
+        run: Selection,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -240,6 +287,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("size", |command| command.about(help.size))
         .mut_subcommand("duplicates", |command| command.about(help.duplicates))
         .mut_subcommand("sweep", |command| command.about(help.sweep))
+        .mut_subcommand("apps", |command| command.about(help.apps))
         .mut_subcommand("rules", |command| command.about(help.rules))
         .mut_subcommand("config", |command| command.about(help.config))
 }
@@ -288,6 +336,25 @@ mod tests {
     fn the_command_line_is_consistent() {
         localized(Lang::Fr).debug_assert();
         localized(Lang::En).debug_assert();
+    }
+
+    #[test]
+    fn apps_commands_read_their_targets() {
+        assert!(parse(&["x", "apps", "list", "--unused", "90"]).is_ok());
+        assert!(parse(&["x", "apps", "remove"]).is_err());
+        assert!(parse(&["x", "apps", "remove", "Editor", "--apply", "--yes"]).is_err());
+        assert!(
+            parse(&[
+                "x",
+                "apps",
+                "leftovers",
+                "com.example.editor",
+                "--name",
+                "Editor"
+            ])
+            .is_ok()
+        );
+        assert!(parse(&["x", "apps", "orphans", "--all"]).is_ok());
     }
 
     #[test]

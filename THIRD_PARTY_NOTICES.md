@@ -98,6 +98,12 @@ SOFTWARE.
 - jiff 1.1.1, license Unlicense OR MIT. Linux only: writes the deletion date
   of a trashed item in local time, as the freedesktop.org trash
   specification asks.
+- plist 1.10.5, license MIT, without default features. Reads the
+  `Info.plist` of an installed app (identifier, program name, version).
+  With it: quick-xml 0.42.0 (MIT), time 0.3.55 and time-core 0.1.9,
+  deranged 0.5.9, num-conv 0.2.2, powerfmt 0.2.1, base64 0.23.1,
+  indexmap 2.14.2, hashbrown 0.17.2 and equivalent 1.0.3 (all MIT OR
+  Apache-2.0).
 - icu_normalizer 2.4.0, license Unicode-3.0. Compares file names on macOS
   as the file system does: a name written precomposed or decomposed is the
   same entry. Exclusions use the same comparison on every system.

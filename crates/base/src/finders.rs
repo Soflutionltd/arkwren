@@ -30,6 +30,8 @@ pub struct Found {
     pub grant: Grant,
     /// Programs that must be closed first, as the system names them.
     pub requires_closed: Vec<String>,
+    /// Selected for the person in the preview. Most finders leave it off.
+    pub suggested: bool,
 }
 
 /// What a project leaves behind that a build recreates, by the file that marks the project.
@@ -144,6 +146,7 @@ pub fn find_artifacts(roots: &[PathBuf], cancelled: &AtomicBool) -> Vec<Found> {
                             disposal: Disposal::Trash,
                             grant: Grant::Chosen,
                             requires_closed: Vec::new(),
+                            suggested: false,
                         });
                     }
                     continue;
@@ -226,6 +229,7 @@ pub fn find_installers(folders: &[PathBuf]) -> Vec<Found> {
                     disposal: Disposal::Trash,
                     grant: Grant::Chosen,
                     requires_closed: Vec::new(),
+                    suggested: false,
                 });
             }
         }
@@ -264,6 +268,7 @@ pub fn find_trash(env: &EnvMap) -> Vec<Found> {
             disposal: Disposal::Permanent,
             grant: Grant::Chosen,
             requires_closed: Vec::new(),
+            suggested: false,
         })
         .collect();
     found.sort_by(|left, right| left.path.cmp(&right.path));
@@ -325,6 +330,7 @@ pub fn find_traces(env: &EnvMap, rules: &[Rule]) -> Vec<Found> {
                         disposal: Disposal::Trash,
                         grant: Grant::Trace,
                         requires_closed: requires_closed.clone(),
+                        suggested: false,
                     });
                 }
             }
@@ -350,6 +356,7 @@ pub fn find_traces(env: &EnvMap, rules: &[Rule]) -> Vec<Found> {
                     disposal: Disposal::Trash,
                     grant: Grant::Trace,
                     requires_closed: requires_closed.clone(),
+                    suggested: false,
                 });
             }
         }
@@ -419,18 +426,20 @@ fn candidate(
         return None;
     };
     let restorable = item.disposal != Disposal::Permanent;
+    let risk = if !restorable {
+        "permanent"
+    } else if item.rule.starts_with("app.") {
+        "recoverable"
+    } else {
+        "regenerable"
+    };
     Some(Candidate {
         id: candidate_id(&item.rule, path),
         rule: item.rule.clone(),
-        risk: if restorable {
-            "regenerable"
-        } else {
-            "permanent"
-        }
-        .to_string(),
+        risk: risk.to_string(),
         disposal: item.disposal,
         restorable,
-        suggested: false,
+        suggested: item.suggested,
         path: Some(path.to_string()),
         tool: None,
         identity: Some(file_identity(&item.path).ok()?),

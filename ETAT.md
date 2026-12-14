@@ -370,7 +370,32 @@ achats, actions irréversibles.
   séparé depuis le 2026-12-09, macOS, Windows et Linux, avant 1.0 (changements cassants annoncés). À l'étape 7 :
   essai court en gpui, comparé à Tauri et Svelte sur l'écran d'accueil, accessibilité vérifiée, puis choix d'Antoine.
 
+## Étape 4, sous-étape 4.5 : applications (2026-12-14)
+
+- macOS seulement. Windows et Linux : refus expliqué, le désinstalleur du système reste l'outil (noté comme limite).
+- `arkwren apps list|remove|leftovers|orphans|reset`. Lecture des `Info.plist` par la crate plist 1.10.5 (MIT,
+  mention ajoutée).
+- Nouvelle autorisation « app » : seulement un paquet `.app` directement dans `/Applications` ou `~/Applications`
+  (et son contenu, parcouru avant de bouger), jamais une app Apple, l'app fermée d'abord.
+- **Preuve de départ** avant tout reste : aucune app installée avec cet identifiant ni du même éditeur (deux premiers
+  segments, pour garder les aides d'une suite encore installée) et Spotlight (`mdfind`) n'en connaît aucune.
+  Spotlight muet ou en échec : on garde. Correspondance par identifiant exact : proposée ; par nom : « incertaine »,
+  jamais cochée. Orphelins : jamais cochés (une app sur un autre disque peut échapper aux deux tests).
+- « Apps inutilisées » : date de dernière ouverture lue par `mdls` (Spotlight). Inconnue, l'app n'est pas classée
+  inutilisée.
+- Nouveau lanceur commun de commandes système : chemin absolu, pas de shell, délai, sortie bornée, les deux sorties
+  vidées pendant l'exécution (l'ancien lanceur de `act.rs` peut bloquer sur une sortie de plus de 64 Ko ; il ne sert
+  qu'à `ls -le` d'un seul fichier, gardé tel quel et noté).
+- Tests : dossier personnel simulé, Spotlight remplacé par une doublure. Aucun essai sur le vrai `/Applications`.
+- Limite : un paquet de plus de 100 000 entrées n'est pas proposé (plafond du parcours).
+
 ## Idées notées pour plus tard
+
+- Antoine, 2026-12-14 : visuel d'un concurrent (pas en Rust) donné **pour les fonctions seulement**, pas comme modèle.
+  Rien n'est repris (ni textes, ni mise en page, ni icônes). Fonctions qu'il montre et qui nous manquent encore :
+  destruction sécurisée de fichiers, nettoyage des fichiers du cloud, mises à jour d'apps disponibles, écran
+  d'accueil qui résume espace libérable, disque, sécurité et mises à jour. À examiner à l'étape 7 (et la
+  destruction sécurisée à part : sur un SSD elle ne garantit rien, à expliquer avant tout choix).
 
 - Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de
   menus. Notre propre dessin et nos propres textes (rien de CleanMyMac), seuil réglable, chiffre réel de

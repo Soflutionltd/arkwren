@@ -6,6 +6,11 @@ const ALLOWED: &[&str] = &[
     "crates/base/src/internal_files.rs",
 ];
 
+/// May start a program, and nothing else of the door: it starts only the
+/// read-only programs it names in a closed list, which its own test checks.
+/// Program names that change files are still refused there.
+const LAUNCHER: &str = "crates/base/src/command.rs";
+
 /// Paths, from the workspace root, that never ship: `xtask` and build scripts
 /// write generated files only, `dist` and `gen` are generated. `vendor` holds
 /// unchanged third-party copies, checked against their manifests instead. A crate's own
@@ -189,11 +194,14 @@ pub fn scan_text(relative: &str, source: &str, needles: &[Needle]) -> Vec<String
     lines.extend(path_item_lines(&code, "File::", |name| {
         !FILE_READ_ONLY.contains(&name)
     }));
-    // No program is started outside the door, whatever its name.
-    lines.extend(path_item_lines(&code, "process::", |name| {
-        name.is_empty() || name.starts_with("Command")
-    }));
-    lines.extend(path_item_lines(&code, "Command::", |_| true));
+    // No program is started outside the door, whatever its name, except
+    // by the launcher of read-only programs.
+    if relative != LAUNCHER {
+        lines.extend(path_item_lines(&code, "process::", |name| {
+            name.is_empty() || name.starts_with("Command")
+        }));
+        lines.extend(path_item_lines(&code, "Command::", |_| true));
+    }
     lines.extend(custom_flag_lines(&code));
     for (index, line) in code.lines().enumerate() {
         let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();

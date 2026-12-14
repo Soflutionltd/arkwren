@@ -153,6 +153,37 @@ pub(crate) fn chromium_profile_name(name: &[u8]) -> bool {
             .is_some_and(|number| !number.is_empty() && number.iter().all(u8::is_ascii_digit))
 }
 
+/// `path` is a `.app` bundle directly in `scope`, or inside one, and
+/// `scope` is `/Applications` or the home's `Applications` folder, on macOS.
+/// The inside counts so that the whole bundle is surveyed before it moves.
+pub(crate) fn app_bundle_place(
+    path: &LogicalPath,
+    scope: &LogicalPath,
+    home: &LogicalPath,
+) -> bool {
+    if path.os != OsKind::Macos
+        || !path.absolute
+        || path.lexical_fault()
+        || !scope.absolute
+        || scope.lexical_fault()
+    {
+        return false;
+    }
+    let system = has_components(scope, &["Applications"]);
+    let own = scope.components.len() == home.components.len() + 1
+        && strictly_inside(home, scope)
+        && scope
+            .components
+            .last()
+            .is_some_and(|last| same_component(OsKind::Macos, last, b"Applications"));
+    let inside = path.components.len() > scope.components.len() && strictly_inside(scope, path);
+    let bundle = path
+        .components
+        .get(scope.components.len())
+        .is_some_and(|name| name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(b".app"));
+    (system || own) && inside && bundle
+}
+
 /// A folder the person chose: the home or anything under it that is not
 /// sensitive, or a folder elsewhere that is neither a system place nor
 /// another profile.

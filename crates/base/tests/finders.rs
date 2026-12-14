@@ -415,6 +415,7 @@ fn a_trace_grant_never_opens_another_file_of_the_profile() {
         disposal: Disposal::Trash,
         grant: Grant::Trace,
         requires_closed: vec!["Google Chrome".to_string()],
+        suggested: false,
     }];
     let places = places(&home);
     let plan =

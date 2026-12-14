@@ -564,3 +564,12 @@ fn sweep_lists_build_folders_and_moves_only_what_is_picked() {
     assert!(!target.exists());
     assert!(jail.path("Projects/rusty/Cargo.toml").exists());
 }
+
+#[test]
+fn apps_refuse_what_cannot_be_proven() {
+    let jail = Jail::create().expect("jail");
+    let (code, _) = jail.json(&["apps", "leftovers", "not-an-identifier"]);
+    // macOS: the identifier is refused before any lookup; elsewhere apps
+    // are left to the system's own uninstaller.
+    assert_eq!(code, 3);
+}

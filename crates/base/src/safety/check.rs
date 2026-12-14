@@ -141,6 +141,9 @@ pub enum Grant {
     /// One of the few browser history files `trace_file` names, inside a
     /// browser profile, which stays protected for everything else.
     Trace,
+    /// An app bundle directly in `/Applications` or `~/Applications`
+    /// (macOS), and nothing else there.
+    App,
 }
 
 /// The checks for `grant`.
@@ -232,6 +235,9 @@ fn inside_a_granting_scope(
             Grant::Chosen => crate::safety::policy::chosen_scope_can_grant(&scope, home),
             Grant::Trace => {
                 scope.absolute && !scope.lexical_fault() && strictly_inside(home, &scope)
+            }
+            Grant::App => {
+                return crate::safety::policy::app_bundle_place(path, &scope, home);
             }
         };
         grants && strictly_inside(&scope, path)

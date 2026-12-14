@@ -13,8 +13,8 @@ use base::{
 use serde_json::{Value, json};
 
 use crate::args::{
-    CleanArgs, ConfigAction, DuplicatesArgs, HistoryArgs, KeepArg, Request, RestoreArgs,
-    RulesAction, ScanArgs, SizeArgs, SweepArgs, SweepKind,
+    AppsAction, CleanArgs, ConfigAction, DuplicatesArgs, HistoryArgs, KeepArg, Request,
+    RestoreArgs, RulesAction, ScanArgs, Selection, SizeArgs, SweepArgs, SweepKind,
 };
 use crate::text::Lang;
 
@@ -85,6 +85,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Size(_) => "size",
         Request::Duplicates(_) => "duplicates",
         Request::Sweep(_) => "sweep",
+        Request::Apps { .. } => "apps",
         Request::Rules { .. } => "rules",
         Request::Config { .. } => "config",
     }
@@ -101,6 +102,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Size(args) => size(context, args, json),
         Request::Duplicates(args) => duplicates(context, args, json),
         Request::Sweep(args) => sweep(context, args, json),
+        Request::Apps { action } => apps(context, action, json),
         Request::Rules { action } => rules(context, action),
         Request::Config { action } => config(context, action),
     };
@@ -1037,10 +1039,7 @@ fn duplicates(context: &Context, args: &DuplicatesArgs, json: bool) -> Result<Do
 fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failure> {
     let lang = context.lang;
     let loaded = load(context)?;
-    let interrupt = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&interrupt);
-    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
-        .map_err(|error| Failure::Error(error.to_string()))?;
+    let interrupt = interrupt_flag()?;
     let found = match args.kind {
         SweepKind::Artifacts => {
             if args.paths.is_empty() {
@@ -1067,8 +1066,46 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
             text: vec![lang.size_interrupted().to_string()],
         });
     }
+    offer(
+        context,
+        &loaded,
+        json,
+        interrupt,
+        Offer {
+            found: &found,
+            run: &args.run,
+            for_good: args.for_good,
+        },
+        |_| args.run.all,
+    )
+}
+
+/// Found items and what the person asked to do with them.
+struct Offer<'a> {
+    found: &'a [base::Found],
+    run: &'a Selection,
+    /// Agreed that a permanent deletion cannot be undone.
+    for_good: bool,
+}
+
+/// Shows the found items as a plan, then simulates or acts on the ones
+/// picked: `--item`, else those `default` keeps.
+fn offer(
+    context: &Context,
+    loaded: &Loaded,
+    json: bool,
+    interrupt: Arc<AtomicBool>,
+    offer: Offer<'_>,
+    default: impl Fn(&Candidate) -> bool,
+) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let Offer {
+        found,
+        run,
+        for_good,
+    } = offer;
     let mut plan = base::chosen_plan(
-        &found,
+        found,
         &context.env,
         &loaded.places.exclusions_file,
         SystemTime::now(),
@@ -1103,7 +1140,7 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
             .collect::<Vec<_>>(),
         "action": Value::Null,
     });
-    let selection = pick(context, &plan, &args.items, |_| args.all)?;
+    let selection = pick(context, &plan, &run.items, default)?;
     if selection.is_empty() {
         if !plan.candidates().is_empty() {
             text.push(lang.sweep_pick_hint().to_string());
@@ -1117,7 +1154,7 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
     let permanent = plan.candidates().iter().any(|candidate| {
         selection.contains(&candidate.id) && candidate.disposal == Disposal::Permanent
     });
-    if permanent && args.apply && !args.for_good {
+    if permanent && run.apply && !for_good {
         return Err(Failure::Refused(lang.sweep_needs_for_good().to_string()));
     }
     let vault = loaded.settings.disposal == DefaultDisposal::Vault;
@@ -1131,15 +1168,15 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
     }
     let done = run_selection(
         context,
-        &loaded,
+        loaded,
         &mut plan,
         &selection,
         &Confirmation {
             interrupt,
-            apply: args.apply,
-            permanent: args.for_good,
-            plan: args.plan.as_deref(),
-            yes: args.yes,
+            apply: run.apply,
+            permanent: for_good,
+            plan: run.plan.as_deref(),
+            yes: run.yes,
             json,
             vault,
         },
@@ -1151,6 +1188,129 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
         json: value,
         text,
     })
+}
+
+fn interrupt_flag() -> Result<Arc<AtomicBool>, Failure> {
+    let interrupt = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupt);
+    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    Ok(interrupt)
+}
+
+fn apps(context: &Context, action: &AppsAction, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    if context.os != OsKind::Macos {
+        return Err(Failure::Refused(lang.apps_macos_only().to_string()));
+    }
+    let installed = base::installed_apps(&context.env);
+    let refused =
+        |refusal: base::AppRefusal| Failure::Refused(lang.app_refused(lang.app_reason(refusal)));
+    let named = |given: &str| -> Result<&base::InstalledApp, Failure> {
+        let matches = |app: &&base::InstalledApp| {
+            app.name.eq_ignore_ascii_case(given)
+                || app
+                    .bundle_id
+                    .as_deref()
+                    .is_some_and(|id| id.eq_ignore_ascii_case(given))
+        };
+        installed
+            .iter()
+            .filter(matches)
+            .find(|app| !app.apple)
+            .or_else(|| installed.iter().find(matches))
+            .ok_or_else(|| Failure::Usage(lang.app_unknown(given)))
+    };
+    let (found, run, select_all): (Vec<base::Found>, &Selection, bool) = match action {
+        AppsAction::List { unused } => return Ok(app_list(context, &installed, *unused)),
+        AppsAction::Remove { app, run } => {
+            let item = base::app_removal(named(app)?, &context.env).map_err(refused)?;
+            (vec![item], run, true)
+        }
+        AppsAction::Reset { app, run } => (
+            base::reset_files(named(app)?, &context.env).map_err(refused)?,
+            run,
+            true,
+        ),
+        AppsAction::Leftovers {
+            bundle_id,
+            name,
+            run,
+        } => {
+            let found = base::leftovers(
+                bundle_id,
+                name.as_deref(),
+                &context.env,
+                &installed,
+                &base::spotlight_has,
+            )
+            .map_err(|presence| Failure::Refused(lang.leftovers_refused(presence).to_string()))?;
+            (found, run, false)
+        }
+        AppsAction::Orphans { run } => (
+            base::orphans(&context.env, &installed, &base::spotlight_has),
+            run,
+            false,
+        ),
+    };
+    let loaded = load(context)?;
+    let interrupt = interrupt_flag()?;
+    offer(
+        context,
+        &loaded,
+        json,
+        interrupt,
+        Offer {
+            found: &found,
+            run,
+            for_good: false,
+        },
+        |candidate| select_all || run.all || candidate.suggested,
+    )
+}
+
+fn app_list(context: &Context, installed: &[base::InstalledApp], unused: Option<u64>) -> Done {
+    let lang = context.lang;
+    let now = SystemTime::now();
+    let mut rows = Vec::new();
+    let mut text = Vec::new();
+    for app in installed {
+        let last = base::last_used(&app.path);
+        if let Some(days) = unused {
+            let idle = last
+                .and_then(|time| now.duration_since(time).ok())
+                .is_some_and(|age| age.as_secs() >= days.saturating_mul(86_400));
+            if !idle || app.apple {
+                continue;
+            }
+        }
+        let last_text = last.map_or_else(
+            || lang.never().to_string(),
+            |time| utc_minute(unix_seconds(time)),
+        );
+        text.push(lang.app_line(
+            &app.name,
+            app.version.as_deref().unwrap_or("-"),
+            app.bundle_id.as_deref().unwrap_or("-"),
+            &last_text,
+        ));
+        rows.push(json!({
+            "name": app.name,
+            "path": app.path.to_string_lossy(),
+            "bundleId": app.bundle_id,
+            "version": app.version,
+            "apple": app.apple,
+            "lastUsed": last.map(unix_seconds),
+        }));
+    }
+    if rows.is_empty() {
+        text.push(lang.nothing_found().to_string());
+    }
+    Done {
+        code: OK,
+        json: json!({ "apps": rows }),
+        text,
+    }
 }
 
 /// The copy that stays: the newest or the oldest; equal dates keep the first path.

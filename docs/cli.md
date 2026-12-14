@@ -11,6 +11,10 @@ arkwren duplicates PATH... [--min-size BYTES] [--groups N]
                 [--keep newest|oldest [--apply [--plan PLAN [--yes]]]]
 arkwren sweep   artifacts|installers|trash|traces [PATH]... [--item ITEM]... [--all]
                 [--apply [--plan PLAN [--yes]]] [--for-good]
+arkwren apps    list [--unused DAYS]
+arkwren apps    remove|reset APP [selection]
+arkwren apps    leftovers BUNDLE_ID [--name NAME] [selection]
+arkwren apps    orphans [selection]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
 ```
@@ -108,6 +112,29 @@ then it simulates, and `--apply` works like `clean --apply`.
   `--apply` also needs `--for-good`. On Windows the recycle bin is left to the
   system.
 
+## Apps (macOS)
+
+`selection` is `--item`, `--all`, `--apply`, `--plan`, `--yes`, as for
+`sweep`. Elsewhere, `apps` is refused: the system's own uninstaller is used.
+
+- `list`: the apps in `/Applications`, `~/Applications`,
+  `/Applications/Utilities` and `/System/Applications`, with version,
+  identifier and the last opening Spotlight recorded. `--unused DAYS` keeps
+  the apps, not Apple's, known to be unopened for that long.
+- `remove APP`: the bundle, by name or identifier, to the trash. Only a
+  bundle directly in `/Applications` or `~/Applications`, never an Apple
+  app, and the app must be closed.
+- `leftovers BUNDLE_ID`: once the app is proven gone (no installed app with
+  this identifier or of the same maker, and Spotlight knows none), its files
+  in `~/Library` by exact identifier, selected; with `--name`, folders named
+  after the app, marked uncertain and not selected. If Spotlight cannot
+  answer, nothing is proposed.
+- `orphans`: identifiers in `~/Library` that no installed app has and
+  Spotlight does not know. None is selected: an app kept on another disk can
+  escape both tests.
+- `reset APP`: the files of an installed app by its identifier, the app
+  closed first.
+
 ## Settings
 
 | Key              | Values                  | Default |
@@ -171,6 +198,9 @@ Fields by command:
   else the `clean` object).
 - `sweep`: `interrupted`, `planId`, `totalBytes`, `candidates` (as for
   `scan`), `action` (null when nothing is selected, else the `clean` object).
+- `apps list`: `apps` (each with `name`, `path`, `bundleId`, `version`,
+  `apple`, `lastUsed` in Unix seconds or null). The other `apps` commands
+  answer like `sweep`.
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,

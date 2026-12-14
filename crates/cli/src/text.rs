@@ -97,6 +97,10 @@ impl Lang {
                 "List build folders, installers, the trash or browser history; move what you pick.",
                 "Liste les dossiers de compilation, les installateurs, la corbeille ou les historiques de navigation ; déplace ce que vous choisissez.",
             ),
+            apps: self.pick(
+                "List, remove or reset apps, and find what removed apps left (macOS).",
+                "Liste, supprime ou réinitialise les apps, et trouve ce que les apps supprimées ont laissé (macOS).",
+            ),
             rules: self.pick(
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
@@ -228,6 +232,70 @@ impl Lang {
                 format!("{groups_text} de fichiers identiques, {copies_text}, {size} à libérer")
             }
         }
+    }
+
+    pub fn apps_macos_only(self) -> &'static str {
+        self.pick(
+            "Apps are handled on macOS only; elsewhere, use the system's own uninstaller.",
+            "Les apps ne sont gérées que sur macOS ; ailleurs, utilisez le désinstalleur du système.",
+        )
+    }
+
+    pub fn app_unknown(self, given: &str) -> String {
+        match self {
+            Self::En => format!("No installed app is named {given}."),
+            Self::Fr => format!("Aucune app installée ne s'appelle {given}."),
+        }
+    }
+
+    pub fn app_refused(self, reason: &str) -> String {
+        match self {
+            Self::En => format!("This app cannot be handled here: {reason}."),
+            Self::Fr => format!("Cette app ne peut pas être traitée ici : {reason}."),
+        }
+    }
+
+    pub fn app_reason(self, refusal: base::AppRefusal) -> &'static str {
+        match refusal {
+            base::AppRefusal::Apple => {
+                self.pick("it comes with the system", "elle fait partie du système")
+            }
+            base::AppRefusal::Place => self.pick(
+                "it is not directly in an Applications folder",
+                "elle n'est pas directement dans un dossier Applications",
+            ),
+            base::AppRefusal::NoExecutable => self.pick(
+                "its program name is unknown, so nobody can check it is closed",
+                "le nom de son programme est inconnu, on ne peut pas vérifier qu'elle est fermée",
+            ),
+            base::AppRefusal::NoIdentifier => {
+                self.pick("it has no identifier", "elle n'a pas d'identifiant")
+            }
+        }
+    }
+
+    pub fn leftovers_refused(self, presence: base::Presence) -> &'static str {
+        match presence {
+            base::Presence::Present => self.pick(
+                "This app, or another of the same maker, is still installed: nothing is proposed.",
+                "Cette app, ou une autre du même éditeur, est encore installée : rien n'est proposé.",
+            ),
+            _ => self.pick(
+                "Spotlight could not confirm the app is gone: nothing is proposed.",
+                "Spotlight n'a pas pu confirmer que l'app est partie : rien n'est proposé.",
+            ),
+        }
+    }
+
+    pub fn app_line(self, name: &str, version: &str, id: &str, last: &str) -> String {
+        match self {
+            Self::En => format!("{name}  {version}  {id}  last opened {last}"),
+            Self::Fr => format!("{name}  {version}  {id}  ouverte le {last}"),
+        }
+    }
+
+    pub fn never(self) -> &'static str {
+        self.pick("unknown", "inconnu")
     }
 
     pub fn sweep_needs_paths(self) -> &'static str {
@@ -665,6 +733,7 @@ pub struct HelpTexts {
     pub size: &'static str,
     pub duplicates: &'static str,
     pub sweep: &'static str,
+    pub apps: &'static str,
     pub rules: &'static str,
     pub config: &'static str,
     pub json: &'static str,
@@ -726,6 +795,22 @@ impl HelpTexts {
             "kind" => (
                 "artifacts, installers, trash or traces.",
                 "artifacts (dossiers de compilation), installers (installateurs), trash (corbeille) ou traces (historiques de navigation).",
+            ),
+            "unused" => (
+                "Only apps not opened for this many days.",
+                "Seulement les apps non ouvertes depuis ce nombre de jours.",
+            ),
+            "app" => (
+                "The app, by its name or its identifier.",
+                "L'app, par son nom ou son identifiant.",
+            ),
+            "bundle_id" => (
+                "The identifier of the removed app (com.example.App).",
+                "L'identifiant de l'app supprimée (com.example.App).",
+            ),
+            "name" => (
+                "The app's name: folders with this name are listed as uncertain.",
+                "Le nom de l'app : les dossiers à ce nom sont listés comme incertains.",
             ),
             "for_good" => (
                 "Agree that emptying the trash cannot be undone.",
