@@ -180,6 +180,11 @@ Preuves :
 - CI : le run `49190550312` (`acb379d`) était rouge sous Windows (chemins `\\?\` dans les nouveaux tests), le run `49195224264` (`60a3e1e`) aussi (le banc plaçait ProgramData dans le profil simulé, puis à côté, dans le compte du runner, refusé comme profil étranger). `e77d39c`, `60a3e1e` et `508ca63` corrigent les tests, pas le produit. Le run `49196876908` (`508ca63`) est vert sur les trois systèmes.
 - Banc (`508ca63`) : les dossiers système simulés (ProgramData, Windows, Program Files) sont dans `~/.machine`, un dossier caché du profil d'essai.
 
+## Après le dossier de relecture (2026-12-14)
+
+- `79bb8bd` : les règles `gaming` et `steam` exigent aussi la liste des apps à fermer, comme `app` et `browser` (contrôle de validation et garde à l'exécution). Les 31 règles de jeux et les 2 règles Steam ne nettoient donc rien avant leur vérification. Les caches graphiques (`gpu`) restent hors de cette règle : tous les programmes qui affichent quelque chose les utilisent, et le pilote recrée une entrée manquante. Les 32 règles `database` sont toutes en `hold`. Preuves : un test de validation (jeux et Steam refusés, cache graphique accepté), un test `p20` pour les jeux et Steam, le banc mis à jour. Sur macOS : 129 tests, les quatre `xtask` et `cargo deny` passent.
+- Demande d'Antoine : interface graphique en Rust aussi, au lieu de Svelte. La bibliothèque (Slint, iced, egui, Dioxus ou autre) se choisit au début de l'étape de l'interface, sur une comparaison sourcée. La licence de chacune est à vérifier, aucune GPL.
+
 ## Prochaine action
 
 Les points 1 à 20 de la relecture sont faits. L'étape 2 attend la relecture d'Antoine. L'étape 3 reste interdite.
