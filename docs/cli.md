@@ -7,6 +7,8 @@ arkwren clean   [--rule RULE]... [--item ITEM]... [--all] [--vault]
 arkwren restore ITEM [--origin PATH --destination PATH]
 arkwren history [--limit N]
 arkwren size    PATH [--top N] [--files N] [--old DAYS] [--save]
+arkwren duplicates PATH... [--min-size BYTES] [--groups N]
+                [--keep newest|oldest [--apply [--plan PLAN [--yes]]]]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
 ```
@@ -66,6 +68,21 @@ part of their space may be shared. Ctrl+C stops the measure (exit code 130).
   largest change first. A folder inside one that appeared or vanished is not
   listed again.
 
+## Identical files
+
+`duplicates` compares files by size, then by the BLAKE3 hash of their first
+64 KiB, then by the hash of their whole content. A second hard link to a file
+is another name of the same file, never a copy. Files not downloaded from a
+cloud drive are not opened. Without `--keep`, nothing is touched.
+
+`--keep newest` or `--keep oldest` selects every copy but one in each group
+and simulates; `--apply` then works like `clean --apply`. A plan never lets
+every copy of a group be selected. Right before moving a copy, its content is
+hashed again, and another copy outside the selection must still hold the same
+bytes; if not, the copy is kept (`no-copy-left`). Copies inside `.git`, in an
+excluded folder or in a sensitive place stay as copies and are never
+selected.
+
 ## Settings
 
 | Key              | Values                  | Default |
@@ -122,6 +139,11 @@ Fields by command:
   `allocated`, `modified` in Unix seconds or null), `changes` (null without
   `--save` or a previous map; else `since` and `folders`, each with `path`
   under the measured folder, `before` and `after`).
+- `duplicates`: `interrupted`, `filesSeen`, `unreadable`, `cloudOnly`,
+  `reclaimable`, `groups` (largest saving first, each with `hash`, `size`,
+  `reclaimable`, `files`, each with `path`, `item` or null when it cannot be
+  selected, `modified`, `links`, `keep`), `action` (null without `--keep`,
+  else the `clean` object).
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,

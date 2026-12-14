@@ -88,8 +88,7 @@ pub fn scan_rules(
             collect_files(rule, &root.path, &ctx, &mut candidates);
         }
     }
-    let mut key = [0u8; 32];
-    getrandom::fill(&mut key).map_err(|error| ScanError::Random(error.to_string()))?;
+    let key = new_plan_key()?;
     Ok(Plan::new(now, now + PLAN_TTL, candidates, key))
 }
 
@@ -404,6 +403,7 @@ fn accept(
         directory: meta.is_dir(),
         destination_name: None,
         contents,
+        duplicate: None,
     })
 }
 
@@ -530,6 +530,13 @@ fn link_entry_allowed(
     .allowed()
 }
 
+/// A fresh random key: only this plan can mint tokens for its list.
+pub(crate) fn new_plan_key() -> Result<[u8; 32], ScanError> {
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| ScanError::Random(error.to_string()))?;
+    Ok(key)
+}
+
 fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
     Candidate {
         id: candidate_id(&rule.id, tool),
@@ -549,6 +556,7 @@ fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
         directory: false,
         destination_name: None,
         contents: String::new(),
+        duplicate: None,
     }
 }
 

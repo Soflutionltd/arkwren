@@ -120,6 +120,24 @@ pub(crate) fn protected_place(os: OsKind, home: &str, path: &str) -> bool {
 }
 
 pub fn review_path(input: &PathReview<'_>) -> Verdict {
+    review(input, Grant::Rule)
+}
+
+/// The same checks for a file the person picked inside a folder they chose
+/// (a duplicate, a large file). Their own folders may grant, the home
+/// included; system places, other profiles and sensitive folders never do,
+/// and the path itself goes through every check `review_path` makes.
+pub fn review_chosen_path(input: &PathReview<'_>) -> Verdict {
+    review(input, Grant::Chosen)
+}
+
+#[derive(Clone, Copy)]
+enum Grant {
+    Rule,
+    Chosen,
+}
+
+fn review(input: &PathReview<'_>, grant: Grant) -> Verdict {
     let mut refusals = Vec::new();
     let path = parse(input.os, input.path);
     let home = parse(input.os, input.home);
@@ -133,7 +151,7 @@ pub fn review_path(input: &PathReview<'_>) -> Verdict {
     if is_sensitive(&path, &home) {
         refusals.push(Refusal::Sensitive);
     }
-    if !path.lexical_fault() && !inside_a_granting_scope(&path, &home, input.scopes) {
+    if !path.lexical_fault() && !inside_a_granting_scope(&path, &home, input.scopes, grant) {
         refusals.push(Refusal::OutsideScope);
     }
     if excluded(&path, input.os, input.exclusions) {
@@ -191,10 +209,19 @@ fn push_lexical(path: &LogicalPath, refusals: &mut Vec<Refusal>) {
     }
 }
 
-fn inside_a_granting_scope(path: &LogicalPath, home: &LogicalPath, scopes: &[&str]) -> bool {
+fn inside_a_granting_scope(
+    path: &LogicalPath,
+    home: &LogicalPath,
+    scopes: &[&str],
+    grant: Grant,
+) -> bool {
     scopes.iter().any(|scope_text| {
         let scope = parse(path.os, scope_text);
-        scope_can_grant(&scope, home) && strictly_inside(&scope, path)
+        let grants = match grant {
+            Grant::Rule => scope_can_grant(&scope, home),
+            Grant::Chosen => crate::safety::policy::chosen_scope_can_grant(&scope, home),
+        };
+        grants && strictly_inside(&scope, path)
     })
 }
 

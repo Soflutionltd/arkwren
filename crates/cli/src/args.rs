@@ -38,6 +38,7 @@ pub enum Request {
     Restore(RestoreArgs),
     History(HistoryArgs),
     Size(SizeArgs),
+    Duplicates(DuplicatesArgs),
     Rules {
         #[command(subcommand)]
         action: RulesAction,
@@ -116,6 +117,37 @@ pub struct SizeArgs {
     pub save: bool,
 }
 
+#[derive(Debug, Args)]
+pub struct DuplicatesArgs {
+    /// The folders to search.
+    #[arg(required = true, value_name = "PATH")]
+    pub paths: Vec<std::path::PathBuf>,
+    /// Smaller files are not compared.
+    #[arg(long, value_name = "BYTES", default_value_t = 1)]
+    pub min_size: u64,
+    /// Only the groups that free the most space.
+    #[arg(long, value_name = "N", default_value_t = 20)]
+    pub groups: usize,
+    /// Select every copy but one in each group, keeping this one.
+    #[arg(long, value_enum)]
+    pub keep: Option<KeepArg>,
+    /// Really move the selected copies. Without it, the command only simulates.
+    #[arg(long, requires = "keep")]
+    pub apply: bool,
+    /// Id of the plan already shown (at least 12 characters).
+    #[arg(long, value_name = "PLAN", requires = "apply")]
+    pub plan: Option<String>,
+    /// Confirm without a prompt. Needs --plan.
+    #[arg(long, requires = "plan")]
+    pub yes: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum KeepArg {
+    Newest,
+    Oldest,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum RulesAction {
     List {
@@ -165,6 +197,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("restore", |command| command.about(help.restore))
         .mut_subcommand("history", |command| command.about(help.history))
         .mut_subcommand("size", |command| command.about(help.size))
+        .mut_subcommand("duplicates", |command| command.about(help.duplicates))
         .mut_subcommand("rules", |command| command.about(help.rules))
         .mut_subcommand("config", |command| command.about(help.config))
 }
@@ -221,6 +254,19 @@ mod tests {
         assert!(parse(&["x", "clean", "--plan", "abcdefabcdef"]).is_err());
         assert!(parse(&["x", "clean", "--apply", "--plan", "abcdefabcdef", "--yes"]).is_ok());
         assert!(parse(&["x", "clean", "--all", "--item", "abcd1234"]).is_err());
+    }
+
+    #[test]
+    fn duplicates_need_a_folder_and_apply_needs_keep() {
+        assert!(parse(&["x", "duplicates"]).is_err());
+        assert!(parse(&["x", "duplicates", "/a", "--apply"]).is_err());
+        let cli = parse(&["x", "duplicates", "/a", "/b", "--keep", "oldest"]).expect("parse");
+        let Request::Duplicates(args) = cli.command else {
+            panic!("duplicates expected");
+        };
+        assert_eq!(args.paths.len(), 2);
+        assert_eq!(args.keep, Some(KeepArg::Oldest));
+        assert_eq!(args.groups, 20);
     }
 
     #[test]

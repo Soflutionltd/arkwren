@@ -476,3 +476,53 @@ fn size_measures_a_folder_and_touches_nothing() {
         "{value}"
     );
 }
+
+#[test]
+fn duplicates_list_then_move_every_copy_but_one() {
+    let jail = Jail::create().expect("jail");
+    let content = vec![7u8; 120_000];
+    let older = jail
+        .write_old("Documents/older.bin", &content)
+        .expect("older");
+    let newer = jail.path("Documents/later/newer.bin");
+    fs::create_dir_all(newer.parent().expect("parent")).expect("dirs");
+    fs::write(&newer, &content).expect("newer");
+    let folder = jail.path("Documents");
+    let folder = folder.to_str().expect("utf-8");
+
+    let (code, listed) = jail.json(&["duplicates", folder]);
+    assert_eq!(code, 0, "{listed}");
+    assert_eq!(listed["groups"].as_array().expect("groups").len(), 1);
+    assert_eq!(listed["reclaimable"], 120_000);
+    assert!(listed["action"].is_null());
+
+    let (code, simulated) = jail.json(&["duplicates", folder, "--keep", "oldest"]);
+    assert_eq!(code, 0, "{simulated}");
+    let entries = simulated["action"]["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["result"], "simulated");
+    assert_eq!(entries[0]["path"], newer.to_str().expect("utf-8"));
+    let plan = simulated["action"]["planId"].as_str().expect("plan")[..12].to_string();
+
+    let apply = [
+        "duplicates",
+        folder,
+        "--keep",
+        "oldest",
+        "--apply",
+        "--plan",
+        &plan,
+        "--yes",
+    ];
+    let (code, moved) = jail.json(&apply);
+    assert_eq!(code, 0, "{moved}");
+    assert_eq!(moved["action"]["entries"][0]["result"], "moved");
+    assert!(!newer.exists());
+    assert_eq!(fs::read(&older).expect("older"), content);
+
+    // A single copy left: nothing to select, nothing moves.
+    let (code, after) = jail.json(&["duplicates", folder, "--keep", "newest"]);
+    assert_eq!(code, 0);
+    assert_eq!(after["groups"], serde_json::json!([]));
+    assert!(older.exists());
+}

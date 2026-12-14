@@ -174,6 +174,12 @@ pub fn execute_until(
         stopped: false,
         interrupted: false,
     };
+    let selected_paths: std::collections::HashSet<String> = plan
+        .candidates()
+        .iter()
+        .filter(|candidate| selection.contains(&candidate.id))
+        .filter_map(|candidate| candidate.path.clone())
+        .collect();
     for id in selection {
         if stop() {
             report.interrupted = true;
@@ -186,7 +192,7 @@ pub fn execute_until(
         else {
             continue;
         };
-        let entry = act_on(candidate, options)?;
+        let entry = act_on(candidate, options, &selected_paths)?;
         let stopped = entry.result == "aborted";
         // An unconfirmed system-trash move keeps the intention open so the
         // next run can look again. A closing line would hide it forever.
@@ -559,6 +565,7 @@ fn move_back(
 fn act_on(
     candidate: &Candidate,
     options: &ExecuteOptions<'_>,
+    selected_paths: &std::collections::HashSet<String>,
 ) -> Result<ReceiptEntry, ExecuteError> {
     if candidate.disposal == Disposal::Native {
         return Ok(entry(
@@ -609,10 +616,15 @@ fn act_on(
     let Some(scope) = candidate.scope.as_deref() else {
         return Ok(entry(candidate, "kept", Some("no-scope".to_string()), None));
     };
-    if let Some(reason) = replay(path_text, scope, options) {
+    if let Some(reason) = replay(path_text, scope, options, candidate.duplicate.is_some()) {
         return Ok(entry(candidate, "kept", Some(reason), None));
     }
     if let Some(reason) = still_the_same(path, candidate) {
+        return Ok(entry(candidate, "kept", Some(reason), None));
+    }
+    if let Some(guard) = &candidate.duplicate
+        && let Some(reason) = duplicate_still_safe(path, candidate.bytes, guard, selected_paths)
+    {
         return Ok(entry(candidate, "kept", Some(reason), None));
     }
     let snapshot = match snapshot(path) {
@@ -671,19 +683,65 @@ fn act_on(
     )
 }
 
-fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>) -> Option<String> {
+/// The copy still holds the bytes that were compared, and another copy
+/// outside the selection still holds them too. Anything else keeps it.
+fn duplicate_still_safe(
+    path: &Path,
+    bytes: u64,
+    guard: &crate::plan::DuplicateGuard,
+    selected_paths: &std::collections::HashSet<String>,
+) -> Option<String> {
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let mut buffer = vec![0u8; 1024 * 1024];
+    let mut same_content = |candidate: &Path| -> bool {
+        let Ok(meta) = fs::symlink_metadata(candidate) else {
+            return false;
+        };
+        if !meta.is_file() || meta.len() != bytes || crate::safety::cloud_placeholder(&meta) {
+            return false;
+        }
+        matches!(
+            crate::duplicates::content_hash(candidate, None, &never, &mut buffer),
+            Ok(Some((hash, _))) if blake3::Hash::from_bytes(hash).to_hex().as_str() == guard.hash
+        )
+    };
+    if !same_content(path) {
+        return Some("changed".to_string());
+    }
+    let kept_copy = guard
+        .copies
+        .iter()
+        .filter(|copy| !selected_paths.contains(copy.as_str()))
+        .any(|copy| {
+            let copy = Path::new(copy);
+            // Another name of the same file is not a copy.
+            file_identity(copy).ok() != file_identity(path).ok() && same_content(copy)
+        });
+    if kept_copy {
+        None
+    } else {
+        Some("no-copy-left".to_string())
+    }
+}
+
+fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>, chosen: bool) -> Option<String> {
     let facts = match inspect_path(Path::new(path), Path::new(scope)) {
         Ok(facts) => facts,
         Err(_) => return Some("unreadable".to_string()),
     };
-    let verdict = review_path(&PathReview {
+    let review = PathReview {
         os: host_os(),
         home: options.home,
         scopes: &[scope],
         exclusions: options.exclusions,
         path,
         facts: &facts,
-    });
+    };
+    let verdict = if chosen {
+        crate::safety::review_chosen_path(&review)
+    } else {
+        review_path(&review)
+    };
     if verdict.allowed() {
         None
     } else {

@@ -319,6 +319,25 @@ achats, actions irréversibles.
   250 Mo » : mémoire largement tenue ; temps à remesurer sur machine calme (dua faisait 3,2 s sous la même charge).
 - Limite : un chemin qui n'est pas de l'UTF-8 valide est écrit de façon approchée dans l'index.
 
+## Étape 4, sous-étape 4.3 : doublons (2026-12-14)
+
+- `base::find_duplicates` : taille, puis une seule entrée par fichier réel (un lien physique en plus est « un autre
+  nom », jamais une copie), puis BLAKE3 des 64 premiers Kio, puis BLAKE3 complet. Fichiers du nuage non téléchargés
+  jamais ouverts. Annulation et progression par étape. Listes triées sur place, sans copies.
+- `base::duplicate_plan` : un candidat par copie que les contrôles acceptent. Nouveau contrôle `review_chosen_path`
+  pour un dossier choisi par la personne (ses propres dossiers peuvent autoriser, jamais le système, un autre profil
+  ou un endroit sensible ; le chemin passe par tous les contrôles habituels). Une copie dans `.git` ou exclue reste
+  une copie et n'est jamais proposée.
+- Une copie au moins reste toujours : le jeton est refusé si la sélection couvre tout un groupe (`LastCopy`), et
+  juste avant le déplacement, la copie est rehachée et une autre copie hors sélection doit avoir le même contenu
+  (sinon `no-copy-left`, rien ne bouge).
+- `arkwren duplicates DOSSIER... [--keep newest|oldest] [--apply --plan --yes]`, confirmation partagée avec `clean`.
+- Mesure (500 360 fichiers, dont 480 447 partagent une taille, charge 65 à 115) : 18,7 à 19,0 s, 277 à 281 Mo,
+  37 groupes, 1,82 Go à libérer. Avant réécriture : 495 Mo. Pas de cible dans le plan ; le temps vient surtout de
+  l'ouverture de 480 000 petits fichiers (temps système 50 s cumulé sur 8 fils).
+- Choix fait sans demander (consigne du 2026-12-14) : la copie gardée est choisie par date (`newest` ou `oldest`) ;
+  l'interface pourra laisser choisir copie par copie.
+
 ## Idées notées pour plus tard
 
 - Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de

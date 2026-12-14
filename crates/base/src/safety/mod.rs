@@ -12,8 +12,9 @@ pub use bugs::{
     orphan_candidate, presence_from_probe, require_bool,
 };
 pub(crate) use check::protected_place;
-pub use check::{FsFacts, PathReview, Refusal, Verdict, review_path};
+pub use check::{FsFacts, PathReview, Refusal, Verdict, review_chosen_path, review_path};
 pub use exclusions::{ExclusionError, read_exclusions};
 pub use expand::{EnvMap, ExpandError, expand_scope, rule_root_template, user_environment};
+pub(crate) use inspect::cloud_placeholder;
 pub use inspect::{inspect_path, macos_dataless, windows_cloud_attributes};
 pub use logical::{OsKind, host_os, parse};

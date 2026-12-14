@@ -2,6 +2,7 @@ mod act;
 mod apps;
 mod disk;
 mod disk_index;
+mod duplicates;
 mod internal_files;
 mod plan;
 mod product;
@@ -24,8 +25,13 @@ pub use disk_index::{
     save_index,
 };
 
+pub use duplicates::{
+    DUPLICATE_RULE, DuplicateFile, DuplicateGroup, DuplicateOptions, DuplicateProgress,
+    DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
+};
 pub use plan::{
-    Candidate, Disposal, DisposalError, FileIdentity, Plan, ScanError, TokenError, scan_rules,
+    Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
+    TokenError, scan_rules,
 };
 pub use product::PRODUCT;
 pub use product::ProductIdentity;
@@ -38,8 +44,8 @@ pub use safety::{
     Probe, Refusal, SettingRefusal, Verdict, action_allowed_after_backup, expand_scope, host_os,
     inspect_path, installer_name_matches, macos_dataless, may_treat_as_uninstalled,
     mono_redist_hit, nested_mount_blocks, orphan_candidate, parse, presence_from_probe,
-    read_exclusions, require_bool, review_path, rule_root_template, user_environment,
-    windows_cloud_attributes,
+    read_exclusions, require_bool, review_chosen_path, review_path, rule_root_template,
+    user_environment, windows_cloud_attributes,
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,

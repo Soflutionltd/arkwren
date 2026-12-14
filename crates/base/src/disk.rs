@@ -282,7 +282,7 @@ pub fn measure_with(
 
 /// dua uses 8 threads on macOS, where more threads slow the bulk reads down,
 /// and one per core elsewhere.
-fn walk_threads() -> usize {
+pub(crate) fn walk_threads() -> usize {
     if cfg!(target_os = "macos") {
         8
     } else {
@@ -542,7 +542,7 @@ fn sum_folders(table: &mut [Folder]) {
 }
 
 /// The device of the root, read before the walk; `None` where devices are not compared.
-fn root_device(root: &Path) -> Result<Option<u64>, DiskError> {
+pub(crate) fn root_device(root: &Path) -> Result<Option<u64>, DiskError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -559,7 +559,7 @@ fn root_device(root: &Path) -> Result<Option<u64>, DiskError> {
 }
 
 /// A folder is entered only on the root's device; unreadable details mean it is not entered.
-fn same_device(entry: &dua_core::Entry, root_device: Option<u64>) -> bool {
+pub(crate) fn same_device(entry: &dua_core::Entry, root_device: Option<u64>) -> bool {
     let Some(expected) = root_device else {
         return true;
     };
@@ -645,7 +645,7 @@ fn allocated_bytes(metadata: &dua_core::Metadata) -> u64 {
 }
 
 #[cfg(target_os = "macos")]
-fn link_key(metadata: &dua_core::Metadata) -> Option<(u64, u64)> {
+pub(crate) fn link_key(metadata: &dua_core::Metadata) -> Option<(u64, u64)> {
     (metadata.nlink() > 1).then(|| (metadata.dev(), metadata.ino()))
 }
 
@@ -666,7 +666,7 @@ fn allocated_bytes(metadata: &dua_core::Metadata) -> u64 {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn link_key(metadata: &dua_core::Metadata) -> Option<(u64, u64)> {
+pub(crate) fn link_key(metadata: &dua_core::Metadata) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     (metadata.nlink() > 1).then(|| (metadata.dev(), metadata.ino()))
 }
@@ -688,7 +688,7 @@ fn allocated_bytes(metadata: &dua_core::Metadata) -> u64 {
 }
 
 #[cfg(windows)]
-fn link_key(metadata: &dua_core::Metadata) -> Option<(u64, u64)> {
+pub(crate) fn link_key(metadata: &dua_core::Metadata) -> Option<(u64, u64)> {
     metadata.hard_link_id()
 }
 

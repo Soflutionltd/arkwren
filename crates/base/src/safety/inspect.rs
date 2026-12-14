@@ -114,7 +114,7 @@ pub fn windows_cloud_attributes(attributes: u32) -> bool {
         != 0
 }
 
-fn cloud_placeholder(meta: &fs::Metadata) -> bool {
+pub(crate) fn cloud_placeholder(meta: &fs::Metadata) -> bool {
     #[cfg(target_os = "macos")]
     {
         use std::os::macos::fs::MetadataExt;

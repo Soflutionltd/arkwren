@@ -55,6 +55,19 @@ pub fn scope_can_grant(scope: &LogicalPath, home: &LogicalPath) -> bool {
         && !personal_home_folder(scope, home)
 }
 
+/// A folder the person chose: the home or anything under it that is not
+/// sensitive, or a folder elsewhere that is neither a system place nor
+/// another profile.
+pub fn chosen_scope_can_grant(scope: &LogicalPath, home: &LogicalPath) -> bool {
+    if !scope.absolute || scope.lexical_fault() || scope.components.is_empty() {
+        return false;
+    }
+    if is_sensitive(scope, home) || is_foreign_profile(scope, home) {
+        return false;
+    }
+    same_path(scope, home) || strictly_inside(home, scope) || !is_denied(scope, home)
+}
+
 /// Visible folders at the top of the profile belong to the person: Desktop,
 /// Downloads, their translated names on Linux (`Bureau`, `Images`), synced
 /// drives, projects. A rule may only reach into hidden folders or into the

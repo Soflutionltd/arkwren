@@ -1,0 +1,316 @@
+//! Duplicate files, in a simulated home inside the cargo test directory only.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
+
+use base::{
+    AppState, DuplicateOptions, EnvMap, ExecuteOptions, TokenError, duplicate_plan, execute,
+    find_duplicates, host_os, user_environment,
+};
+
+struct Home {
+    root: PathBuf,
+}
+
+impl Home {
+    fn new() -> Self {
+        static TICK: AtomicU64 = AtomicU64::new(0);
+        let base = std::env::var_os("CARGO_TARGET_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let root = base.join(format!(
+            "arkwren-dup-{}-{}",
+            std::process::id(),
+            TICK.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&root).expect("home");
+        let root = fs::canonicalize(&root).expect("canonical");
+        let text = root.to_str().expect("utf-8").to_string();
+        let root = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text));
+        Self { root }
+    }
+
+    fn write(&self, relative: &str, content: &[u8]) -> PathBuf {
+        let path = self.root.join(relative);
+        fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+        fs::write(&path, content).expect("write");
+        path
+    }
+
+    fn text(&self) -> String {
+        self.root.to_str().expect("utf-8").to_string()
+    }
+
+    fn env(&self) -> EnvMap {
+        let mut raw = EnvMap::new();
+        raw.set("HOME", self.text());
+        raw.set("LOCALAPPDATA", format!(r"{}\AppData\Local", self.text()));
+        raw.set("APPDATA", format!(r"{}\AppData\Roaming", self.text()));
+        user_environment(host_os(), &raw)
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn pattern(bytes: usize, seed: u8) -> Vec<u8> {
+    (0..bytes).map(|index| (index % 251) as u8 ^ seed).collect()
+}
+
+fn search(roots: &[PathBuf]) -> base::DuplicateReport {
+    find_duplicates(
+        roots,
+        &DuplicateOptions::default(),
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .expect("search")
+}
+
+fn names(group: &base::DuplicateGroup, root: &Path) -> Vec<String> {
+    group
+        .files
+        .iter()
+        .map(|file| {
+            file.path
+                .strip_prefix(root)
+                .expect("inside")
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect()
+}
+
+#[test]
+fn only_identical_content_is_grouped() {
+    let home = Home::new();
+    let big = pattern(300_000, 1);
+    home.write("Documents/a.bin", &big);
+    home.write("Documents/sub/b.bin", &big);
+    // Same size, same first 64 KiB, different end: not a duplicate.
+    let mut almost = big.clone();
+    almost[299_999] ^= 0xff;
+    home.write("Documents/c.bin", &almost);
+    // Small files, hashed whole at once.
+    home.write("Documents/x.txt", b"same small text");
+    home.write("Documents/y.txt", b"same small text");
+    home.write("Documents/z.txt", b"other small txt");
+    home.write("Documents/empty1", b"");
+    home.write("Documents/empty2", b"");
+    let root = home.root.join("Documents");
+    let report = search(std::slice::from_ref(&root));
+    assert_eq!(report.groups.len(), 2, "{report:#?}");
+    assert_eq!(names(&report.groups[0], &root), ["a.bin", "sub/b.bin"]);
+    assert_eq!(report.groups[0].reclaimable(), 300_000);
+    assert_eq!(names(&report.groups[1], &root), ["x.txt", "y.txt"]);
+    assert_eq!(
+        report.groups[0].hash,
+        blake3::hash(&big).to_hex().to_string()
+    );
+    assert_eq!(report.files_seen, 6);
+}
+
+#[test]
+fn a_hard_link_is_another_name_not_a_copy() {
+    let home = Home::new();
+    let content = pattern(100_000, 2);
+    let first = home.write("Documents/first.bin", &content);
+    fs::hard_link(&first, home.root.join("Documents/link.bin")).expect("link");
+    let root = home.root.join("Documents");
+    let report = search(std::slice::from_ref(&root));
+    assert!(report.groups.is_empty(), "{report:#?}");
+    home.write("Documents/copy.bin", &content);
+    let report = search(std::slice::from_ref(&root));
+    assert_eq!(report.groups.len(), 1);
+    let group = &report.groups[0];
+    assert_eq!(group.files.len(), 2);
+    let with_link = group
+        .files
+        .iter()
+        .find(|file| !file.links.is_empty())
+        .expect("links");
+    assert_eq!(with_link.links.len(), 1);
+}
+
+#[test]
+fn two_roots_and_an_overlap_count_each_file_once() {
+    let home = Home::new();
+    let content = pattern(5_000, 3);
+    home.write("Documents/one.bin", &content);
+    home.write("Downloads/two.bin", &content);
+    let report = search(&[
+        home.root.join("Documents"),
+        home.root.join("Downloads"),
+        home.root.join("Documents"),
+    ]);
+    assert_eq!(report.groups.len(), 1);
+    assert_eq!(report.groups[0].files.len(), 2);
+}
+
+#[test]
+fn a_cancelled_search_says_so() {
+    let home = Home::new();
+    home.write("Documents/a", b"x");
+    let cancelled = AtomicBool::new(true);
+    let result = find_duplicates(
+        &[home.root.join("Documents")],
+        &DuplicateOptions::default(),
+        &cancelled,
+        |_| {},
+    );
+    assert!(matches!(result, Err(base::DiskError::Cancelled)));
+}
+
+fn closed(_: &str) -> AppState {
+    AppState::Closed
+}
+
+struct Places {
+    trash: PathBuf,
+    vault: PathBuf,
+    journal: PathBuf,
+    exclusions: PathBuf,
+}
+
+fn places(home: &Home) -> Places {
+    let data = home.root.join(".arkwren-test");
+    Places {
+        trash: data.join("trash"),
+        vault: data.join("vault"),
+        journal: data.join("journal.jsonl"),
+        exclusions: data.join("exclusions.txt"),
+    }
+}
+
+fn options<'a>(
+    home: &'a str,
+    places: &'a Places,
+    simulate: bool,
+    app_state: &'a dyn Fn(&str) -> AppState,
+) -> ExecuteOptions<'a> {
+    ExecuteOptions {
+        simulate,
+        now: SystemTime::now(),
+        home,
+        exclusions: &[],
+        trash_dir: &places.trash,
+        system_trash: false,
+        vault_dir: &places.vault,
+        journal_path: &places.journal,
+        permanent_confirmed: false,
+        retention: Duration::from_secs(30 * 86_400),
+        app_state,
+    }
+}
+
+#[test]
+fn the_whole_group_can_never_be_selected() {
+    let home = Home::new();
+    let content = pattern(70_000, 4);
+    home.write("Documents/a.bin", &content);
+    home.write("Documents/b.bin", &content);
+    let report = search(&[home.root.join("Documents")]);
+    let places = places(&home);
+    let plan =
+        duplicate_plan(&report, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    let ids: Vec<String> = plan
+        .candidates()
+        .iter()
+        .map(|candidate| candidate.id.clone())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(plan.issue_token(&ids), Err(TokenError::LastCopy));
+    assert!(plan.issue_token(&ids[..1]).is_ok());
+}
+
+#[test]
+fn one_copy_goes_to_the_trash_and_the_other_stays() {
+    let home = Home::new();
+    let content = pattern(200_000, 5);
+    let kept = home.write("Documents/keep.bin", &content);
+    let gone = home.write("Documents/old/remove.bin", &content);
+    let report = search(&[home.root.join("Documents")]);
+    let places = places(&home);
+    let mut plan =
+        duplicate_plan(&report, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    let id = plan
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.path.as_deref() == gone.to_str())
+        .expect("candidate")
+        .id
+        .clone();
+    let selection = [id];
+    let token = plan.issue_token(&selection).expect("token");
+    let home_text = home.text();
+    let report = execute(
+        &mut plan,
+        &token,
+        &selection,
+        &options(&home_text, &places, false, &closed),
+    )
+    .expect("execute");
+    assert_eq!(report.entries[0].result, "moved", "{report:#?}");
+    assert!(!gone.exists());
+    assert_eq!(fs::read(&kept).expect("kept"), content);
+}
+
+#[test]
+fn a_copy_changed_after_the_search_stops_the_removal() {
+    let home = Home::new();
+    let content = pattern(200_000, 6);
+    let kept = home.write("Documents/keep.bin", &content);
+    let other = home.write("Documents/other.bin", &content);
+    let report = search(&[home.root.join("Documents")]);
+    let places = places(&home);
+    let mut plan =
+        duplicate_plan(&report, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    let id = plan
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.path.as_deref() == other.to_str())
+        .expect("candidate")
+        .id
+        .clone();
+    // The copy meant to stay now holds something else, same size.
+    let mut changed = content.clone();
+    changed[10] ^= 0xff;
+    fs::write(&kept, &changed).expect("change");
+    let selection = [id];
+    let token = plan.issue_token(&selection).expect("token");
+    let home_text = home.text();
+    let report = execute(
+        &mut plan,
+        &token,
+        &selection,
+        &options(&home_text, &places, false, &closed),
+    )
+    .expect("execute");
+    assert_eq!(report.entries[0].result, "kept");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("no-copy-left"));
+    assert!(other.exists());
+}
+
+#[test]
+fn a_copy_inside_git_is_never_proposed() {
+    let home = Home::new();
+    let content = pattern(1_000, 7);
+    home.write("Projects/app/.git/objects/blob", &content);
+    let outside = home.write("Projects/app/notes.bin", &content);
+    let report = search(&[home.root.join("Projects")]);
+    assert_eq!(report.groups.len(), 1);
+    let places = places(&home);
+    let plan =
+        duplicate_plan(&report, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    let paths: Vec<_> = plan
+        .candidates()
+        .iter()
+        .filter_map(|candidate| candidate.path.clone())
+        .collect();
+    assert_eq!(paths, [outside.to_str().expect("utf-8").to_string()]);
+}

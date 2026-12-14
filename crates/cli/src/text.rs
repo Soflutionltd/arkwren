@@ -89,6 +89,10 @@ impl Lang {
                 "Show the space a folder takes. Nothing is touched.",
                 "Montre la place prise par un dossier. Rien n'est touché.",
             ),
+            duplicates: self.pick(
+                "Find identical files. Moves copies to the trash only with --keep and --apply.",
+                "Trouve les fichiers identiques. Ne déplace des copies qu'avec --keep et --apply.",
+            ),
             rules: self.pick(
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
@@ -204,6 +208,83 @@ impl Lang {
         match self {
             Self::En => format!("Unreadable, not counted: {count}."),
             Self::Fr => format!("Illisibles, non comptés : {count}."),
+        }
+    }
+
+    pub fn duplicates_summary(self, groups: usize, copies: usize, size: &str) -> String {
+        let groups_text = self.count(groups, ("group", "groups"), ("groupe", "groupes"));
+        let copies_text = self.count(
+            copies,
+            ("extra copy", "extra copies"),
+            ("copie en trop", "copies en trop"),
+        );
+        match self {
+            Self::En => format!("{groups_text} of identical files, {copies_text}, {size} to free"),
+            Self::Fr => {
+                format!("{groups_text} de fichiers identiques, {copies_text}, {size} à libérer")
+            }
+        }
+    }
+
+    pub fn duplicates_none(self) -> &'static str {
+        self.pick("No identical files.", "Aucun fichier identique.")
+    }
+
+    pub fn duplicates_group(self, size: &str, count: usize) -> String {
+        match self {
+            Self::En => format!("{count} copies of {size}:"),
+            Self::Fr => format!("{count} copies de {size} :"),
+        }
+    }
+
+    pub fn duplicates_links(self, count: usize) -> String {
+        let names = self.count(
+            count,
+            ("other name", "other names"),
+            ("autre nom", "autres noms"),
+        );
+        match self {
+            Self::En => format!("(+{names}, same file)"),
+            Self::Fr => format!("(+{names}, même fichier)"),
+        }
+    }
+
+    pub fn duplicates_more(self, count: usize) -> String {
+        match self {
+            Self::En => format!("and {count} more groups"),
+            Self::Fr => format!("et {count} autres groupes"),
+        }
+    }
+
+    pub fn duplicates_skipped(self, unreadable: u64, cloud: u64) -> String {
+        match self {
+            Self::En => {
+                format!("Left out: {unreadable} unreadable, {cloud} not downloaded (cloud).")
+            }
+            Self::Fr => format!(
+                "Laissés de côté : {unreadable} illisibles, {cloud} non téléchargés (nuage)."
+            ),
+        }
+    }
+
+    pub fn duplicates_kept_mark(self) -> &'static str {
+        self.pick("kept", "gardée")
+    }
+
+    pub fn duplicates_progress(self, stage: base::DuplicateStage, done: u64, total: u64) -> String {
+        match (self, stage) {
+            (Self::En, base::DuplicateStage::Walk) => format!("Listing files: {done}"),
+            (Self::Fr, base::DuplicateStage::Walk) => format!("Liste des fichiers : {done}"),
+            (Self::En, base::DuplicateStage::Partial) => {
+                format!("Comparing starts: {done}/{total}")
+            }
+            (Self::Fr, base::DuplicateStage::Partial) => {
+                format!("Comparaison des débuts : {done}/{total}")
+            }
+            (Self::En, base::DuplicateStage::Full) => format!("Comparing contents: {done}/{total}"),
+            (Self::Fr, base::DuplicateStage::Full) => {
+                format!("Comparaison des contenus : {done}/{total}")
+            }
         }
     }
 
@@ -557,6 +638,7 @@ pub struct HelpTexts {
     pub restore: &'static str,
     pub history: &'static str,
     pub size: &'static str,
+    pub duplicates: &'static str,
     pub rules: &'static str,
     pub config: &'static str,
     pub json: &'static str,
@@ -614,6 +696,19 @@ impl HelpTexts {
             ),
             "limit" => ("Only the last lines.", "Seulement les dernières lignes."),
             "path" => ("The folder to measure.", "Le dossier à mesurer."),
+            "paths" => ("The folders to search.", "Les dossiers où chercher."),
+            "min_size" => (
+                "Smaller files are not compared (1 byte by default).",
+                "Les fichiers plus petits ne sont pas comparés (1 octet par défaut).",
+            ),
+            "groups" => (
+                "Only the N groups that free the most space (20 by default).",
+                "Seulement les N groupes qui libèrent le plus de place (20 par défaut).",
+            ),
+            "keep" => (
+                "Select every copy but one in each group: keep the newest or the oldest.",
+                "Sélectionne toutes les copies sauf une par groupe : garde la plus récente (newest) ou la plus ancienne (oldest).",
+            ),
             "files" => (
                 "Also list the N largest files.",
                 "Liste aussi les N plus gros fichiers.",

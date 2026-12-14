@@ -13,7 +13,8 @@ use base::{
 use serde_json::{Value, json};
 
 use crate::args::{
-    CleanArgs, ConfigAction, HistoryArgs, Request, RestoreArgs, RulesAction, ScanArgs, SizeArgs,
+    CleanArgs, ConfigAction, DuplicatesArgs, HistoryArgs, KeepArg, Request, RestoreArgs,
+    RulesAction, ScanArgs, SizeArgs,
 };
 use crate::text::Lang;
 
@@ -82,6 +83,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Restore(_) => "restore",
         Request::History(_) => "history",
         Request::Size(_) => "size",
+        Request::Duplicates(_) => "duplicates",
         Request::Rules { .. } => "rules",
         Request::Config { .. } => "config",
     }
@@ -96,6 +98,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Restore(args) => restore(context, args),
         Request::History(args) => history(context, args),
         Request::Size(args) => size(context, args, json),
+        Request::Duplicates(args) => duplicates(context, args, json),
         Request::Rules { action } => rules(context, action),
         Request::Config { action } => config(context, action),
     };
@@ -369,7 +372,6 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
     let lang = context.lang;
     let loaded = load(context)?;
     let (mut plan, vault) = build_plan(context, &loaded, &args.scan)?;
-    let labels = labels(lang)?;
     let fingerprint = plan_fingerprint(&plan, &loaded.settings);
     let selection = select(context, &plan, args)?;
     if selection.is_empty() {
@@ -385,17 +387,62 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
             text: vec![lang.nothing_selected().to_string()],
         });
     }
+    let interrupt = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupt);
+    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    run_selection(
+        context,
+        &loaded,
+        &mut plan,
+        &selection,
+        &Confirmation {
+            interrupt,
+            apply: args.apply,
+            plan: args.plan.as_deref(),
+            yes: args.yes,
+            json,
+            vault,
+        },
+    )
+}
+
+/// How the person confirmed a selection on the command line.
+struct Confirmation<'a> {
+    /// Set by Ctrl+C: the item in progress ends, the rest is not touched.
+    interrupt: Arc<AtomicBool>,
+    apply: bool,
+    plan: Option<&'a str>,
+    yes: bool,
+    json: bool,
+    vault: bool,
+}
+
+/// Simulates the selection, or applies it once the plan id or the typed code
+/// matches. Shared by `clean` and `duplicates`.
+fn run_selection(
+    context: &Context,
+    loaded: &Loaded,
+    plan: &mut Plan,
+    selection: &[String],
+    confirmation: &Confirmation<'_>,
+) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let labels = labels(lang)?;
+    let fingerprint = plan_fingerprint(plan, &loaded.settings);
+    let vault = confirmation.vault;
+    let json = confirmation.json;
     let size: u64 = plan
         .candidates()
         .iter()
         .filter(|candidate| selection.contains(&candidate.id))
         .map(|candidate| candidate.bytes)
         .sum();
-    if let Some(given) = &args.plan {
+    if let Some(given) = confirmation.plan {
         if given.len() < SHORT_ID {
             return Err(Failure::Usage(lang.plan_id_too_short().to_string()));
         }
-        if !fingerprint.starts_with(given.as_str()) {
+        if !fingerprint.starts_with(given) {
             return Err(Failure::Refused(
                 lang.plan_changed(given, short(&fingerprint)),
             ));
@@ -417,7 +464,7 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
         Err(_) => AppState::Unknown,
     };
     let mut options = ExecuteOptions {
-        simulate: !args.apply,
+        simulate: !confirmation.apply,
         now: SystemTime::now(),
         home: &loaded.home,
         exclusions: &exclusion_refs,
@@ -430,16 +477,16 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
         app_state: &app_state,
     };
     let token = plan
-        .issue_token(&selection)
+        .issue_token(selection)
         .map_err(|error| Failure::Error(format!("{error:?}")))?;
-    if !args.apply {
-        let report = base::execute(&mut plan, &token, &selection, &options)
+    if !confirmation.apply {
+        let report = base::execute(plan, &token, selection, &options)
             .map_err(|error| Failure::Error(error.to_string()))?;
         let mut done = report_done(lang, &fingerprint, &report, &labels, vault);
         done.text.push(lang.simulation_done(short(&fingerprint)));
         return Ok(done);
     }
-    if !args.yes {
+    if !confirmation.yes {
         if !std::io::stdin().is_terminal() {
             return Err(Failure::Refused(lang.needs_plan_and_yes().to_string()));
         }
@@ -456,12 +503,9 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
             return Err(Failure::Refused(lang.cancelled().to_string()));
         }
     }
-    let interrupt = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&interrupt);
-    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
-        .map_err(|error| Failure::Error(error.to_string()))?;
+    let interrupt = &confirmation.interrupt;
     options.now = SystemTime::now();
-    let report = base::execute_until(&mut plan, &token, &selection, &options, &|| {
+    let report = base::execute_until(plan, &token, selection, &options, &|| {
         interrupt.load(Ordering::SeqCst)
     })
     .map_err(|error| Failure::Error(error.to_string()))?;
@@ -790,6 +834,201 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
         }),
         text,
     })
+}
+
+fn duplicates(context: &Context, args: &DuplicatesArgs, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let interrupt = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupt);
+    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    let show_progress = !json && std::io::stderr().is_terminal();
+    let options = base::DuplicateOptions {
+        min_size: args.min_size,
+    };
+    let found = base::find_duplicates(&args.paths, &options, &interrupt, |progress| {
+        if show_progress {
+            eprint!(
+                "\r\x1b[2K{}",
+                lang.duplicates_progress(progress.stage, progress.done, progress.total)
+            );
+        }
+    });
+    if show_progress {
+        eprint!("\r\x1b[2K");
+    }
+    let report = match found {
+        Ok(report) => report,
+        Err(base::DiskError::Cancelled) => {
+            return Ok(Done {
+                code: INTERRUPTED,
+                json: json!({"interrupted": true}),
+                text: vec![lang.size_interrupted().to_string()],
+            });
+        }
+        Err(base::DiskError::Root(reason)) => return Err(Failure::Error(reason)),
+    };
+    let keepers: Vec<Option<&std::path::Path>> = report
+        .groups
+        .iter()
+        .map(|group| keeper(group, args.keep.unwrap_or(KeepArg::Oldest)))
+        .collect();
+    let loaded = load(context)?;
+    let mut plan = base::duplicate_plan(
+        &report,
+        &context.env,
+        &loaded.places.exclusions_file,
+        SystemTime::now(),
+    )
+    .map_err(|error| Failure::Error(error.to_string()))?;
+    let codes: std::collections::HashMap<String, String> = plan
+        .candidates()
+        .iter()
+        .filter_map(|candidate| Some((candidate.path.clone()?, candidate.code())))
+        .collect();
+    let copies: usize = report
+        .groups
+        .iter()
+        .map(|group| group.files.len() - 1)
+        .sum();
+    let reclaimable: u64 = report
+        .groups
+        .iter()
+        .map(base::DuplicateGroup::reclaimable)
+        .sum();
+    let mut text = Vec::new();
+    if report.groups.is_empty() {
+        text.push(lang.duplicates_none().to_string());
+    } else {
+        text.push(lang.duplicates_summary(report.groups.len(), copies, &lang.size(reclaimable)));
+    }
+    let shown = report.groups.len().min(args.groups);
+    for (group, keep) in report.groups[..shown].iter().zip(&keepers) {
+        text.push(lang.duplicates_group(&lang.size(group.size), group.files.len()));
+        for file in &group.files {
+            let item = file
+                .path
+                .to_str()
+                .and_then(|path| codes.get(path))
+                .map_or_else(|| "-".to_string(), |code| short(code).to_string());
+            let mut line = format!("  {item:<13} {}", file.path.display());
+            if args.keep.is_some() && Some(file.path.as_path()) == *keep {
+                line.push_str(&format!("  [{}]", lang.duplicates_kept_mark()));
+            }
+            if !file.links.is_empty() {
+                line.push_str(&format!("  {}", lang.duplicates_links(file.links.len())));
+            }
+            text.push(line);
+        }
+    }
+    if shown < report.groups.len() {
+        text.push(lang.duplicates_more(report.groups.len() - shown));
+    }
+    if report.unreadable > 0 || report.cloud_only > 0 {
+        text.push(lang.duplicates_skipped(report.unreadable, report.cloud_only));
+    }
+    let groups_json: Vec<Value> = report
+        .groups
+        .iter()
+        .zip(&keepers)
+        .map(|(group, keep)| {
+            json!({
+                "hash": group.hash,
+                "size": group.size,
+                "reclaimable": group.reclaimable(),
+                "files": group.files.iter().map(|file| json!({
+                    "path": file.path,
+                    "item": file.path.to_str().and_then(|path| codes.get(path)),
+                    "modified": file
+                        .modified
+                        .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+                        .map(|at| at.as_secs()),
+                    "links": file.links,
+                    "keep": args.keep.is_some() && Some(file.path.as_path()) == *keep,
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let mut value = json!({
+        "interrupted": false,
+        "filesSeen": report.files_seen,
+        "unreadable": report.unreadable,
+        "cloudOnly": report.cloud_only,
+        "reclaimable": reclaimable,
+        "groups": groups_json,
+        "action": Value::Null,
+    });
+    let Some(_) = args.keep else {
+        return Ok(Done {
+            code: OK,
+            json: value,
+            text,
+        });
+    };
+    let keep_paths: std::collections::HashSet<&std::path::Path> =
+        keepers.iter().copied().flatten().collect();
+    let selection: Vec<String> = plan
+        .candidates()
+        .iter()
+        .filter(|candidate| {
+            candidate
+                .path
+                .as_deref()
+                .is_some_and(|path| !keep_paths.contains(std::path::Path::new(path)))
+        })
+        .map(|candidate| candidate.id.clone())
+        .collect();
+    if selection.is_empty() {
+        text.push(lang.nothing_selected().to_string());
+        return Ok(Done {
+            code: OK,
+            json: value,
+            text,
+        });
+    }
+    let vault = loaded.settings.disposal == DefaultDisposal::Vault;
+    if vault {
+        for id in &selection {
+            plan.set_disposal(id, Disposal::Vault)
+                .map_err(|error| Failure::Error(format!("{error:?}")))?;
+        }
+    }
+    let done = run_selection(
+        context,
+        &loaded,
+        &mut plan,
+        &selection,
+        &Confirmation {
+            interrupt: Arc::clone(&interrupt),
+            apply: args.apply,
+            plan: args.plan.as_deref(),
+            yes: args.yes,
+            json,
+            vault,
+        },
+    )?;
+    text.extend(done.text);
+    value["action"] = done.json;
+    Ok(Done {
+        code: done.code,
+        json: value,
+        text,
+    })
+}
+
+/// The copy that stays: the newest or the oldest; equal dates keep the first path.
+fn keeper(group: &base::DuplicateGroup, keep: KeepArg) -> Option<&std::path::Path> {
+    let chosen = group.files.iter().reduce(|best, file| {
+        let better = match keep {
+            KeepArg::Newest => file.modified > best.modified,
+            KeepArg::Oldest => {
+                file.modified.is_some()
+                    && (best.modified.is_none() || file.modified < best.modified)
+            }
+        };
+        if better { file } else { best }
+    });
+    chosen.map(|file| file.path.as_path())
 }
 
 fn file_lines(lang: Lang, files: &[base::FileFound]) -> Vec<String> {

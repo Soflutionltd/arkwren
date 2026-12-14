@@ -47,6 +47,18 @@ pub struct Candidate {
     /// it names. Anything added, removed or changed after the preview stops
     /// the action.
     pub contents: String,
+    /// Set for a copy of a duplicate file: the action hashes it again and
+    /// needs another copy, outside the selection, with the same content.
+    pub duplicate: Option<DuplicateGuard>,
+}
+
+/// What the action checks before removing one copy of a duplicate file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuplicateGuard {
+    /// BLAKE3 of the whole content, hexadecimal.
+    pub hash: String,
+    /// The other copies, by path.
+    pub copies: Vec<String>,
 }
 
 /// One entry of a folder, as the scan and the check before acting both see
@@ -122,6 +134,8 @@ pub enum TokenError {
     EmptySelection,
     DuplicateCandidate,
     UnknownCandidate,
+    /// The selection holds every copy of a duplicate file: one must stay.
+    LastCopy,
     Expired,
     Reused,
     NotAuthentic,
@@ -171,7 +185,7 @@ impl Plan {
                     .map(|identity| format!("{}:{}", identity.device, identity.index))
                     .unwrap_or_default();
                 format!(
-                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                     candidate.code(),
                     disposal_name(candidate.disposal),
                     candidate.bytes,
@@ -183,6 +197,11 @@ impl Plan {
                     u8::from(candidate.suggested),
                     candidate.category,
                     candidate.requires_closed.join(","),
+                    candidate
+                        .duplicate
+                        .as_ref()
+                        .map(|guard| guard.hash.as_str())
+                        .unwrap_or(""),
                 )
             })
             .collect();
@@ -329,6 +348,23 @@ fn normalize_selection(plan: &Plan, selection: &[String]) -> Result<Vec<String>,
             return Err(TokenError::UnknownCandidate);
         }
     }
+    let chosen_paths: std::collections::HashSet<&str> = plan
+        .candidates
+        .iter()
+        .filter(|candidate| ids.contains(&candidate.id))
+        .filter_map(|candidate| candidate.path.as_deref())
+        .collect();
+    for candidate in &plan.candidates {
+        if let Some(guard) = &candidate.duplicate
+            && ids.contains(&candidate.id)
+            && guard
+                .copies
+                .iter()
+                .all(|copy| chosen_paths.contains(copy.as_str()))
+        {
+            return Err(TokenError::LastCopy);
+        }
+    }
     Ok(ids)
 }
 
@@ -358,8 +394,13 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             Some(identity) => format!("{}:{}", identity.device, identity.index),
             None => String::new(),
         };
+        let duplicate = candidate
+            .duplicate
+            .as_ref()
+            .map(|guard| format!("{}:{}", guard.hash, guard.copies.join("\u{1}")))
+            .unwrap_or_default();
         let line = format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
             candidate.rule,
             candidate.risk,
@@ -375,6 +416,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             u8::from(candidate.directory),
             candidate.destination_name.as_deref().unwrap_or(""),
             candidate.contents,
+            duplicate,
         );
         encoded.extend(line.as_bytes());
     }
