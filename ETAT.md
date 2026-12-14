@@ -536,6 +536,18 @@ achats, actions irréversibles.
 - À trancher à l'étape 6 : si le service tourne en administrateur, le trousseau de l'utilisateur n'est pas le
   sien ; la clé devra alors vivre côté service.
 
+## Étape 5, sous-étape 5.9 : extensions de navigateur, partie 1 (2026-12-14)
+
+- `base::browser_extensions(os, dossier personnel)`, lecture seule : Chrome, Brave, Edge, Chromium, Vivaldi, Opera
+  (manifestes de chaque profil, version la plus haute, nom traduit lu dans la langue par défaut) et Firefox
+  (liste des modules du profil, extensions seulement, parties de Firefox exclues, état activé ou non).
+- Chaque extension donne ses autorisations et, à part, celles qui portent loin : tous les sites, cookies,
+  historique, débogueur, échange avec des programmes, proxy, gestion des autres extensions, presse-papiers,
+  capture d'écran, blocage des requêtes, réglages de confidentialité, effacement des données.
+- Pas encore fait : les réglages de confidentialité modifiables et annulables. Il faut d'abord une liste précise de
+  réglages sûrs à changer par système (beaucoup demandent les droits administrateur ou sont réécrits par
+  l'application ouverte) ; à proposer à Antoine avant de coder.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

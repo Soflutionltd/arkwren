@@ -4,6 +4,7 @@ mod command;
 mod disk;
 mod disk_index;
 mod duplicates;
+mod extensions;
 mod finders;
 mod git_index;
 mod installed;
@@ -39,6 +40,7 @@ pub use duplicates::{
     DUPLICATE_RULE, DuplicateFile, DuplicateGroup, DuplicateOptions, DuplicateProgress,
     DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
 };
+pub use extensions::{BrowserExtension, browser_extensions};
 pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_traces, find_trash};
 pub use installed::{
     AppRefusal, InstalledApp, app_removal, apps_in, installed_apps, last_used, leftovers,
