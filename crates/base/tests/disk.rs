@@ -316,9 +316,24 @@ fn a_saved_index_shows_what_grew() {
         .expect("previous");
     assert_eq!(previous, first);
     let changes = base::compare(&previous, &second, 10);
-    assert_eq!(changes[0].path, "");
-    assert_eq!(changes[1].path, "small");
-    assert!(changes[1].growth() >= 2_000_000);
+    // The root and `small` grew by the new file. Which grew more depends on
+    // what the removed empty folder took (0 on APFS, a block on ext4).
+    let mut first_two: Vec<&str> = changes[..2]
+        .iter()
+        .map(|change| change.path.as_str())
+        .collect();
+    first_two.sort_unstable();
+    assert_eq!(first_two, ["", "small"]);
+    assert!(
+        changes[..2]
+            .iter()
+            .all(|change| change.growth() >= 1_990_000)
+    );
+    let small = changes
+        .iter()
+        .find(|change| change.path == "small")
+        .expect("small");
+    assert!(small.growth() >= 2_000_000);
     assert!(
         changes
             .iter()
