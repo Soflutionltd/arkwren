@@ -1,6 +1,6 @@
 //! Builds the rule packs from the pinned sources in
 //! `crates/security/rule-sources.json`, already downloaded and unpacked into one
-//! folder (see `scripts/fetch-rule-sources.sh`). Writes each pack, its
+//! folder (see `cargo xtask fetch-rule-sources`). Writes each pack, its
 //! licence report, and fails when a kept rule has a licence its pack does
 //! not allow.
 

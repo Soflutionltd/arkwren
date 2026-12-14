@@ -2,6 +2,7 @@ mod apps_to_close;
 mod deletions;
 mod import_kudu;
 mod rule_pack;
+mod rule_sources;
 mod unsafes;
 mod vendor;
 
@@ -101,6 +102,24 @@ fn main() {
                 Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
                 Err(reason) => {
                     eprintln!("rule pack failed:\n{reason}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("fetch-rule-sources") => {
+            let Some(target) = args.next() else {
+                eprintln!("usage: cargo xtask fetch-rule-sources <folder>");
+                std::process::exit(2);
+            };
+            let list = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("crates")
+                .join("security")
+                .join("rule-sources.json");
+            match rule_sources::fetch(&list, Path::new(&target)) {
+                Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
+                Err(reason) => {
+                    eprintln!("fetch failed: {reason}");
                     std::process::exit(1);
                 }
             }

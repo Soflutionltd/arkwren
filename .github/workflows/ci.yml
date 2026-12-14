@@ -93,7 +93,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Download the pinned rule sources
-        run: scripts/fetch-rule-sources.sh target/rule-sources
+        run: cargo run --release -p xtask -- fetch-rule-sources target/rule-sources
 
       - name: Build the packs and their licence reports
         run: cargo run --release -p xtask -- rule-pack target/rule-sources/unpacked target/rule-packs "${GITHUB_RUN_NUMBER}"

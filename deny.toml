@@ -23,6 +23,10 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
 ]
 confidence-threshold = 0.8
+# The list of trusted certificate authorities, used only by the xtask tool
+# that downloads rule sources. A permissive licence for data; allowed for
+# this one crate, not for the project.
+exceptions = [{ allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" }]
 
 [licenses.private]
 ignore = true

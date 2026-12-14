@@ -14,6 +14,11 @@ security = { path = "../crates/security" }
 jsonschema = { version = "=0.65.0", default-features = false }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
+flate2 = "=1.1.11"
+sha2 = "=0.11.3"
+tar = { version = "=0.4.46", default-features = false }
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
 
 [build-dependencies]
 base = { path = "../crates/base" }
