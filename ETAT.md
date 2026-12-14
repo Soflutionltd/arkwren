@@ -203,9 +203,24 @@ Preuves sur macOS : `cargo fmt`, `clippy`, 138 tests, les quatre `xtask` et `car
 
 CI : le run `49208288010` (`d60725f`) a échoué sur Linux et Windows (import `restore` inutilisé hors macOS dans le fichier des pièges, corrigé par `c2bb28e`), puis le run `49208814463` sur Windows seul (préfixe `\\?\` du dossier d'essai, corrigé par `b6cd411`). Le run `49210243291` (`b6cd411`) est vert sur Ubuntu, macOS et Windows.
 
+## Seconde relecture indépendante (2026-12-14)
+
+Verdict (`VERDICT-SECONDE-RELECTURE.md`) : étape 2 validée, toutes les corrections précédentes confirmées, aucun chemin trouvé qui supprime ou déplace un fichier absent de l'aperçu. Cinq nouveaux défauts, aucun capable de perdre un fichier aujourd'hui (aucun appelant d'`execute`). Ses trois pièges ont été rejoués et confirmés rouges, puis corrigés :
+
+- N1, deux exécutions simultanées effaçaient des lignes du journal : verrou exclusif sur un fichier à côté du journal pour `execute`, `restore`, `reconcile_journal`, `reseal_journal` et `erase_journal`, nom temporaire unique par appel (`cf99323`). Un dossier de journal en lecture seule laisse une restauration se faire sans verrou.
+- N2, coffre à la racine d'un point de montage resté vide : le reçu note le disque du dossier qui tient la copie ; un dossier présent sur un autre disque garde le reçu (`529c35d`). Le piège monte un vrai disque virtuel, l'éjecte et laisse le point de montage vide ; il échoue sans la vérification du disque.
+- N3, 14 contournements du contrôle des suppressions : passage à une liste blanche (`92361a4`). Hors de la porte : seuls les éléments de `fs` qui lisent, `File` ouvert seulement, aucune méthode d'écriture, `custom_flags` limité aux constantes `FILE_FLAG_*`, aucun programme lancé, renommage du crate `platform` réservé à ce crate. Les 14 contournements posés dans le vrai code sont tous bloqués.
+- N4, données personnelles hors du filet (corrigé aussi, faille repérée) : Signal traité comme un profil Chromium (seuls ses caches restent nettoyables), Evolution et Vivaldi sous Linux refusés, dossiers personnels et lieux protégés appliqués dans `~/Library/Containers/<id>/Data` (`d593348`). Réimport Kudu : la règle de base de données sur `~/.config/vivaldi` est écartée comme celle de Chrome, 469 règles conservées (`c15a77e`).
+- N5, coupure pendant une copie entre disques : rien n'est perdu (la copie complète reste au coffre), reste de la source à retirer à la main. Non corrigé, à traiter avec la restauration de l'étape 4.
+- Les pièges S1 à S3 restent dans `crates/base/tests/seconde_relecture.rs` (`520b716`).
+
+Preuves sur macOS : `cargo fmt`, `clippy`, 144 tests, les quatre `xtask` et `cargo deny` passent.
+
+CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de base de données de Vivaldi visait le profil désormais protégé, corrigé par `c15a77e`). Le run `49216630215` (`c15a77e`) est vert sur Ubuntu, macOS et Windows.
+
 ## Prochaine action
 
-Les points 1 à 20 de la relecture sont faits. L'étape 2 attend la relecture d'Antoine. L'étape 3 reste interdite.
+Les deux relectures indépendantes sont traitées. L'étape 2 attend la validation d'Antoine. L'étape 3 reste interdite jusque-là.
 
 ## Vérifier
 
