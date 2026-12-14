@@ -245,6 +245,9 @@ fn bare_home_child(path: &LogicalPath, home: &LogicalPath) -> bool {
 }
 
 fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
+    if os == OsKind::Linux && sandboxed_home_is_sensitive(relative) {
+        return true;
+    }
     let common: &[&[&str]] = &[
         &[".ssh"],
         &[".gnupg"],
@@ -331,6 +334,35 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
         return true;
     }
     chromium_profile_outside_cache(os, relative)
+}
+
+/// A Snap or a Flatpak keeps its own copy of the home folder: a Snap in
+/// `~/snap/<app>/<revision or common>/`, a Flatpak in `~/.var/app/<app>/`
+/// with `config` for `~/.config` and `data` for `~/.local/share`. The same
+/// protected places apply inside them (Firefox is a Snap on Ubuntu).
+fn sandboxed_home_is_sensitive(relative: &[Vec<u8>]) -> bool {
+    let inner: &[Vec<u8>] = match relative {
+        [snap, _app, _revision, rest @ ..] if snap.as_slice() == b"snap" => rest,
+        [var, app, _id, rest @ ..] if var.as_slice() == b".var" && app.as_slice() == b"app" => rest,
+        _ => return false,
+    };
+    if inner.is_empty() {
+        return false;
+    }
+    let mut mapped: Vec<Vec<u8>> = match inner[0].as_slice() {
+        b"config" => vec![b".config".to_vec()],
+        b"data" => vec![b".local".to_vec(), b"share".to_vec()],
+        _ => vec![inner[0].clone()],
+    };
+    mapped.extend(inner[1..].iter().cloned());
+    // Some Snaps point their configuration folder at the Snap folder itself:
+    // Chromium keeps its profile in `~/snap/chromium/common/chromium`.
+    let as_config: Vec<Vec<u8>> = std::iter::once(b".config".to_vec())
+        .chain(inner.iter().cloned())
+        .collect();
+    sensitive_relative(OsKind::Linux, inner)
+        || sensitive_relative(OsKind::Linux, &mapped)
+        || sensitive_relative(OsKind::Linux, &as_config)
 }
 
 /// Chromium user data directories hold cookies, passwords and history.
