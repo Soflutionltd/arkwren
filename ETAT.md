@@ -211,7 +211,7 @@ Verdict (`VERDICT-SECONDE-RELECTURE.md`) : étape 2 validée, toutes les correct
 - N2, coffre à la racine d'un point de montage resté vide : le reçu note le disque du dossier qui tient la copie ; un dossier présent sur un autre disque garde le reçu (`529c35d`). Le piège monte un vrai disque virtuel, l'éjecte et laisse le point de montage vide ; il échoue sans la vérification du disque.
 - N3, 14 contournements du contrôle des suppressions : passage à une liste blanche (`92361a4`). Hors de la porte : seuls les éléments de `fs` qui lisent, `File` ouvert seulement, aucune méthode d'écriture, `custom_flags` limité aux constantes `FILE_FLAG_*`, aucun programme lancé, renommage du crate `platform` réservé à ce crate. Les 14 contournements posés dans le vrai code sont tous bloqués.
 - N4, données personnelles hors du filet (corrigé aussi, faille repérée) : Signal traité comme un profil Chromium (seuls ses caches restent nettoyables), Evolution et Vivaldi sous Linux refusés, dossiers personnels et lieux protégés appliqués dans `~/Library/Containers/<id>/Data` (`d593348`). Réimport Kudu : la règle de base de données sur `~/.config/vivaldi` est écartée comme celle de Chrome, 469 règles conservées (`c15a77e`).
-- N5, coupure pendant une copie entre disques : rien n'est perdu (la copie complète reste au coffre), reste de la source à retirer à la main. Non corrigé, à traiter avec la restauration de l'étape 4.
+- N5, coupure pendant une copie entre disques : rien n'est perdu (la copie complète reste au coffre), reste de la source à retirer à la main. Corrigé au lot 4.0 de l'étape 4 (`9da62b8`).
 - Les pièges S1 à S3 restent dans `crates/base/tests/seconde_relecture.rs` (`520b716`).
 
 Preuves sur macOS : `cargo fmt`, `clippy`, 144 tests, les quatre `xtask` et `cargo deny` passent.
@@ -285,7 +285,7 @@ Notes :
 environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
 la corbeille sont maintenant posés par des appels directs à Windows dans `platform` (troisième bloc `unsafe`,
 `check-unsafe` en attend trois). Run `49230641260` vert sur Ubuntu, macOS et Windows. Budget Actions de
-l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; N5 corrigé.
+l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; N5 corrigé. CI `49242073434` verte sur les trois systèmes.
 
 ## Vérifier
 
