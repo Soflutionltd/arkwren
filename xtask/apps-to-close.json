@@ -1,3 +1,751 @@
 {
-  "apps": []
+  "apps": [
+    {
+      "app": "Google Chrome",
+      "processes": {
+        "darwin": [
+          "Google Chrome"
+        ],
+        "linux": [
+          "chrome",
+          "google-chrome"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/chrome.rs",
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/google-chrome.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.google.Chrome/blob/master/apply_extra.sh",
+          "https://github.com/trycua/cua/blob/d0266c33ba1cae746a7d06ffed39adaa8f284900/libs/cua-driver/rust/crates/platform-linux/src/browser_platform.rs",
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/chrome.rs"
+        ]
+      },
+      "rules": [
+        "darwin.browser.chrome",
+        "linux.browser.chrome"
+      ]
+    },
+    {
+      "app": "Microsoft Edge",
+      "processes": {
+        "darwin": [
+          "Microsoft Edge"
+        ],
+        "linux": [
+          "msedge",
+          "microsoft-edge"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/edge.rs",
+          "https://formulae.brew.sh/api/cask/microsoft-edge.json"
+        ],
+        "linux": [
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/edge.rs",
+          "https://github.com/flathub/com.microsoft.Edge/blob/master/cobalt.ini",
+          "https://github.com/trycua/cua/blob/d0266c33ba1cae746a7d06ffed39adaa8f284900/libs/cua-driver/rust/crates/platform-linux/src/browser_platform.rs"
+        ]
+      },
+      "rules": [
+        "darwin.browser.edge",
+        "linux.browser.edge"
+      ]
+    },
+    {
+      "app": "Safari",
+      "processes": {
+        "darwin": [
+          "Safari"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/safari.rs"
+        ]
+      },
+      "rules": [
+        "darwin.browser.safari"
+      ]
+    },
+    {
+      "app": "Firefox",
+      "processes": {
+        "darwin": [
+          "firefox"
+        ],
+        "linux": [
+          "firefox",
+          "firefox-bin",
+          "firefox-esr"
+        ],
+        "win32": [
+          "firefox.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/firefox.rs",
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/firefox.json"
+        ],
+        "linux": [
+          "https://packages.debian.org/sid/amd64/firefox/filelist",
+          "https://packages.debian.org/sid/amd64/firefox-esr/filelist",
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/firefox.rs"
+        ],
+        "win32": [
+          "https://github.com/SeleniumHQ/selenium/blob/trunk/rust/src/firefox.rs",
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/firefox.json"
+        ]
+      },
+      "rules": [
+        "darwin.browser.firefox",
+        "linux.browser.firefox",
+        "win32.browser.firefox"
+      ]
+    },
+    {
+      "app": "Opera",
+      "processes": {
+        "darwin": [
+          "Opera"
+        ],
+        "linux": [
+          "opera"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/jandrey/opera-location",
+          "https://formulae.brew.sh/api/cask/opera.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.opera.Opera/blob/master/com.opera.Opera.yaml",
+          "https://github.com/flathub/com.opera.Opera/blob/master/cobalt.ini",
+          "https://askubuntu.com/questions/676961/opera-doesnt-open-links-in-other-applications"
+        ]
+      },
+      "rules": [
+        "darwin.browser.opera",
+        "linux.browser.opera"
+      ]
+    },
+    {
+      "app": "Brave",
+      "processes": {
+        "darwin": [
+          "Brave Browser"
+        ],
+        "linux": [
+          "brave",
+          "brave-browser"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/pbakaus/impeccable/blob/0e4429a4774e42fddbee6c2eee2bcccf8af9d495/crates/browser/src/discovery.rs",
+          "https://formulae.brew.sh/api/cask/brave-browser.json"
+        ],
+        "linux": [
+          "https://github.com/trycua/cua/blob/d0266c33ba1cae746a7d06ffed39adaa8f284900/libs/cua-driver/rust/crates/platform-linux/src/browser_platform.rs",
+          "https://github.com/flathub/com.brave.Browser/blob/master/com.brave.Browser.yaml",
+          "https://github.com/flathub/com.brave.Browser/blob/master/cobalt.ini"
+        ]
+      },
+      "rules": [
+        "darwin.browser.brave",
+        "linux.browser.brave"
+      ]
+    },
+    {
+      "app": "Vivaldi",
+      "processes": {
+        "darwin": [
+          "Vivaldi"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/vivaldi.json"
+        ]
+      },
+      "rules": [
+        "darwin.browser.vivaldi"
+      ]
+    },
+    {
+      "app": "WhatsApp desktop",
+      "processes": {
+        "darwin": [
+          "WhatsApp"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://snehankekre.com/posts/whatsapp-for-mac-internals/",
+          "https://formulae.brew.sh/api/cask/whatsapp.json"
+        ]
+      },
+      "rules": [
+        "darwin.app.whatsapp"
+      ]
+    },
+    {
+      "app": "Telegram Desktop",
+      "processes": {
+        "darwin": [
+          "Telegram"
+        ],
+        "linux": [
+          "Telegram",
+          "telegram-desktop"
+        ],
+        "win32": [
+          "Telegram.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/telegram.json",
+          "https://formulae.brew.sh/api/cask/telegram-desktop.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/org.telegram.desktop/blob/master/org.telegram.desktop.yml",
+          "https://packages.debian.org/sid/amd64/telegram-desktop/filelist"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/telegram.json",
+          "https://www.file.net/process/telegram.exe.html"
+        ]
+      },
+      "rules": [
+        "darwin.app.telegram",
+        "linux.app.telegram",
+        "win32.app.telegram"
+      ]
+    },
+    {
+      "app": "Discord",
+      "processes": {
+        "darwin": [
+          "Discord"
+        ],
+        "linux": [
+          "Discord"
+        ],
+        "win32": [
+          "Discord.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/discord.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.discordapp.Discord/blob/master/discord.sh",
+          "https://github.com/pacstall/pacstall-programs/blob/a416dffc9d487ed542f5a71266f04a30044c4432/packages/discord/discord.pacscript"
+        ],
+        "win32": [
+          "https://github.com/portapps/discord-portable/blob/master/main.go",
+          "https://support.discord.com/hc/en-us/articles/360035675191-Discord-Testing-Clients"
+        ]
+      },
+      "rules": [
+        "darwin.app.discord",
+        "linux.app.discord",
+        "win32.app.discord"
+      ]
+    },
+    {
+      "app": "Discord Canary",
+      "processes": {
+        "linux": [
+          "DiscordCanary",
+          "discord-canary"
+        ],
+        "win32": [
+          "DiscordCanary.exe"
+        ]
+      },
+      "sources": {
+        "linux": [
+          "https://github.com/flathub/com.discordapp.DiscordCanary/blob/master/discord-canary.sh",
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=discord-canary"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Versions/blob/master/bucket/discord-canary.json",
+          "https://www.file.net/process/discordcanary.exe.html"
+        ]
+      },
+      "rules": [
+        "linux.app.discord-canary",
+        "win32.app.discord-canary"
+      ]
+    },
+    {
+      "app": "Discord PTB",
+      "processes": {
+        "win32": [
+          "DiscordPTB.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://github.com/portapps/discord-ptb-portable/blob/master/main.go",
+          "https://www.file.net/process/discordptb.exe.html"
+        ]
+      },
+      "rules": [
+        "win32.app.discord-ptb"
+      ]
+    },
+    {
+      "app": "Slack",
+      "processes": {
+        "darwin": [
+          "Slack"
+        ],
+        "linux": [
+          "slack"
+        ],
+        "win32": [
+          "slack.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/slack.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.slack.Slack/blob/master/slack.sh",
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=slack-desktop",
+          "https://github.com/jessfraz/dockerfiles/blob/8ff991327fd1c68369c2fb576215d0eabffca0e1/slack/Dockerfile"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/slack.json"
+        ]
+      },
+      "rules": [
+        "darwin.app.slack",
+        "linux.app.slack",
+        "win32.app.slack"
+      ]
+    },
+    {
+      "app": "Zoom Workplace",
+      "processes": {
+        "darwin": [
+          "zoom.us"
+        ],
+        "linux": [
+          "zoom",
+          "ZoomLauncher"
+        ],
+        "win32": [
+          "Zoom.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/zoom.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/us.zoom.Zoom/blob/master/zoom.sh",
+          "https://github.com/flathub/us.zoom.Zoom/blob/master/us.zoom.Zoom.json"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/zoom.json"
+        ]
+      },
+      "rules": [
+        "darwin.app.zoom",
+        "linux.app.zoom",
+        "win32.app.zoom"
+      ]
+    },
+    {
+      "app": "Spotify",
+      "processes": {
+        "linux": [
+          "spotify"
+        ],
+        "win32": [
+          "Spotify.exe"
+        ]
+      },
+      "sources": {
+        "linux": [
+          "https://github.com/flathub/com.spotify.Client/blob/master/spotify-bin",
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=spotify"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/spotify.json",
+          "https://learn.microsoft.com/en-us/answers/questions/1400508/intune-apps-spotify-detection-rule",
+          "https://community.spotify.com/t5/Desktop-Windows/Spotify-exe-location/m-p/6606956"
+        ]
+      },
+      "rules": [
+        "linux.app.spotify",
+        "win32.app.spotify",
+        "win32.app.spotify-store-browser",
+        "win32.app.spotify-store-shared"
+      ]
+    },
+    {
+      "app": "Signal Desktop",
+      "processes": {
+        "darwin": [
+          "Signal"
+        ],
+        "linux": [
+          "signal-desktop"
+        ],
+        "win32": [
+          "Signal.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/signal.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/org.signal.Signal/blob/master/signal-desktop.sh",
+          "https://github.com/flathub/org.signal.Signal/blob/master/org.signal.Signal.yaml"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/signal.json",
+          "https://support.signal.org/hc/es/articles/9045714156314-No-se-puede-abrir-Signal"
+        ]
+      },
+      "rules": [
+        "darwin.app.signal",
+        "linux.app.signal",
+        "win32.app.signal"
+      ]
+    },
+    {
+      "app": "Steam",
+      "processes": {
+        "darwin": [
+          "steam_osx"
+        ],
+        "win32": [
+          "steam.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/steam.json"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Games/blob/master/bucket/steam.json",
+          "https://help.steampowered.com/en/faqs/view/6C3E-9504-CC20-AF49"
+        ]
+      },
+      "rules": [
+        "darwin.gaming.steam",
+        "darwin.gaming.steam-shader-cache",
+        "darwin.steam.redist",
+        "win32.gaming.steam"
+      ]
+    },
+    {
+      "app": "Epic Games Launcher",
+      "processes": {
+        "win32": [
+          "EpicGamesLauncher.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://www.epicgames.com/help/en-US/c-Category_EpicGamesStore/c-EpicGamesStore_LauncherSupport/how-to-restart-the-epic-games-launcher-a000084637"
+        ]
+      },
+      "rules": [
+        "win32.gaming.epic",
+        "win32.gaming.epic-webcache"
+      ]
+    },
+    {
+      "app": "Visual Studio Code",
+      "processes": {
+        "darwin": [
+          "Code",
+          "Electron"
+        ],
+        "linux": [
+          "code"
+        ],
+        "win32": [
+          "Code.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/visual-studio-code.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.visualstudio.code/blob/master/code.sh",
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=visual-studio-code-bin"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/vscode.json"
+        ]
+      },
+      "rules": [
+        "darwin.app.vscode",
+        "linux.app.vscode",
+        "win32.app.vscode"
+      ]
+    },
+    {
+      "app": "Visual Studio Code Insiders",
+      "processes": {
+        "darwin": [
+          "Code - Insiders",
+          "Electron"
+        ],
+        "linux": [
+          "code-insiders"
+        ],
+        "win32": [
+          "Code - Insiders.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/visual-studio-code@insiders.json"
+        ],
+        "linux": [
+          "https://github.com/flathub/com.visualstudio.code.insiders/blob/master/code-insiders.sh",
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=visual-studio-code-insiders-bin"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Versions/blob/master/bucket/vscode-insiders.json",
+          "https://github.com/Microsoft/vscode/issues/2676"
+        ]
+      },
+      "rules": [
+        "darwin.app.vscode-insiders",
+        "linux.app.vscode-insiders",
+        "win32.app.vscode-insiders"
+      ]
+    },
+    {
+      "app": "Cursor",
+      "processes": {
+        "darwin": [
+          "Cursor"
+        ],
+        "linux": [
+          "cursor"
+        ],
+        "win32": [
+          "Cursor.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results"
+        ],
+        "linux": [
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=cursor-bin",
+          "https://daviddwlee84.github.io/dotfiles/playbooks/linux-gui-apps/"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/cursor.json"
+        ]
+      },
+      "rules": [
+        "darwin.app.cursor",
+        "linux.app.cursor",
+        "win32.app.cursor",
+        "win32.app.cursor-partitions"
+      ]
+    },
+    {
+      "app": "Notion",
+      "processes": {
+        "win32": [
+          "Notion.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/notion.json",
+          "https://www.file.net/process/notion.exe.html"
+        ]
+      },
+      "rules": [
+        "win32.app.notion"
+      ]
+    },
+    {
+      "app": "Obsidian",
+      "processes": {
+        "linux": [
+          "obsidian"
+        ],
+        "win32": [
+          "Obsidian.exe"
+        ]
+      },
+      "sources": {
+        "linux": [
+          "https://github.com/flathub/md.obsidian.Obsidian/blob/master/obsidian.sh",
+          "https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=obsidian-bin"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/obsidian.json"
+        ]
+      },
+      "rules": [
+        "linux.app.obsidian",
+        "win32.app.obsidian"
+      ]
+    },
+    {
+      "app": "Figma desktop",
+      "processes": {
+        "darwin": [
+          "Figma"
+        ],
+        "win32": [
+          "Figma.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://formulae.brew.sh/api/cask/figma.json"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/figma.json",
+          "https://www.file.net/process/figma.exe.html"
+        ]
+      },
+      "rules": [
+        "darwin.app.figma",
+        "win32.app.figma"
+      ]
+    },
+    {
+      "app": "OBS Studio",
+      "processes": {
+        "linux": [
+          "obs"
+        ],
+        "win32": [
+          "obs64.exe"
+        ]
+      },
+      "sources": {
+        "linux": [
+          "https://packages.debian.org/sid/amd64/obs-studio/filelist",
+          "https://github.com/flathub/com.obsproject.Studio/blob/master/com.obsproject.Studio.json"
+        ],
+        "win32": [
+          "https://obsproject.com/kb/gpu-selection-guide",
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/obs-studio.json"
+        ]
+      },
+      "rules": [
+        "linux.app.obs",
+        "win32.app.obs"
+      ]
+    },
+    {
+      "app": "VLC",
+      "processes": {
+        "darwin": [
+          "VLC"
+        ],
+        "linux": [
+          "vlc",
+          "vlc.bin"
+        ],
+        "win32": [
+          "vlc.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/vlc.json"
+        ],
+        "linux": [
+          "https://packages.debian.org/sid/amd64/vlc-bin/filelist",
+          "https://github.com/flathub/org.videolan.VLC/blob/master/vlc.sh"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/vlc.json",
+          "https://wiki.videolan.org/command-line_interface"
+        ]
+      },
+      "rules": [
+        "darwin.app.vlc",
+        "linux.app.vlc",
+        "win32.app.vlc"
+      ]
+    },
+    {
+      "app": "Claude desktop (Anthropic)",
+      "processes": {
+        "darwin": [
+          "Claude"
+        ],
+        "win32": [
+          "claude.exe"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/ThatGuySam/doesitarm/tree/dfc0555b8959245a4091d5dba9767f3524de5897/scanner/results",
+          "https://formulae.brew.sh/api/cask/claude.json"
+        ],
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/claude.json",
+          "https://code.claude.com/docs/en/troubleshoot-install"
+        ]
+      },
+      "rules": [
+        "darwin.app.claude",
+        "win32.app.claude",
+        "win32.app.claude-partitions",
+        "win32.app.claude-crash-reports"
+      ]
+    },
+    {
+      "app": "ChatGPT desktop (OpenAI)",
+      "processes": {
+        "win32": [
+          "ChatGPT.exe"
+        ]
+      },
+      "sources": {
+        "win32": [
+          "https://github.com/ScoopInstaller/Extras/blob/master/bucket/chatgpt.json",
+          "https://community.openai.com/t/windows-chatgpt-desktop-26-825-3734-0-launches-background-processes-but-no-ui/1393201"
+        ]
+      },
+      "rules": [
+        "win32.app.chatgpt-desktop-cache",
+        "win32.app.chatgpt-desktop-crash-reports",
+        "win32.app.chatgpt-desktop-logs",
+        "win32.app.chatgpt-desktop-partitions"
+      ]
+    }
+  ]
 }

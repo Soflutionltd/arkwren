@@ -10,7 +10,6 @@ use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
-use serde_json::Value;
 
 const FILE: &str = "xtask/apps-to-close.json";
 const PLATFORMS: [&str; 3] = ["darwin", "linux", "win32"];
@@ -110,26 +109,12 @@ pub fn apply(root: &Path, rules_directory: &Path) -> Result<usize, String> {
             }
             let text = fs::read_to_string(&path)
                 .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-            let mut rule: Value = serde_json::from_str(&text)
+            // The typed rule keeps the field order the importer writes.
+            let mut rule: base::Rule = serde_json::from_str(&text)
                 .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
-            let Some(object) = rule.as_object_mut() else {
-                return Err(format!("{} is not an object", path.display()));
-            };
-            let id = object
-                .get("id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| format!("{} has no id", path.display()))?
-                .to_string();
-            let before = object.get("requiresClosed").cloned();
-            match expected.get(&id) {
-                Some(names) => {
-                    object.insert("requiresClosed".to_string(), Value::from(names.clone()));
-                }
-                None => {
-                    object.remove("requiresClosed");
-                }
-            }
-            if object.get("requiresClosed").cloned() != before {
+            let wanted = expected.get(&rule.id).cloned().unwrap_or_default();
+            if rule.requires_closed != wanted {
+                rule.requires_closed = wanted;
                 let text =
                     serde_json::to_string_pretty(&rule).map_err(|error| error.to_string())?;
                 fs::write(&path, format!("{text}\n"))
