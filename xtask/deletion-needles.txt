@@ -3,9 +3,14 @@
 #
 #   name          whole identifier or path, e.g. remove_file, File::create
 #   name*         any identifier that starts with name, e.g. renameat_with
-#   fs:name       name reached through a `fs::` path or import group,
-#                 e.g. fs::rename, use std::fs::{self, rename}
 #   cmd:name      a string literal naming this program, e.g. "rm", "/bin/rm"
+#
+# The checker also refuses, by an allow-list in xtask/src/deletions.rs: any
+# `fs::` item that does not only read, `File::` other than open and options,
+# write, append, truncate and create methods, `custom_flags` other than the
+# named FILE_FLAG_* constants, starting any program, and the platform
+# crate's rename outside that crate. Calls through libc or the Windows API
+# need `unsafe`, which check-unsafe keeps inside the platform crate.
 
 remove_file
 remove_dir
@@ -28,14 +33,6 @@ File::create
 set_len
 truncate(true)
 write(true)
-
-fs:rename
-fs:write
-fs:copy
-fs:hard_link
-fs:remove_file
-fs:remove_dir
-fs:remove_dir_all
 
 cmd:rm
 cmd:rmdir

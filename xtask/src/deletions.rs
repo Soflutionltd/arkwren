@@ -19,11 +19,57 @@ const SKIP_PATHS: &[&str] = &[
 ];
 const SKIP_FILES: &[&str] = &["build.rs"];
 
+/// Outside the door, only these items of a `fs` module may be named: they
+/// read, or describe a file. Anything else (`fs::rename`, `fs::*`,
+/// `std::os::unix::fs::symlink`, `tokio::fs::remove_file`) is refused.
+const FS_READ_ONLY: &[&str] = &[
+    "self",
+    "File",
+    "Metadata",
+    "MetadataExt",
+    "Permissions",
+    "PermissionsExt",
+    "FileType",
+    "FileTypeExt",
+    "DirEntry",
+    "DirEntryExt",
+    "ReadDir",
+    "OpenOptions",
+    "OpenOptionsExt",
+    "read",
+    "read_dir",
+    "read_link",
+    "read_to_string",
+    "metadata",
+    "symlink_metadata",
+    "canonicalize",
+    "exists",
+];
+
+/// Outside the door, a `File` is only opened for reading.
+const FILE_READ_ONLY: &[&str] = &["open", "options"];
+
+/// Methods that let an open file be written, emptied or created.
+const WRITE_METHODS: &[&str] = &[
+    ".write(",
+    ".append(",
+    ".truncate(",
+    ".create(",
+    ".create_new(",
+];
+
+/// The one rename the platform crate offers is for the door alone.
+const PLATFORM_ONLY: &[&str] = &[
+    "rename_opened_no_replace",
+    "FileRenameInfo",
+    "FileDispositionInfo",
+    "SetFileInformationByHandle",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Needle {
     Token(String),
     Prefix(String),
-    FsItem(String),
     Command(String),
 }
 
@@ -54,9 +100,7 @@ pub fn parse_needles(text: &str) -> Result<Vec<Needle>, String> {
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| {
-            let needle = if let Some(name) = line.strip_prefix("fs:") {
-                Needle::FsItem(name.to_string())
-            } else if let Some(name) = line.strip_prefix("cmd:") {
+            let needle = if let Some(name) = line.strip_prefix("cmd:") {
                 Needle::Command(name.to_string())
             } else if let Some(name) = line.strip_suffix('*') {
                 Needle::Prefix(name.to_string())
@@ -64,10 +108,7 @@ pub fn parse_needles(text: &str) -> Result<Vec<Needle>, String> {
                 Needle::Token(line.to_string())
             };
             match &needle {
-                Needle::Token(name)
-                | Needle::Prefix(name)
-                | Needle::FsItem(name)
-                | Needle::Command(name)
+                Needle::Token(name) | Needle::Prefix(name) | Needle::Command(name)
                     if name.is_empty() =>
                 {
                     Err(format!("empty needle in line {line:?}"))
@@ -134,35 +175,51 @@ pub fn scan_text(relative: &str, source: &str, needles: &[Needle]) -> Vec<String
                 Needle::Command(name) => literals
                     .iter()
                     .any(|literal| names_program(line, literal, name)),
-                Needle::FsItem(_) => false,
             };
             if found {
                 lines.insert(index + 1);
             }
         }
     }
-    let fs_items: Vec<&str> = needles
-        .iter()
-        .filter_map(|needle| match needle {
-            Needle::FsItem(name) => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
-    lines.extend(fs_item_lines(&code, &fs_items));
+    lines.extend(path_item_lines(&code, "fs::", |name| {
+        !FS_READ_ONLY.contains(&name)
+    }));
+    lines.extend(path_item_lines(&code, "File::", |name| {
+        !FILE_READ_ONLY.contains(&name)
+    }));
+    // No program is started outside the door, whatever its name.
+    lines.extend(path_item_lines(&code, "process::", |name| {
+        name.is_empty() || name.starts_with("Command")
+    }));
+    lines.extend(path_item_lines(&code, "Command::", |_| true));
+    lines.extend(custom_flag_lines(&code));
+    for (index, line) in code.lines().enumerate() {
+        let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        if WRITE_METHODS.iter().any(|method| compact.contains(method))
+            || contains_token(line, "CommandExt", false)
+            || (!relative.starts_with("crates/platform/")
+                && PLATFORM_ONLY
+                    .iter()
+                    .any(|name| contains_token(line, name, true)))
+        {
+            lines.insert(index + 1);
+        }
+    }
     lines
         .into_iter()
         .map(|line| format!("{relative}:{line}: forbidden filesystem call"))
         .collect()
 }
 
-/// Lines where `fs::` reaches a forbidden item, as a path (`fs::rename`) or
-/// in an import group that may span lines (`use std::fs::{self, rename}`).
-fn fs_item_lines(code: &str, forbidden: &[&str]) -> Vec<usize> {
+/// Lines where `prefix` reaches an item that `refused` rejects, as a path
+/// (`fs::rename`) or in an import group that may span lines
+/// (`use std::fs::{self, rename}`). A glob (`fs::*`) gives an empty name.
+fn path_item_lines(code: &str, prefix: &str, refused: impl Fn(&str) -> bool) -> Vec<usize> {
     let mut lines = Vec::new();
     let mut search = 0;
-    while let Some(found) = code[search..].find("fs::") {
+    while let Some(found) = code[search..].find(prefix) {
         let position = search + found;
-        search = position + 4;
+        search = position + prefix.len();
         if code[..position].chars().next_back().is_some_and(is_ident) {
             continue;
         }
@@ -181,9 +238,35 @@ fn fs_item_lines(code: &str, forbidden: &[&str]) -> Vec<usize> {
                 .chars()
                 .take_while(|c| is_ident(*c))
                 .collect();
-            forbidden.contains(&name.as_str())
+            refused(&name)
         });
         if hit {
+            lines.push(code[..position].matches('\n').count() + 1);
+        }
+    }
+    lines
+}
+
+/// `custom_flags` may only add the named Windows `FILE_FLAG_*` constants: a
+/// number or a variable could ask the system to empty the file (`O_TRUNC`).
+fn custom_flag_lines(code: &str) -> Vec<usize> {
+    let mut lines = Vec::new();
+    let mut search = 0;
+    while let Some(found) = code[search..].find("custom_flags") {
+        let position = search + found;
+        search = position + "custom_flags".len();
+        let rest = code[search..].trim_start();
+        let arguments = rest
+            .strip_prefix('(')
+            .and_then(|inner| inner.find(')').map(|end| &inner[..end]));
+        let named_only = arguments.is_some_and(|arguments| {
+            let words: Vec<&str> = arguments
+                .split(|c: char| !is_ident(c))
+                .filter(|word| !word.is_empty())
+                .collect();
+            !words.is_empty() && words.iter().all(|word| word.starts_with("FILE_FLAG_"))
+        });
+        if !named_only {
             lines.push(code[..position].matches('\n').count() + 1);
         }
     }
@@ -364,6 +447,88 @@ mod tests {
         assert!(!flagged(
             "fn keep() { let url = \"http://x\"; } // fs::remove_file"
         ));
+    }
+
+    #[test]
+    fn refuses_everything_outside_the_allow_list() {
+        // The bypasses found by the second independent review.
+        assert!(flagged(
+            "use std::fs::*;\nfn b(a: &Path, b: &Path) { let _ = rename(a, b); }"
+        ));
+        assert!(flagged("use std::fs::{*};"));
+        assert!(flagged(
+            "fn b(p: &Path, w: bool) { let _ = OpenOptions::new().write(w).open(p); }"
+        ));
+        assert!(flagged(
+            "fn b(p: &Path) { let _ = OpenOptions::new().read(true).custom_flags(0x400).open(p); }"
+        ));
+        assert!(flagged(
+            "fn b(p: &Path) { let _ = OpenOptions::new().append(true).open(p); }"
+        ));
+        for program in [
+            "/usr/bin/gzip",
+            "/usr/bin/zip",
+            "/usr/bin/git",
+            "/usr/sbin/diskutil",
+            "/bin/ln",
+            "/usr/bin/sed",
+        ] {
+            assert!(flagged(&format!(
+                "fn b(p: &Path) {{ let _ = Command::new(\"{program}\").arg(p).status(); }}"
+            )));
+        }
+        assert!(flagged(
+            "fn b(p: &Path) { let _ = Command::new(\"rm\".to_string()).arg(p).status(); }"
+        ));
+        assert!(flagged(
+            "fn b() { let _ = Command::new(r\"C:\\Windows\\System32\\vssadmin.exe\"); }"
+        ));
+        assert!(flagged(
+            "fn b(s: &File, d: &File, n: &OsStr) { let _ = platform::rename_opened_no_replace(s, d, n); }"
+        ));
+        // Other shapes of the same families.
+        assert!(flagged("use std::process::Command;"));
+        assert!(flagged("use std::process::{self, Command as C};"));
+        assert!(flagged("use std::process::*;"));
+        assert!(flagged("use std::os::unix::process::CommandExt;"));
+        assert!(flagged(
+            "fn b(program: &str) { std::process::Command::new(program); }"
+        ));
+        assert!(flagged("fn b(p: &Path) { let _ = File::create_new(p); }"));
+        assert!(flagged(
+            "fn b(p: &Path) { std::os::unix::fs::symlink(p, q)?; }"
+        ));
+        assert!(flagged("fn b(p: &Path) { tokio::fs::copy(p, q).await?; }"));
+        assert!(flagged(
+            "fn b(p: &Path) { fs::set_permissions(p, perms)?; }"
+        ));
+        assert!(flagged("fn b(f: u32) { options.custom_flags(f); }"));
+        assert!(flagged(
+            "fn b() { options.custom_flags(FILE_FLAG_X | 0x400); }"
+        ));
+    }
+
+    #[test]
+    fn keeps_what_only_reads() {
+        assert!(!flagged(
+            "use std::fs::{self, File};\nfn k(p: &Path) { File::open(p)?; }"
+        ));
+        assert!(!flagged("use std::os::windows::fs::OpenOptionsExt;"));
+        assert!(!flagged(
+            "fn k(p: &Path) { File::options().read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).open(p)?; }"
+        ));
+        assert!(!flagged("fn k() { std::process::exit(1); }"));
+        assert!(!flagged("fn k() -> u32 { std::process::id() }"));
+        assert!(!flagged(
+            "fn k(p: &Path) { fs::symlink_metadata(p)?; fs::read_dir(p)?; }"
+        ));
+        assert!(!flagged("fn k() { let label = \"Command line\"; }"));
+    }
+
+    #[test]
+    fn lets_the_platform_crate_define_its_rename() {
+        let source = "pub fn rename_opened_no_replace(s: &File) { FileRenameInfo; }";
+        assert!(scan_text("crates/platform/src/windows.rs", source, &needles()).is_empty());
     }
 
     #[test]
