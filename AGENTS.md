@@ -23,7 +23,7 @@ dans `ETAT.md` : le lire en premier à chaque session, le mettre à jour à chaq
 
 ## Licences (non négociable)
 
-- **Mole, MangoDisk, Sweep, ClamAV, KnockKnock, BlockBlock, LuLu, Loki, Loki-RS sont sous GPL.** Ne jamais ouvrir,
+- **Mole, MangoDisk, Sweep, ClamAV, KnockKnock, BlockBlock, LuLu, Loki, Loki-RS, Raspirus sont sous GPL.** Ne jamais ouvrir,
   cloner, chercher en ligne ni citer leur code, leurs règles ou leurs listes. Ne pas les reproduire de mémoire.
   Seules références permises : les notes de `docs/etude/`, qui décrivent des fonctions sans code.
 - **Kudu (MIT)** et **Santa (Apache-2.0)** : code et règles réutilisables avec leur mention.
