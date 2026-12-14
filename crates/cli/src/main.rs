@@ -17,8 +17,11 @@ fn main() -> ExitCode {
     let variables = std::env::vars_os()
         .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)));
     let env = base::process_environment(os, variables);
-    let lang = default_lang(os, &env);
-    let matches = match args::localized(lang).try_get_matches() {
+    let arguments: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    // `--lang` is read before clap so that `--lang en --help` shows the help
+    // in English. clap still checks the value afterwards.
+    let lang = asked_lang(&arguments).unwrap_or_else(|| default_lang(os, &env));
+    let matches = match args::localized(lang).try_get_matches_from(&arguments) {
         Ok(matches) => matches,
         Err(error) => return exit_for(&error),
     };
@@ -40,6 +43,28 @@ fn exit_for(error: &clap::Error) -> ExitCode {
     // what happened.
     let _ = error.print();
     ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(commands::USAGE))
+}
+
+/// The value of `--lang` or `--lang=…`, when it names a known language.
+fn asked_lang(arguments: &[std::ffi::OsString]) -> Option<Lang> {
+    let words: Vec<&str> = arguments
+        .iter()
+        .skip(1)
+        .take_while(|word| *word != "--")
+        .filter_map(|word| word.to_str())
+        .collect();
+    let value = words.iter().enumerate().find_map(|(index, word)| {
+        if *word == "--lang" {
+            words.get(index + 1).copied()
+        } else {
+            word.strip_prefix("--lang=")
+        }
+    })?;
+    match value {
+        "fr" => Some(Lang::Fr),
+        "en" => Some(Lang::En),
+        _ => None,
+    }
 }
 
 /// The language of the settings, or of the locale when the settings say
