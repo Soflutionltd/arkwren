@@ -86,6 +86,17 @@ pub struct ReceiptEntry {
 pub struct Report {
     pub entries: Vec<ReceiptEntry>,
     pub stopped: bool,
+    /// The caller asked to stop: the item in progress was finished and its
+    /// receipt written, the items after it were not touched.
+    pub interrupted: bool,
+}
+
+/// One past result, as the history shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    /// Seconds since the Unix epoch.
+    pub at: u64,
+    pub entry: ReceiptEntry,
 }
 
 #[derive(Debug)]
@@ -128,6 +139,18 @@ pub fn execute(
     selection: &[String],
     options: &ExecuteOptions<'_>,
 ) -> Result<Report, ExecuteError> {
+    execute_until(plan, token, selection, options, &|| false)
+}
+
+/// Same as [`execute`]. `stop` is asked before each item: once it answers
+/// true, the run ends there and the report says it was interrupted.
+pub fn execute_until(
+    plan: &mut Plan,
+    token: &str,
+    selection: &[String],
+    options: &ExecuteOptions<'_>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Report, ExecuteError> {
     let _lock = lock_journal(options.journal_path).map_err(ExecuteError::Journal)?;
     prepare_journal(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
     reconcile_unlocked(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
@@ -146,8 +169,13 @@ pub fn execute(
     let mut report = Report {
         entries: Vec::new(),
         stopped: false,
+        interrupted: false,
     };
     for id in selection {
+        if stop() {
+            report.interrupted = true;
+            break;
+        }
         let Some(candidate) = plan
             .candidates()
             .iter()
@@ -217,6 +245,43 @@ fn read_only_folder(error: &io::Error, lock_path: &Path) -> bool {
             .parent()
             .and_then(|folder| fs::metadata(folder).ok())
             .is_some_and(|meta| meta.permissions().readonly())
+}
+
+/// Every result written so far, oldest first: the older copy of the journal,
+/// the journal, then the receipts kept for restoring. Intentions are left out.
+pub fn history(journal_path: &Path) -> io::Result<Vec<HistoryEntry>> {
+    let rotated = internal_files::rotated_path(journal_path);
+    let receipts = receipts_path(journal_path);
+    let mut seen = std::collections::HashSet::new();
+    let mut entries = Vec::new();
+    for path in [&rotated, journal_path, &receipts] {
+        let text = internal_files::read_text(path)?;
+        for line in text.lines().filter(|line| !line.is_empty()) {
+            let Ok(record) = serde_json::from_str::<JournalLine>(line) else {
+                continue;
+            };
+            if record.result == "intended"
+                || !seen.insert((record.at, record.id.clone(), record.result.clone()))
+            {
+                continue;
+            }
+            entries.push(HistoryEntry {
+                at: record.at,
+                entry: ReceiptEntry {
+                    id: record.id,
+                    rule: record.rule,
+                    path: record.path,
+                    bytes: record.bytes,
+                    disposal: record.disposal,
+                    result: record.result,
+                    reason: record.reason,
+                    destination: record.destination,
+                },
+            });
+        }
+    }
+    entries.sort_by_key(|entry| entry.at);
+    Ok(entries)
 }
 
 pub fn erase_journal(path: &Path) -> io::Result<()> {
@@ -381,6 +446,17 @@ fn finish_restore(
     }
     // The file is already back. Failing here would report a restore that worked.
     let _ = purge_receipts(journal_path);
+    // The history shows the restore. The file is back either way: a line that
+    // cannot be written is reported in the reason, not as a failed restore.
+    let mut done = record.clone();
+    done.at = unix_seconds(SystemTime::now());
+    done.result = "restored".to_string();
+    done.reason = None;
+    done.holder_device = None;
+    done.mac = None;
+    let reason = write_journal_line(journal_path, &done)
+        .err()
+        .map(|error| format!("history-not-written: {error}"));
     Ok(ReceiptEntry {
         id: record.id,
         rule: record.rule,
@@ -388,7 +464,7 @@ fn finish_restore(
         bytes: record.bytes,
         disposal: record.disposal,
         result: "restored".to_string(),
-        reason: None,
+        reason,
         destination: record.destination,
     })
 }

@@ -6,8 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base::{
     Action, AppState, Disposal, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind,
-    RestoreError, Rule, TokenError, execute, host_os, reseal_journal, restore, scan_rules,
-    user_environment,
+    RestoreError, Rule, TokenError, execute, execute_until, history, host_os, reseal_journal,
+    restore, scan_rules, user_environment,
 };
 
 struct Jail {
@@ -774,4 +774,53 @@ fn scan_plan(fixture: &Fixture) -> base::Plan {
         SystemTime::now(),
     )
     .expect("scan")
+}
+
+#[test]
+fn the_history_lists_results_and_a_stop_leaves_the_rest_untouched() {
+    let sample = prepare("first.txt");
+    let second = format!("{}/second.txt", sample.relative);
+    sample.jail.write(&second, b"other").expect("second");
+    let second_file = sample.jail.place(&second).expect("place");
+    make_old(&second_file);
+    let mut plan = scan_plan(&sample);
+    let ids: Vec<String> = plan
+        .candidates()
+        .iter()
+        .map(|candidate| candidate.id.clone())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    let token = plan.issue_token(&ids).expect("token");
+    let asked = std::cell::Cell::new(0);
+    let stop = || {
+        asked.set(asked.get() + 1);
+        asked.get() > 1
+    };
+    let report = execute_until(
+        &mut plan,
+        &token,
+        &ids,
+        &options(&sample, false, SystemTime::now(), false, &closed),
+        &stop,
+    )
+    .expect("apply");
+    assert!(report.interrupted);
+    assert_eq!(report.entries.len(), 1, "only the first item ran");
+    assert_eq!(report.entries[0].result, "moved");
+    let untouched = [&sample.file, &second_file]
+        .iter()
+        .filter(|path| path.exists())
+        .count();
+    assert_eq!(untouched, 1, "the second item stays in place");
+    let past = history(&sample.journal).expect("history");
+    assert_eq!(past.len(), 1, "{past:?}");
+    assert_eq!(past[0].entry.id, report.entries[0].id);
+    assert_eq!(past[0].entry.result, "moved");
+    restore(&sample.journal, &past[0].entry.id, &sample.home).expect("restore");
+    let results: Vec<String> = history(&sample.journal)
+        .expect("history")
+        .into_iter()
+        .map(|item| item.entry.result)
+        .collect();
+    assert_eq!(results, ["moved", "restored"]);
 }
