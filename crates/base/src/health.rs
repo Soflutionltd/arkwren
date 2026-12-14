@@ -124,9 +124,14 @@ pub fn health_score(status: &MachineStatus) -> (u8, Vec<HealthReason>) {
     }
     // Two mounts of one space (macOS shows the system volume and its data
     // volume) count once.
-    let mut spaces_seen = Vec::new();
+    // Their free space is read a moment apart, so it may differ by a few
+    // blocks: up to a thousandth of the disk still means the same space.
+    let mut spaces_seen: Vec<(u64, u64)> = Vec::new();
     for disk in &status.disks {
-        if spaces_seen.contains(&(disk.total, disk.available)) {
+        let same_space = |&(total, available): &(u64, u64)| {
+            total == disk.total && available.abs_diff(disk.available) <= disk.total / 1000
+        };
+        if spaces_seen.iter().any(same_space) {
             continue;
         }
         spaces_seen.push((disk.total, disk.available));

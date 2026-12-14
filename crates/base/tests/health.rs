@@ -106,3 +106,20 @@ fn the_real_machine_can_be_read() {
 fn sysinfo_interval() -> std::time::Duration {
     std::time::Duration::from_millis(250)
 }
+
+#[test]
+fn two_mounts_read_a_moment_apart_still_count_once() {
+    // The figures a real machine gave: the same space, a few blocks apart.
+    let mut status = calm();
+    status.disks[0].total = 1_995_218_165_760;
+    status.disks[0].available = 27_140_537_003;
+    let mut data = status.disks[0].clone();
+    data.mount = "/System/Volumes/Data".to_string();
+    data.available = 27_140_532_907;
+    status.disks.push(data);
+    assert_eq!(health_score(&status).0, 80);
+
+    // Another disk of the same size, with other free space, counts.
+    status.disks[1].available = 10_000_000_000;
+    assert_eq!(health_score(&status).0, 60);
+}
