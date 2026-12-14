@@ -1566,38 +1566,27 @@ fn receipt_is_gone(record: &JournalLine) -> io::Result<bool> {
     let path = Path::new(destination);
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            ancestor_says_deleted(path, record.identity_device)
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => holder_says_deleted(path),
         Err(error) => Err(error),
     }
 }
 
-/// `NotFound` is a deletion only when a parent directory is still readable on
-/// the same volume. Another device, or an error while reading it, means the
-/// original disk may simply be unplugged.
-fn ancestor_says_deleted(path: &Path, expected_device: Option<u64>) -> io::Result<bool> {
-    let mut current = path;
-    while let Some(parent) = current.parent() {
-        if parent.as_os_str().is_empty() || parent == current {
-            break;
-        }
-        match fs::symlink_metadata(parent) {
-            Ok(meta) if meta.is_dir() => {
-                if let Some(expected) = expected_device {
-                    let identity = file_identity(parent)?;
-                    if identity.device != expected {
-                        return Ok(false);
-                    }
-                }
-                return Ok(true);
-            }
-            Ok(_) => return Ok(false),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => current = parent,
-            Err(error) => return Err(error),
-        }
+/// `NotFound` is a deletion only when the folder that held the copy (the
+/// trash or vault folder itself) is still there. When it is missing too, the
+/// disk that holds it may simply be unplugged, wherever the mount point sits:
+/// the receipt stays. An error while reading it keeps the receipt as well.
+fn holder_says_deleted(path: &Path) -> io::Result<bool> {
+    let Some(holder) = path
+        .parent()
+        .filter(|holder| !holder.as_os_str().is_empty())
+    else {
+        return Ok(false);
+    };
+    match fs::symlink_metadata(holder) {
+        Ok(meta) => Ok(meta.is_dir()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
-    Ok(false)
 }
 
 fn latest_moved(journal: &Path, id: &str) -> Result<Option<JournalLine>, RestoreError> {
