@@ -43,7 +43,7 @@
 ## CI
 
 - Workflow : `.github/workflows/ci.yml`
-- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/48805119954 (`84a6b9c`, trois systèmes)
+- Dernier run vert : https://github.com/Soflutionltd/arkwren/actions/runs/49186234207 (`25588c0`, trois systèmes)
 - Le blocage de facturation est terminé. Les runs qui s'arrêtaient sans étape (exemple `48774424660`) ne décrivent plus l'état actuel.
 - Essai d'échec de `check-deletions` : https://github.com/Soflutionltd/arkwren/actions/runs/48703524230 (`crates/base/src/probe_deletion.rs`, les trois jobs Rust)
 - Essai d'échec volontaire : https://github.com/Soflutionltd/arkwren/actions/runs/48695951671 (étape `cargo fmt`, diff sur `crates/cli/src/main.rs`)
@@ -159,12 +159,11 @@ Preuves :
 
 - macOS : `cargo fmt`, `clippy`, `cargo test --workspace`, les quatre `xtask` et `cargo deny` passent.
 - Linux : dans un conteneur `rust:1.100.1` (arm64) avec le petit volume monté, `clippy` et `cargo test --workspace --exclude app` passent. Les trois tests `p08` échouent avec l'ancien code.
-- Windows : non vérifié. `clippy` pour Windows depuis le Mac s'arrête sur la compilation C de `blake3`.
-- CI : les runs `49184205690`, `49184855853` et `49185127655` n'ont pas démarré. GitHub refuse les jobs : paiement en échec ou limite de dépenses. Aucun résultat sur les trois systèmes tant que la facturation n'est pas réglée.
+- CI : les runs `49184205690`, `49184855853` et `49185127655` n'ont pas démarré (budget Actions de l'organisation atteint, 15 $). Le budget est passé à 30 $ le 14/12/2026. Le run `49186234207` (`25588c0`) est vert sur les trois systèmes, Windows compris.
 
 ## Prochaine action
 
-Régler la facturation GitHub, relancer la CI sur `03ce375`, et corriger ce que Windows remonte. Si les trois systèmes sont verts, l'étape 2 attend la relecture d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
+Les points 1 à 12 et 18 sont verts sur les trois systèmes. L'étape 2 attend la relecture d'Antoine. Les points 13 à 17, 19 et 20, et l'étape 3, restent interdits.
 
 ## Vérifier
 
