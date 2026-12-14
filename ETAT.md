@@ -1,6 +1,6 @@
 # État
 
-Étape en cours : 3 (ligne de commande), terminée, CI verte sur les trois systèmes (run `49230641260`), en attente de validation par Antoine. Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
+Étape en cours : 4, plan à présenter. L'étape 3 (ligne de commande) est validée par Antoine le 2026-12-14 (CI `49230641260` verte sur les trois systèmes). Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
 
 ## Décisions
 
@@ -257,7 +257,7 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 
 ## Prochaine action
 
-Étape 3 terminée, à valider par Antoine. Sous Windows, PowerShell mettait 12 à 18 secondes à démarrer avec un
+Étape 3 validée par Antoine le 2026-12-14. Sous Windows, PowerShell mettait 12 à 18 secondes à démarrer avec un
 environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
 la corbeille sont maintenant posés par des appels directs à Windows dans `platform` (troisième bloc `unsafe`,
 `check-unsafe` en attend trois). Run `49230641260` vert sur Ubuntu, macOS et Windows. Budget Actions de
