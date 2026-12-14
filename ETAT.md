@@ -262,6 +262,8 @@ d'abord, puis les lots suivants jusqu'à couvrir toutes les règles d'apps avant
 | `bceb4bd` | Noms des programmes de 28 apps sur 70 règles. Seuls les noms à source vérifiée sont utilisés. |
 | `4ebde3b` | Réimport Kudu avec les nouveaux profils protégés : règles d'affichage des bases Opera et Thorium écartées, racine `~/.zen` de Zen écartée (son cache dans `~/.cache/zen` reste). 467 règles. Trouvé par la CI Ubuntu (banc des règles). |
 | `9da62b8` | N5 (choix 1 d'Antoine, « fais un ») : après la copie vérifiée vers un autre disque, l'original est d'abord renommé à côté (`.arkwren-leaving-<reçu>`), puis effacé. Une coupure ne laisse plus de demi-dossier à l'origine (la restauration marche) ; le lancement réel suivant finit le reste si la copie du coffre a toujours l'empreinte du reçu. Une source qui ne peut pas être renommée reste entière et sa copie est retirée (`source-busy`). Deux tests avec un disque monté (macOS). |
+| `b229ec1` | La liste accepte un nom Windows en `.bin` (LibreOffice tourne sous `soffice.bin`). |
+| `732ff2d` | Lot 2 des noms : 28 apps de plus sur 64 règles (navigateurs dérivés, apps de création et utilitaires, lanceurs de jeux Windows). Chaque nom a été retrouvé dans la page de sa source. |
 
 Notes :
 - Lot 1 : 91 couples app et système étudiés, 67 vérifiés, 22 faibles, 2 non vérifiés. 23 règles restent gardées faute
@@ -270,8 +272,11 @@ Notes :
 - Les journaux de l'app Claude (partagés avec l'outil en ligne de commande) et ceux de mise à jour d'Edge restent gardés.
 - Essai réel dans un HOME simulé : cache de VLC déplacé quand VLC est fermé, gardé quand un programme nommé VLC tourne.
   Le cache de Chrome a été gardé car le vrai Chrome tournait sur le Mac.
+- Lot 2 : 33 apps étudiées, 28 retenues. Gardées faute de source primaire : Opera GX, DaVinci Resolve, Rockstar,
+  Ubisoft, TeamViewer sous macOS, GIMP sous Windows, journaux EA dans ProgramData. Les règles qui couvrent plusieurs
+  apps à la fois (conteneurs macOS, Snap, Flatpak) ne peuvent pas recevoir une liste de noms : elles restent gardées.
 - Reste : lots suivants des noms d'apps
-  (environ 330 règles restent sans nom, toutes gardées) ; un contrôle avant publication qui refuse une règle d'app sans nom.
+  (environ 267 règles restent sans nom, toutes gardées) ; un contrôle avant publication qui refuse une règle d'app sans nom.
 
 ## Idées notées pour plus tard
 
@@ -285,7 +290,7 @@ Notes :
 environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
 la corbeille sont maintenant posés par des appels directs à Windows dans `platform` (troisième bloc `unsafe`,
 `check-unsafe` en attend trois). Run `49230641260` vert sur Ubuntu, macOS et Windows. Budget Actions de
-l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; N5 corrigé. CI `49242073434` verte sur les trois systèmes.
+l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; N5 corrigé. CI `49242073434` verte sur les trois systèmes. Lot 2 des noms d'apps fait (`732ff2d`).
 
 ## Vérifier
 
