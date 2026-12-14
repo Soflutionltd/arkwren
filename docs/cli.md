@@ -9,7 +9,7 @@ arkwren history [--limit N]
 arkwren size    PATH [--top N] [--files N] [--old DAYS] [--save]
 arkwren duplicates PATH... [--min-size BYTES] [--groups N]
                 [--keep newest|oldest [--apply [--plan PLAN [--yes]]]]
-arkwren sweep   artifacts|installers|trash [PATH]... [--item ITEM]... [--all]
+arkwren sweep   artifacts|installers|trash|traces [PATH]... [--item ITEM]... [--all]
                 [--apply [--plan PLAN [--yes]]] [--for-good]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
@@ -99,6 +99,11 @@ then it simulates, and `--apply` works like `clean --apply`.
   the top are not searched.
 - `installers [PATH...]`: disk images, packages and setup programs directly
   in the folders given, `Downloads` and `Desktop` by default.
+- `traces`: browser history files in each profile of Chrome, Chromium, Edge,
+  Brave and Vivaldi (history, visited links, top sites, shortcuts, predictor)
+  and Firefox form history. Cookies, saved passwords, card data, bookmarks
+  and sessions are never listed. Each needs its browser closed; a Firefox
+  form history with a `-wal` file beside it is skipped.
 - `trash`: the items in the trash (macOS, Linux). They are deleted for good:
   `--apply` also needs `--for-good`. On Windows the recycle bin is left to the
   system.

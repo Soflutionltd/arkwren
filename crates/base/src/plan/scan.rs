@@ -7,8 +7,8 @@ use crate::plan::model::{Candidate, Disposal, Plan, candidate_id, tree_digest, t
 use crate::rules::{Action, Match, Rule};
 use crate::safety::logical::{OsKind, host_os, parse, same_path, strictly_inside};
 use crate::safety::{
-    EnvMap, FsFacts, PathReview, expand_scope, inspect_path, read_exclusions, review_chosen_path,
-    review_path, user_environment,
+    EnvMap, FsFacts, Grant, PathReview, expand_scope, inspect_path, read_exclusions, review_with,
+    user_environment,
 };
 use crate::{installer_name_matches, mono_redist_hit};
 
@@ -361,7 +361,15 @@ fn accept(
     min_age_days: u32,
 ) -> Option<Candidate> {
     let file = Path::new(path);
-    if link_or_cloud(file) || !path_allowed(path, ctx.home, &[scope], ctx.exclusions, ctx.os, false)
+    if link_or_cloud(file)
+        || !path_allowed(
+            path,
+            ctx.home,
+            &[scope],
+            ctx.exclusions,
+            ctx.os,
+            Grant::Rule,
+        )
     {
         return None;
     }
@@ -376,7 +384,7 @@ fn accept(
                 os: ctx.os,
                 now: ctx.now,
                 min_age_days,
-                chosen: false,
+                grant: Grant::Rule,
             },
         )?
     } else if meta.is_file() {
@@ -408,7 +416,7 @@ fn accept(
         destination_name: None,
         contents,
         duplicate: None,
-        chosen: false,
+        grant: Grant::Rule,
     })
 }
 
@@ -421,7 +429,7 @@ pub(crate) struct Survey<'a> {
     pub(crate) now: SystemTime,
     pub(crate) min_age_days: u32,
     /// A folder the person chose, rather than a rule's root.
-    pub(crate) chosen: bool,
+    pub(crate) grant: Grant,
 }
 
 pub(crate) fn survey_directory(
@@ -435,7 +443,7 @@ pub(crate) fn survey_directory(
         os,
         now,
         min_age_days,
-        chosen,
+        grant,
     } = *survey;
     let mut bytes = 0u64;
     let mut tree = Vec::new();
@@ -458,14 +466,13 @@ pub(crate) fn survey_directory(
             if carried_link {
                 // Like a folder, a link is structure: its size and date do
                 // not count toward the totals.
-                if !link_entry_allowed(text, home, scope, exclusions, os, chosen) {
+                if !link_entry_allowed(text, home, scope, exclusions, os, grant) {
                     return None;
                 }
                 tree.push(tree_entry(directory, &entry, &meta)?);
                 continue;
             }
-            if link_or_cloud(&entry) || !path_allowed(text, home, &[scope], exclusions, os, chosen)
-            {
+            if link_or_cloud(&entry) || !path_allowed(text, home, &[scope], exclusions, os, grant) {
                 return None;
             }
             tree.push(tree_entry(directory, &entry, &meta)?);
@@ -517,7 +524,7 @@ pub(crate) fn path_allowed(
     scopes: &[&str],
     exclusions: &[&str],
     os: OsKind,
-    chosen: bool,
+    grant: Grant,
 ) -> bool {
     let facts = inspect_path(
         Path::new(path),
@@ -536,11 +543,7 @@ pub(crate) fn path_allowed(
         path,
         facts: &facts,
     };
-    if chosen {
-        review_chosen_path(&review).allowed()
-    } else {
-        review_path(&review).allowed()
-    }
+    review_with(&review, grant).allowed()
 }
 
 /// The link itself is checked by name (scope, exclusions, protected places).
@@ -551,7 +554,7 @@ fn link_entry_allowed(
     scope: &str,
     exclusions: &[&str],
     os: OsKind,
-    chosen: bool,
+    grant: Grant,
 ) -> bool {
     let facts = FsFacts::same_disk();
     let review = PathReview {
@@ -562,11 +565,7 @@ fn link_entry_allowed(
         path,
         facts: &facts,
     };
-    if chosen {
-        review_chosen_path(&review).allowed()
-    } else {
-        review_path(&review).allowed()
-    }
+    review_with(&review, grant).allowed()
 }
 
 /// A fresh random key: only this plan can mint tokens for its list.
@@ -596,7 +595,7 @@ fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
         destination_name: None,
         contents: String::new(),
         duplicate: None,
-        chosen: false,
+        grant: Grant::Rule,
     }
 }
 

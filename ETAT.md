@@ -353,8 +353,19 @@ achats, actions irréversibles.
 - `arkwren sweep artifacts|installers|trash`.
 - Limites : sous Linux, vider la corbeille laisse le fichier `.trashinfo` de chaque élément (ignoré par les
   gestionnaires de fichiers) ; un dossier de plus de 100 000 entrées n'est pas proposé.
-- Reste pour la seconde partie : traces de confidentialité (base sauvegardée avant modification) et pièces jointes
-  Mail en IMAP seulement.
+- Seconde partie (même jour) : traces de navigation et pièces jointes Mail.
+  - `arkwren sweep traces` : fichiers d'historique de Chrome, Chromium, Edge, Brave, Vivaldi et l'historique de
+    formulaires de Firefox. **Choix fait sans Antoine (option recommandée)** : on met le fichier entier à la
+    corbeille, navigateur fermé, au lieu de modifier la base SQLite ligne par ligne. Plus simple, restaurable, pas de
+    dépendance SQLite ; le navigateur recrée un historique vide. Cookies, mots de passe, cartes, favoris et sessions
+    ne sont jamais proposés.
+  - Le marqueur « choisi » devient un type d'autorisation à trois cas (règle, dossier choisi, trace). L'autorisation
+    « trace » n'ouvre que les noms de fichiers listés, directement dans un profil reconnu ; tout autre fichier du
+    profil reste refusé (test dédié).
+  - Pièces jointes Mail : **choix fait sans Antoine** : au lieu de prouver qu'un compte est IMAP (lecture d'une base
+    système protégée), règle `darwin.app.mail-downloads` sur le dossier « Mail Downloads », qui ne contient que des
+    copies d'ouverture (source : Macworld). Jamais présélectionnée, copies inchangées depuis 30 jours, Mail fermé.
+    Première règle écrite par le projet (origine `arkwren`).
 - Antoine, le 2026-12-14 : « J'adore la bibliothèque gpui de zed pour le design ». gpui 0.3.0, Apache-2.0, dépôt
   séparé depuis le 2026-12-09, macOS, Windows et Linux, avant 1.0 (changements cassants annoncés). À l'étape 7 :
   essai court en gpui, comparé à Tauri et Svelte sur l'écran d'accueil, accessibilité vérifiée, puis choix d'Antoine.

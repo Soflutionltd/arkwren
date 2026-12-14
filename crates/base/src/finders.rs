@@ -11,8 +11,10 @@ use std::time::SystemTime;
 use crate::git_index;
 use crate::plan::{Candidate, Disposal, Plan, ScanError, Survey, survey_directory};
 use crate::plan::{candidate_id, file_identity, new_plan_key, path_allowed};
+use crate::rules::Rule;
 use crate::safety::{
-    EnvMap, OsKind, cloud_placeholder, host_os, read_exclusions, user_environment,
+    CHROMIUM_TRACES, EnvMap, Grant, OsKind, chromium_data_roots, chromium_profile_name,
+    cloud_placeholder, firefox_profiles_root, host_os, read_exclusions, user_environment,
 };
 
 /// One path a finder proposes.
@@ -24,6 +26,10 @@ pub struct Found {
     /// The folder the search started from: the checks before acting replay against it.
     pub scope: PathBuf,
     pub disposal: Disposal,
+    /// What lets it be proposed, and the check before acting uses again.
+    pub grant: Grant,
+    /// Programs that must be closed first, as the system names them.
+    pub requires_closed: Vec<String>,
 }
 
 /// What a project leaves behind that a build recreates, by the file that marks the project.
@@ -136,6 +142,8 @@ pub fn find_artifacts(roots: &[PathBuf], cancelled: &AtomicBool) -> Vec<Found> {
                             path,
                             scope: root.clone(),
                             disposal: Disposal::Trash,
+                            grant: Grant::Chosen,
+                            requires_closed: Vec::new(),
                         });
                     }
                     continue;
@@ -216,6 +224,8 @@ pub fn find_installers(folders: &[PathBuf]) -> Vec<Found> {
                     path,
                     scope: folder.clone(),
                     disposal: Disposal::Trash,
+                    grant: Grant::Chosen,
+                    requires_closed: Vec::new(),
                 });
             }
         }
@@ -252,8 +262,98 @@ pub fn find_trash(env: &EnvMap) -> Vec<Found> {
             path: entry.path(),
             scope: folder.clone(),
             disposal: Disposal::Permanent,
+            grant: Grant::Chosen,
+            requires_closed: Vec::new(),
         })
         .collect();
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
+}
+
+/// Browser history files, as privacy traces: history, visited links, top
+/// sites and shortcuts of Chromium browsers (Chrome, Chromium, Edge, Brave,
+/// Vivaldi) and the form history of Firefox. Cookies, passwords, bookmarks
+/// and card data are never listed. Each file needs its browser closed, named
+/// as the bundled browser rule names it; a browser with no names is skipped.
+/// A Firefox form history with a write-ahead log beside it was not closed
+/// cleanly and is skipped too.
+pub fn find_traces(env: &EnvMap, rules: &[Rule]) -> Vec<Found> {
+    let os = host_os();
+    let resolved = user_environment(os, env);
+    let Some(home) = resolved.get("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let platform = match os {
+        OsKind::Macos => "darwin",
+        OsKind::Linux => "linux",
+        OsKind::Windows => "win32",
+    };
+    let closed_for = |browser: &str| -> Vec<String> {
+        let id = format!("{platform}.browser.{browser}");
+        rules
+            .iter()
+            .find(|rule| rule.id == id)
+            .map(|rule| rule.requires_closed.clone())
+            .unwrap_or_default()
+    };
+    let chromium = ["chrome", "chromium", "edge", "brave", "vivaldi"];
+    let mut found = Vec::new();
+    for (root, browser) in chromium_data_roots(os).iter().zip(chromium) {
+        let requires_closed = closed_for(browser);
+        if requires_closed.is_empty() {
+            continue;
+        }
+        let data = root.iter().fold(home.clone(), |path, part| path.join(part));
+        let Ok(read) = fs::read_dir(&data) else {
+            continue;
+        };
+        for profile in read.flatten() {
+            let is_profile = profile
+                .file_name()
+                .to_str()
+                .is_some_and(|name| chromium_profile_name(name.as_bytes()));
+            if !is_profile {
+                continue;
+            }
+            for name in CHROMIUM_TRACES {
+                let path = profile.path().join(name);
+                if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+                    found.push(Found {
+                        rule: format!("privacy.{browser}"),
+                        path,
+                        scope: data.clone(),
+                        disposal: Disposal::Trash,
+                        grant: Grant::Trace,
+                        requires_closed: requires_closed.clone(),
+                    });
+                }
+            }
+        }
+    }
+    let requires_closed = closed_for("firefox");
+    let profiles = firefox_profiles_root(os)
+        .iter()
+        .fold(home.clone(), |path, part| path.join(part));
+    if !requires_closed.is_empty()
+        && let Ok(read) = fs::read_dir(&profiles)
+    {
+        for profile in read.flatten() {
+            let path = profile.path().join("formhistory.sqlite");
+            let wal = profile.path().join("formhistory.sqlite-wal");
+            if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file())
+                && fs::symlink_metadata(&wal).is_err()
+            {
+                found.push(Found {
+                    rule: "privacy.firefox".to_string(),
+                    path,
+                    scope: profiles.clone(),
+                    disposal: Disposal::Trash,
+                    grant: Grant::Trace,
+                    requires_closed: requires_closed.clone(),
+                });
+            }
+        }
+    }
     found.sort_by(|left, right| left.path.cmp(&right.path));
     found
 }
@@ -296,7 +396,7 @@ fn candidate(
     let meta = fs::symlink_metadata(&item.path).ok()?;
     if meta.file_type().is_symlink()
         || cloud_placeholder(&meta)
-        || !path_allowed(path, home, &[scope], exclusions, os, true)
+        || !path_allowed(path, home, &[scope], exclusions, os, item.grant)
     {
         return None;
     }
@@ -310,7 +410,7 @@ fn candidate(
                 os,
                 now,
                 min_age_days: 0,
-                chosen: true,
+                grant: item.grant,
             },
         )?
     } else if meta.is_file() {
@@ -337,12 +437,12 @@ fn candidate(
         bytes,
         modified: Some(modified),
         scope: Some(scope.to_string()),
-        requires_closed: Vec::new(),
+        requires_closed: item.requires_closed.clone(),
         category: item.rule.split('.').next().unwrap_or("").to_string(),
         directory: meta.is_dir(),
         destination_name: None,
         contents,
         duplicate: None,
-        chosen: true,
+        grant: item.grant,
     })
 }

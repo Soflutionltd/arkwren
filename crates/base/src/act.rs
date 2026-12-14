@@ -24,7 +24,7 @@ use crate::internal_files;
 use crate::plan::{Candidate, Disposal, FileIdentity, Plan, TokenError, file_identity};
 use crate::safety::{
     BackupOutcome, PathReview, action_allowed_after_backup, host_os, inspect_path,
-    nested_mount_blocks, protected_place, review_path,
+    nested_mount_blocks, protected_place,
 };
 
 const JOURNAL_ROTATE_AT: u64 = 1024 * 1024;
@@ -616,7 +616,7 @@ fn act_on(
     let Some(scope) = candidate.scope.as_deref() else {
         return Ok(entry(candidate, "kept", Some("no-scope".to_string()), None));
     };
-    if let Some(reason) = replay(path_text, scope, options, candidate.chosen) {
+    if let Some(reason) = replay(path_text, scope, options, candidate.grant) {
         return Ok(entry(candidate, "kept", Some(reason), None));
     }
     if let Some(reason) = still_the_same(path, candidate) {
@@ -724,7 +724,12 @@ fn duplicate_still_safe(
     }
 }
 
-fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>, chosen: bool) -> Option<String> {
+fn replay(
+    path: &str,
+    scope: &str,
+    options: &ExecuteOptions<'_>,
+    grant: crate::safety::Grant,
+) -> Option<String> {
     let facts = match inspect_path(Path::new(path), Path::new(scope)) {
         Ok(facts) => facts,
         Err(_) => return Some("unreadable".to_string()),
@@ -737,11 +742,7 @@ fn replay(path: &str, scope: &str, options: &ExecuteOptions<'_>, chosen: bool) -
         path,
         facts: &facts,
     };
-    let verdict = if chosen {
-        crate::safety::review_chosen_path(&review)
-    } else {
-        review_path(&review)
-    };
+    let verdict = crate::safety::review_with(&review, grant);
     if verdict.allowed() {
         None
     } else {

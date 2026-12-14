@@ -1,4 +1,6 @@
 use std::path::Path;
+
+use crate::safety::Grant;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -50,10 +52,10 @@ pub struct Candidate {
     /// Set for a copy of a duplicate file: the action hashes it again and
     /// needs another copy, outside the selection, with the same content.
     pub duplicate: Option<DuplicateGuard>,
-    /// Found in a folder the person chose (duplicates, project artifacts,
-    /// installers), not under a rule's root: the checks before acting use
-    /// the chosen-folder grant.
-    pub chosen: bool,
+    /// What let this path be proposed: a rule's root, a folder the person
+    /// chose (duplicates, build folders, installers), or a named browser
+    /// history file. The checks before acting use the same grant.
+    pub grant: Grant,
 }
 
 /// What the action checks before removing one copy of a duplicate file.
@@ -403,7 +405,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             .as_ref()
             .map(|guard| format!("{}:{}", guard.hash, guard.copies.join("\u{1}")))
             .unwrap_or_default();
-        let duplicate = format!("{duplicate}\t{}", u8::from(candidate.chosen));
+        let duplicate = format!("{duplicate}\t{}", grant_code(candidate.grant));
         let line = format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
@@ -426,6 +428,14 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
         encoded.extend(line.as_bytes());
     }
     *blake3::hash(&encoded).as_bytes()
+}
+
+fn grant_code(grant: Grant) -> u8 {
+    match grant {
+        Grant::Rule => 0,
+        Grant::Chosen => 1,
+        Grant::Trace => 2,
+    }
 }
 
 fn relative_destination(candidate: &Candidate) -> Option<String> {

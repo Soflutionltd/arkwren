@@ -31,7 +31,7 @@ pub use duplicates::{
     DUPLICATE_RULE, DuplicateFile, DuplicateGroup, DuplicateOptions, DuplicateProgress,
     DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
 };
-pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_trash};
+pub use finders::{Found, chosen_plan, find_artifacts, find_installers, find_traces, find_trash};
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,
@@ -43,9 +43,9 @@ pub use rules::{
     validate_rules,
 };
 pub use safety::{
-    BackupOutcome, EnvMap, ExclusionError, ExpandError, FsFacts, OsKind, PathReview, Presence,
-    Probe, Refusal, SettingRefusal, Verdict, action_allowed_after_backup, expand_scope, host_os,
-    inspect_path, installer_name_matches, macos_dataless, may_treat_as_uninstalled,
+    BackupOutcome, EnvMap, ExclusionError, ExpandError, FsFacts, Grant, OsKind, PathReview,
+    Presence, Probe, Refusal, SettingRefusal, Verdict, action_allowed_after_backup, expand_scope,
+    host_os, inspect_path, installer_name_matches, macos_dataless, may_treat_as_uninstalled,
     mono_redist_hit, nested_mount_blocks, orphan_candidate, parse, presence_from_probe,
     read_exclusions, require_bool, review_chosen_path, review_path, rule_root_template,
     user_environment, windows_cloud_attributes,

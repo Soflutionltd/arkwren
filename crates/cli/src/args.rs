@@ -179,6 +179,8 @@ pub enum SweepKind {
     Installers,
     /// The items in the trash, deleted for good.
     Trash,
+    /// Browser history files; cookies and passwords are never listed.
+    Traces,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

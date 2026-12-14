@@ -94,8 +94,8 @@ impl Lang {
                 "Trouve les fichiers identiques. Ne déplace des copies qu'avec --keep et --apply.",
             ),
             sweep: self.pick(
-                "List project build folders, installers or the trash; move what you pick.",
-                "Liste les dossiers de compilation, les installateurs ou la corbeille ; déplace ce que vous choisissez.",
+                "List build folders, installers, the trash or browser history; move what you pick.",
+                "Liste les dossiers de compilation, les installateurs, la corbeille ou les historiques de navigation ; déplace ce que vous choisissez.",
             ),
             rules: self.pick(
                 "List or show the cleaning rules.",
@@ -724,8 +724,8 @@ impl HelpTexts {
             "path" => ("The folder to measure.", "Le dossier à mesurer."),
             "paths" => ("The folders to search.", "Les dossiers où chercher."),
             "kind" => (
-                "artifacts, installers or trash.",
-                "artifacts (dossiers de compilation), installers (installateurs) ou trash (corbeille).",
+                "artifacts, installers, trash or traces.",
+                "artifacts (dossiers de compilation), installers (installateurs), trash (corbeille) ou traces (historiques de navigation).",
             ),
             "for_good" => (
                 "Agree that emptying the trash cannot be undone.",

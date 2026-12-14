@@ -27,7 +27,7 @@ use crate::disk::{link_key, root_device, same_device, walk_threads};
 use crate::plan::{Candidate, Disposal, DuplicateGuard, FileIdentity, Plan, ScanError};
 use crate::plan::{candidate_id, file_identity, new_plan_key};
 use crate::safety::{
-    EnvMap, FsFacts, PathReview, cloud_placeholder, host_os, inspect_path, read_exclusions,
+    EnvMap, FsFacts, Grant, PathReview, cloud_placeholder, host_os, inspect_path, read_exclusions,
     review_chosen_path, user_environment,
 };
 
@@ -601,7 +601,7 @@ pub fn duplicate_plan(
                     hash: group.hash.clone(),
                     copies,
                 }),
-                chosen: true,
+                grant: Grant::Chosen,
             });
         }
     }

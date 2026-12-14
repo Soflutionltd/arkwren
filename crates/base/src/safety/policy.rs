@@ -55,6 +55,104 @@ pub fn scope_can_grant(scope: &LogicalPath, home: &LogicalPath) -> bool {
         && !personal_home_folder(scope, home)
 }
 
+/// Browser history files that may be proposed, deselected, as privacy
+/// traces. Cookies, saved passwords, form data with cards (`Web Data`),
+/// bookmarks and sessions are never among them.
+pub(crate) const CHROMIUM_TRACES: &[&str] = &[
+    "History",
+    "History-journal",
+    "Visited Links",
+    "Top Sites",
+    "Top Sites-journal",
+    "Shortcuts",
+    "Shortcuts-journal",
+    "Network Action Predictor",
+    "Network Action Predictor-journal",
+];
+const FIREFOX_TRACES: &[&str] = &["formhistory.sqlite"];
+
+/// Where each browser keeps its profiles, from the home folder.
+pub(crate) fn chromium_data_roots(os: OsKind) -> &'static [&'static [&'static str]] {
+    match os {
+        OsKind::Macos => &[
+            &["Library", "Application Support", "Google", "Chrome"],
+            &["Library", "Application Support", "Chromium"],
+            &["Library", "Application Support", "Microsoft Edge"],
+            &[
+                "Library",
+                "Application Support",
+                "BraveSoftware",
+                "Brave-Browser",
+            ],
+            &["Library", "Application Support", "Vivaldi"],
+        ],
+        OsKind::Linux => &[
+            &[".config", "google-chrome"],
+            &[".config", "chromium"],
+            &[".config", "microsoft-edge"],
+            &[".config", "BraveSoftware", "Brave-Browser"],
+            &[".config", "vivaldi"],
+        ],
+        OsKind::Windows => &[
+            &["AppData", "Local", "Google", "Chrome", "User Data"],
+            &["AppData", "Local", "Chromium", "User Data"],
+            &["AppData", "Local", "Microsoft", "Edge", "User Data"],
+            &[
+                "AppData",
+                "Local",
+                "BraveSoftware",
+                "Brave-Browser",
+                "User Data",
+            ],
+            &["AppData", "Local", "Vivaldi", "User Data"],
+        ],
+    }
+}
+
+pub(crate) fn firefox_profiles_root(os: OsKind) -> &'static [&'static str] {
+    match os {
+        OsKind::Macos => &["Library", "Application Support", "Firefox", "Profiles"],
+        OsKind::Linux => &[".mozilla", "firefox"],
+        OsKind::Windows => &["AppData", "Roaming", "Mozilla", "Firefox", "Profiles"],
+    }
+}
+
+/// True only for a history file directly in a browser profile: a Chromium
+/// profile (`Default`, `Profile N`, `Guest Profile`) under a known data
+/// folder, or a Firefox profile folder.
+pub fn trace_file(path: &LogicalPath, home: &LogicalPath) -> bool {
+    if !path.absolute || path.lexical_fault() || !strictly_inside(home, path) {
+        return false;
+    }
+    let relative = &path.components[home.components.len()..];
+    let Some((name, folders)) = relative.split_last() else {
+        return false;
+    };
+    let named = |list: &[&str]| {
+        list.iter()
+            .any(|item| same_component(path.os, name, item.as_bytes()))
+    };
+    let chromium = named(CHROMIUM_TRACES)
+        && chromium_data_roots(path.os).iter().any(|root| {
+            folders.len() == root.len() + 1
+                && relative_prefix(path.os, folders, root)
+                && chromium_profile_name(&folders[root.len()])
+        });
+    let firefox = named(FIREFOX_TRACES) && {
+        let root = firefox_profiles_root(path.os);
+        folders.len() == root.len() + 1 && relative_prefix(path.os, folders, root)
+    };
+    chromium || firefox
+}
+
+pub(crate) fn chromium_profile_name(name: &[u8]) -> bool {
+    name == b"Default"
+        || name == b"Guest Profile"
+        || name
+            .strip_prefix(b"Profile ")
+            .is_some_and(|number| !number.is_empty() && number.iter().all(u8::is_ascii_digit))
+}
+
 /// A folder the person chose: the home or anything under it that is not
 /// sensitive, or a folder elsewhere that is neither a system place nor
 /// another profile.

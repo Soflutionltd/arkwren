@@ -120,7 +120,7 @@ pub(crate) fn protected_place(os: OsKind, home: &str, path: &str) -> bool {
 }
 
 pub fn review_path(input: &PathReview<'_>) -> Verdict {
-    review(input, Grant::Rule)
+    review_with(input, Grant::Rule)
 }
 
 /// The same checks for a file the person picked inside a folder they chose
@@ -128,16 +128,23 @@ pub fn review_path(input: &PathReview<'_>) -> Verdict {
 /// included; system places, other profiles and sensitive folders never do,
 /// and the path itself goes through every check `review_path` makes.
 pub fn review_chosen_path(input: &PathReview<'_>) -> Verdict {
-    review(input, Grant::Chosen)
+    review_with(input, Grant::Chosen)
 }
 
-#[derive(Clone, Copy)]
-enum Grant {
+/// What lets a path be proposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grant {
+    /// Under a rule's root.
     Rule,
+    /// Inside a folder the person chose.
     Chosen,
+    /// One of the few browser history files `trace_file` names, inside a
+    /// browser profile, which stays protected for everything else.
+    Trace,
 }
 
-fn review(input: &PathReview<'_>, grant: Grant) -> Verdict {
+/// The checks for `grant`.
+pub fn review_with(input: &PathReview<'_>, grant: Grant) -> Verdict {
     let mut refusals = Vec::new();
     let path = parse(input.os, input.path);
     let home = parse(input.os, input.home);
@@ -148,7 +155,10 @@ fn review(input: &PathReview<'_>, grant: Grant) -> Verdict {
     if crate::safety::policy::is_foreign_profile(&path, &home) {
         refusals.push(Refusal::ForeignProfile);
     }
-    if is_sensitive(&path, &home) {
+    // A trace is inside a protected browser profile on purpose: only the
+    // exact files `trace_file` names lift that protection, nothing else.
+    let named_trace = grant == Grant::Trace && crate::safety::policy::trace_file(&path, &home);
+    if (grant == Grant::Trace && !named_trace) || (!named_trace && is_sensitive(&path, &home)) {
         refusals.push(Refusal::Sensitive);
     }
     if !path.lexical_fault() && !inside_a_granting_scope(&path, &home, input.scopes, grant) {
@@ -220,6 +230,9 @@ fn inside_a_granting_scope(
         let grants = match grant {
             Grant::Rule => scope_can_grant(&scope, home),
             Grant::Chosen => crate::safety::policy::chosen_scope_can_grant(&scope, home),
+            Grant::Trace => {
+                scope.absolute && !scope.lexical_fault() && strictly_inside(home, &scope)
+            }
         };
         grants && strictly_inside(&scope, path)
     })

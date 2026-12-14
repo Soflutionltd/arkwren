@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use base::{
-    AppState, Disposal, EnvMap, ExecuteOptions, OsKind, chosen_plan, execute, find_artifacts,
-    find_installers, find_trash, host_os, user_environment,
+    AppState, Disposal, EnvMap, ExecuteOptions, Grant, OsKind, chosen_plan, execute,
+    find_artifacts, find_installers, find_traces, find_trash, host_os, user_environment,
 };
 
 struct Home {
@@ -217,7 +217,7 @@ fn a_build_folder_moves_to_the_trash_whole() {
         chosen_plan(&found, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
     assert_eq!(plan.candidates().len(), 1);
     let candidate = &plan.candidates()[0];
-    assert!(candidate.directory && candidate.chosen && !candidate.suggested);
+    assert!(candidate.directory && candidate.grant == Grant::Chosen && !candidate.suggested);
     assert_eq!(candidate.bytes, 5_000);
     let selection = [candidate.id.clone()];
     let token = plan.issue_token(&selection).expect("token");
@@ -303,4 +303,113 @@ fn emptying_the_trash_needs_the_second_confirmation() {
     .expect("execute");
     assert_eq!(second.entries[0].result, "deleted", "{second:#?}");
     assert!(!item.exists());
+}
+
+fn chrome_profile(os: OsKind) -> &'static str {
+    match os {
+        OsKind::Macos => "Library/Application Support/Google/Chrome/Default",
+        OsKind::Linux => ".config/google-chrome/Default",
+        OsKind::Windows => "AppData/Local/Google/Chrome/User Data/Default",
+    }
+}
+
+#[test]
+fn only_history_files_are_traces_never_cookies_or_passwords() {
+    let home = Home::new();
+    let profile = chrome_profile(host_os());
+    for name in [
+        "History",
+        "Visited Links",
+        "Cookies",
+        "Login Data",
+        "Web Data",
+        "Bookmarks",
+    ] {
+        home.write(&format!("{profile}/{name}"), b"x");
+    }
+    home.write(&profile.replace("Default", "System Profile/History"), b"x");
+    let rules = base::bundled_rules().expect("rules");
+    let found = find_traces(&home.env(), &rules);
+    let mut listed: Vec<String> = found
+        .iter()
+        .map(|item| {
+            item.path
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    listed.sort();
+    assert_eq!(listed, ["History", "Visited Links"]);
+    assert!(found.iter().all(|item| item.grant == Grant::Trace));
+    assert!(found.iter().all(|item| !item.requires_closed.is_empty()));
+
+    let places = places(&home);
+    let mut plan =
+        chosen_plan(&found, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    assert_eq!(plan.candidates().len(), 2);
+    assert!(
+        plan.candidates()
+            .iter()
+            .all(|candidate| !candidate.suggested)
+    );
+    let selection: Vec<String> = plan.candidates().iter().map(|c| c.id.clone()).collect();
+    let home_text = home.text();
+    let running = |_: &str| AppState::Running;
+    let token = plan.issue_token(&selection).expect("token");
+    let kept = execute(
+        &mut plan,
+        &token,
+        &selection,
+        &options(&home_text, &places, false, &running),
+    )
+    .expect("execute");
+    assert!(
+        kept.entries
+            .iter()
+            .all(|entry| entry.reason.as_deref() == Some("app-open")),
+        "{kept:#?}"
+    );
+    let mut plan =
+        chosen_plan(&found, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    let selection: Vec<String> = plan.candidates().iter().map(|c| c.id.clone()).collect();
+    let token = plan.issue_token(&selection).expect("token");
+    let moved = execute(
+        &mut plan,
+        &token,
+        &selection,
+        &options(&home_text, &places, false, &closed),
+    )
+    .expect("execute");
+    assert!(
+        moved.entries.iter().all(|entry| entry.result == "moved"),
+        "{moved:#?}"
+    );
+    assert!(home.root.join(format!("{profile}/Cookies")).exists());
+    assert!(home.root.join(format!("{profile}/Login Data")).exists());
+}
+
+#[test]
+fn a_trace_grant_never_opens_another_file_of_the_profile() {
+    let home = Home::new();
+    let profile = chrome_profile(host_os());
+    let cookies = home.write(&format!("{profile}/Cookies"), b"x");
+    let found = vec![base::Found {
+        rule: "privacy.chrome".to_string(),
+        path: cookies.clone(),
+        scope: cookies
+            .parent()
+            .expect("profile")
+            .parent()
+            .expect("data")
+            .to_path_buf(),
+        disposal: Disposal::Trash,
+        grant: Grant::Trace,
+        requires_closed: vec!["Google Chrome".to_string()],
+    }];
+    let places = places(&home);
+    let plan =
+        chosen_plan(&found, &home.env(), &places.exclusions, SystemTime::now()).expect("plan");
+    assert!(plan.candidates().is_empty());
 }

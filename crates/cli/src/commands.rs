@@ -1058,6 +1058,7 @@ fn sweep(context: &Context, args: &SweepArgs, json: bool) -> Result<Done, Failur
             base::find_installers(&folders)
         }
         SweepKind::Trash => base::find_trash(&context.env),
+        SweepKind::Traces => base::find_traces(&context.env, &bundled()?),
     };
     if interrupt.load(Ordering::SeqCst) {
         return Ok(Done {
