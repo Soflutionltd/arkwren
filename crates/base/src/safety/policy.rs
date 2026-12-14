@@ -248,6 +248,9 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
     if os == OsKind::Linux && sandboxed_home_is_sensitive(relative) {
         return true;
     }
+    if os == OsKind::Macos && container_home_is_sensitive(relative) {
+        return true;
+    }
     let common: &[&[&str]] = &[
         &[".ssh"],
         &[".gnupg"],
@@ -273,6 +276,9 @@ fn sensitive_relative(os: OsKind, relative: &[Vec<u8>]) -> bool {
         &[".config", "chromium"],
         &[".config", "microsoft-edge"],
         &[".config", "BraveSoftware"],
+        &[".config", "vivaldi"],
+        &[".config", "evolution"],
+        &[".local", "share", "evolution"],
         &[".config", "Exodus"],
         &[".local", "share", "keyrings"],
     ];
@@ -365,6 +371,32 @@ fn sandboxed_home_is_sensitive(relative: &[Vec<u8>]) -> bool {
         || sensitive_relative(OsKind::Linux, &as_config)
 }
 
+/// A sandboxed macOS app keeps its own home in
+/// `~/Library/Containers/<id>/Data/`. Its personal folders hold what the
+/// person saved from the app, and the protected places apply inside it too.
+fn container_home_is_sensitive(relative: &[Vec<u8>]) -> bool {
+    let [library, containers, _id, data, rest @ ..] = relative else {
+        return false;
+    };
+    let same =
+        |component: &Vec<u8>, name: &str| same_component(OsKind::Macos, component, name.as_bytes());
+    if !same(library, "Library") || !same(containers, "Containers") || !same(data, "Data") {
+        return false;
+    }
+    let personal: &[&[&str]] = &[
+        &["Documents"],
+        &["Desktop"],
+        &["Downloads"],
+        &["Pictures"],
+        &["Movies"],
+        &["Music"],
+    ];
+    personal
+        .iter()
+        .any(|parts| relative_prefix(OsKind::Macos, rest, parts))
+        || sensitive_relative(OsKind::Macos, rest)
+}
+
 /// Chromium user data directories hold cookies, passwords and history.
 /// Locations: chromium.googlesource.com, `docs/user_data_dir.md`.
 /// Only the folders Chromium names as caches may be cleaned inside them:
@@ -388,6 +420,9 @@ fn chromium_profile_outside_cache(os: OsKind, relative: &[Vec<u8>]) -> bool {
             ],
             &["Library", "Application Support", "Vivaldi"],
             &["Library", "Application Support", "Arc", "User Data"],
+            // Signal Desktop is built on Chromium: messages and keys sit next
+            // to the same cache folders.
+            &["Library", "Application Support", "Signal"],
         ],
         OsKind::Windows => &[
             &["AppData", "Local", "Google", "Chrome", "User Data"],
@@ -410,10 +445,11 @@ fn chromium_profile_outside_cache(os: OsKind, relative: &[Vec<u8>]) -> bool {
             &["AppData", "Local", "imput", "Helium", "User Data"],
             &["AppData", "Local", "Supermium", "User Data"],
             &["AppData", "Local", "Thorium", "User Data"],
+            &["AppData", "Roaming", "Signal"],
         ],
         // `~/.config/<browser>` is already refused as a whole above. Linux
-        // keeps Chromium caches in `~/.cache`.
-        OsKind::Linux => &[],
+        // keeps Chromium caches in `~/.cache`, Signal Desktop excepted.
+        OsKind::Linux => &[&[".config", "Signal"]],
     };
     const CACHES: &[&str] = &[
         "Cache",
