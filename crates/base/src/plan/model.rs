@@ -152,6 +152,12 @@ impl Plan {
     /// items, sizes, dates, contents and destinations give the same text.
     /// A later scan with the same fingerprint found exactly what was shown.
     pub fn fingerprint(&self) -> String {
+        self.fingerprint_with("")
+    }
+
+    /// The fingerprint, bound to choices made outside the plan that change
+    /// where the items go (such as the system trash or a folder).
+    pub fn fingerprint_with(&self, context: &str) -> String {
         let mut lines: Vec<String> = self
             .candidates
             .iter()
@@ -165,7 +171,7 @@ impl Plan {
                     .map(|identity| format!("{}:{}", identity.device, identity.index))
                     .unwrap_or_default();
                 format!(
-                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                     candidate.code(),
                     disposal_name(candidate.disposal),
                     candidate.bytes,
@@ -174,12 +180,17 @@ impl Plan {
                     u8::from(candidate.directory),
                     candidate.risk,
                     candidate.contents,
+                    u8::from(candidate.suggested),
+                    candidate.category,
+                    candidate.requires_closed.join(","),
                 )
             })
             .collect();
         lines.sort();
         let mut hasher = blake3::Hasher::new();
         hasher.update(b"plan-v1\0");
+        hasher.update(context.as_bytes());
+        hasher.update(&[0]);
         for line in &lines {
             hasher.update(line.as_bytes());
         }
