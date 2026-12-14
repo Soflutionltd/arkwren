@@ -9,6 +9,7 @@ mod git_index;
 mod installed;
 mod internal_files;
 mod pack_store;
+mod persistence;
 mod plan;
 mod processes;
 mod product;
@@ -43,6 +44,9 @@ pub use installed::{
     looks_like_bundle_id, orphans, parse_spotlight_date, presence, reset_files, spotlight_has,
 };
 pub use pack_store::{StoredPacks, store_pack, stored_packs, swap_packs};
+pub use persistence::{
+    PersistenceItem, Reach, Signing, load_seen, persistence_items, save_seen, signing_of,
+};
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,

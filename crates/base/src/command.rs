@@ -13,15 +13,23 @@ use std::time::{Duration, Instant};
 pub(crate) struct Ran {
     pub success: bool,
     pub stdout: Vec<u8>,
+    /// What it printed on its error output, cut at the same cap.
+    pub stderr: Vec<u8>,
     /// The program printed more than the cap.
     pub cut: bool,
 }
 
 /// The only programs this module starts. Each one only reads.
 #[cfg(not(test))]
-const PROGRAMS: &[&str] = &["/usr/bin/mdfind", "/usr/bin/mdls"];
+const PROGRAMS: &[&str] = &["/usr/bin/mdfind", "/usr/bin/mdls", "/usr/bin/codesign"];
 #[cfg(test)]
-const PROGRAMS: &[&str] = &["/usr/bin/mdfind", "/usr/bin/mdls", "/bin/cat", "/bin/sleep"];
+const PROGRAMS: &[&str] = &[
+    "/usr/bin/mdfind",
+    "/usr/bin/mdls",
+    "/usr/bin/codesign",
+    "/bin/cat",
+    "/bin/sleep",
+];
 
 pub(crate) fn run(
     program: &str,
@@ -49,7 +57,7 @@ pub(crate) fn run(
         .take()
         .ok_or_else(|| io::Error::other("no error pipe"))?;
     let out_reader = thread::spawn(move || drain(stdout, max_bytes));
-    let err_reader = thread::spawn(move || drain(stderr, 0));
+    let err_reader = thread::spawn(move || drain(stderr, max_bytes));
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -68,13 +76,14 @@ pub(crate) fn run(
     let (stdout, cut) = out_reader
         .join()
         .map_err(|_| io::Error::other("output reader stopped"))??;
-    err_reader
+    let (stderr, err_cut) = err_reader
         .join()
         .map_err(|_| io::Error::other("error reader stopped"))??;
     Ok(Ran {
         success: status.success(),
         stdout,
-        cut,
+        stderr,
+        cut: cut || err_cut,
     })
 }
 

@@ -477,6 +477,25 @@ achats, actions irréversibles.
   fausses alertes sur des dossiers d'apps saines (exigé en fin d'étape 5) ; joindre le texte de l'Elastic License au
   paquet Elastic lors de la livraison (étape 8).
 
+## Étape 5, sous-étape 5.6 : persistance (2026-12-14)
+
+- `base::persistence_items(os, racine, dossier personnel)`, lecture seule, testé sur un faux système.
+  macOS : agents et daemons launchd (système, administrateur, utilisateur) avec programme lancé et bibliothèques
+  injectées (`DYLD_INSERT_LIBRARIES`), éléments de connexion intégrés aux apps, plugins de tuile du Dock,
+  extensions de noyau, base des extensions système, plugins d'autorisation et d'annuaire, importeurs Spotlight,
+  générateurs QuickLook, scripts périodiques, scripts de démarrage historiques, règles emond, crochets de connexion
+  et de déconnexion, profils de shell. Linux : systemd, cron, autostart, profils de shell. Windows : dossiers de
+  démarrage (utilisateur et tous) et tâches planifiées.
+- Signature (macOS) par `codesign -dv` puis `codesign --verify --strict` : Apple, Developer ID (autorité et
+  équipe), ad hoc, non signé, signature cassée, ou inconnu (jamais lu comme signé). `codesign` ajouté à la liste des
+  programmes autorisés du lanceur, qui garde maintenant aussi la sortie d'erreur.
+- Nouveauté : les clés du dernier inventaire sont gardées dans un fichier interne, un élément absent de la liste
+  est nouveau.
+- Pas encore fait : base BTM (format binaire, demande les droits administrateur), extensions d'applications
+  (registre des plugins), bibliothèques « proxy » (analyse Mach-O), crontabs utilisateurs (droits administrateur) ;
+  Windows : clés Run, services et abonnements WMI (lecture du registre à ajouter dans `platform`). Commande
+  `arkwren security` à brancher avec le scan.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
