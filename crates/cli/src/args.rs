@@ -69,6 +69,19 @@ pub enum Request {
         #[command(subcommand)]
         action: MaintenanceAction,
     },
+    Uninstall {
+        /// Really remove the files. Without it, the command only simulates.
+        #[arg(long)]
+        apply: bool,
+        /// Confirm without a prompt.
+        #[arg(long, requires = "apply")]
+        yes: bool,
+    },
+    Completions {
+        /// The shell to write the completion script for.
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -454,6 +467,8 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("config", |command| command.about(help.config))
         .mut_subcommand("status", |command| command.about(help.status))
         .mut_subcommand("maintenance", |command| command.about(help.maintenance))
+        .mut_subcommand("uninstall", |command| command.about(help.uninstall))
+        .mut_subcommand("completions", |command| command.about(help.completions))
 }
 
 /// Headings and the usage line in the chosen language, at every level.

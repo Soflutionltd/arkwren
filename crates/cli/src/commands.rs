@@ -23,6 +23,7 @@ mod intel;
 mod maintenance;
 mod security;
 mod status;
+mod uninstall;
 
 pub const OK: u8 = 0;
 pub const ERROR: u8 = 1;
@@ -98,6 +99,8 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Security { .. } => "security",
         Request::Status(_) => "status",
         Request::Maintenance { .. } => "maintenance",
+        Request::Uninstall { .. } => "uninstall",
+        Request::Completions { .. } => "completions",
         Request::Config { .. } => "config",
     }
 }
@@ -120,6 +123,8 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Security { action } => security::security(context, action, json),
         Request::Status(args) => status::status(context, args, json),
         Request::Maintenance { action } => maintenance::maintenance(context, action, json),
+        Request::Uninstall { apply, yes } => uninstall::uninstall(context, *apply, *yes, json),
+        Request::Completions { shell } => completions(context, *shell),
         Request::Config { action } => config(context, action),
     };
     match outcome {
@@ -1077,6 +1082,22 @@ fn duplicates(context: &Context, args: &DuplicatesArgs, json: bool) -> Result<Do
         code: done.code,
         json: value,
         text,
+    })
+}
+
+fn completions(context: &Context, shell: clap_complete::Shell) -> Result<Done, Failure> {
+    let mut script = Vec::new();
+    clap_complete::generate(
+        shell,
+        &mut crate::args::localized(context.lang),
+        "arkwren",
+        &mut script,
+    );
+    let script = String::from_utf8(script).map_err(|error| Failure::Error(error.to_string()))?;
+    Ok(Done {
+        code: OK,
+        json: json!({ "shell": shell.to_string(), "script": script }),
+        text: vec![script.trim_end().to_string()],
     })
 }
 

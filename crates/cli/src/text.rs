@@ -113,6 +113,14 @@ impl Lang {
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
             ),
+            uninstall: self.pick(
+                "Remove the tool's own settings and caches; the journal is kept.",
+                "Retirer les réglages et caches de l'outil ; le journal est gardé.",
+            ),
+            completions: self.pick(
+                "Print the completion script for a shell.",
+                "Afficher le script de complétion pour un shell.",
+            ),
             maintenance: self.pick(
                 "Maintenance tasks: caches, databases, checks.",
                 "Tâches d'entretien : caches, bases de données, vérifications.",
@@ -870,6 +878,8 @@ pub struct HelpTexts {
     pub security: &'static str,
     pub status: &'static str,
     pub maintenance: &'static str,
+    pub uninstall: &'static str,
+    pub completions: &'static str,
     pub config: &'static str,
     pub json: &'static str,
     pub lang: &'static str,

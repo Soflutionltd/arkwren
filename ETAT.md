@@ -680,6 +680,17 @@ achats, actions irréversibles.
 - CI en ligne arrêtée le 2026-12-14 : GitHub refuse de lancer les tâches (paiement du compte en échec ou plafond
   de dépenses atteint). Toutes les vérifications passent en local ; à relancer une fois la facturation réglée.
 
+## Étape 5 bis, sous-étape 5b.5 : confort (2026-12-14)
+
+- `uninstall` : retire définitivement les réglages, exclusions, cartes de disque, paquets de règles et la liste des
+  éléments de démarrage déjà vus. Garde le journal (demandé par le plan), le coffre et la corbeille interne s'ils
+  contiennent quelque chose, la quarantaine, les copies d'entretien et le journal des réglages modifiés. Chaque
+  chemin est vérifié à l'intérieur des deux dossiers de l'outil ; un lien est refusé. Le fichier du programme
+  reste en place (son chemin est affiché) : l'installeur de l'étape 8 saura le retirer.
+- `completions` : scripts bash, zsh, fish, PowerShell et elvish par la crate `clap_complete` 4.6.12 (MIT ou
+  Apache-2.0). Syntaxe des scripts bash et zsh vérifiée (`bash -n`, `zsh -n`).
+- L'étape 5 bis est terminée. Mise à jour automatique : étape 8, comme prévu.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

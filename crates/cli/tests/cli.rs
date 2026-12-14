@@ -810,3 +810,31 @@ fn finder_metadata_needs_one_external_volume() {
     assert_eq!(code, 3, "{value}");
     jail.close().expect("close");
 }
+
+#[test]
+fn uninstall_simulates_by_default_and_completions_name_every_command() {
+    let jail = Jail::create().expect("jail");
+    let (code, value) = jail.json(&["config", "set", "language", "en"]);
+    assert_eq!(code, 0, "{value}");
+    let (code, value) = jail.json(&["uninstall"]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["simulated"], true);
+    let listed = value["remove"].as_array().expect("remove").len();
+    assert!(listed >= 1, "{value}");
+    let (code, value) = jail.json(&["uninstall", "--apply", "--yes"]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["removed"].as_array().map(Vec::len), Some(listed));
+    let (code, value) = jail.json(&["uninstall"]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["remove"].as_array().map(Vec::len), Some(0));
+    for shell in ["bash", "zsh", "fish", "powershell"] {
+        let (code, value) = jail.json(&["completions", shell]);
+        assert_eq!(code, 0, "{value}");
+        let script = value["script"].as_str().expect("script");
+        assert!(
+            script.contains("maintenance") && script.contains("uninstall"),
+            "{shell}"
+        );
+    }
+    jail.close().expect("close");
+}

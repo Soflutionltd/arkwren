@@ -24,6 +24,7 @@ mod rules;
 mod safety;
 mod settings;
 mod startup;
+mod uninstall;
 mod universal;
 mod verdict_cache;
 
@@ -101,6 +102,7 @@ pub use settings::{
     Settings, SettingsError, load_settings, places, process_environment, save_settings,
 };
 pub use startup::{StartupItem, startup_disable, startup_items};
+pub use uninstall::{Kept, UninstallPlan, uninstall, uninstall_plan};
 pub use universal::{IntelPart, Slice, fat_slices, intel_parts};
 pub use verdict_cache::{
     CachedVerdict, VERDICT_FORMAT, VerdictCache, load_verdicts, save_verdicts,

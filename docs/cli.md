@@ -189,6 +189,17 @@ the apps, which do it themselves.
   original go to the trash and the copy take its place. Simulated unless
   `--apply`.
 
+## Uninstall and completion
+
+- `uninstall [--apply] [--yes]`: removes the tool's own settings,
+  exclusions, saved disk maps, rule packs and list of seen startup items,
+  for good. Kept: the journal, the vault and folder trash (files that can
+  still be restored), the quarantine, the copies taken before a
+  maintenance task, and the log of changed settings. The program file
+  itself stays; its path is shown. Simulated unless `--apply`.
+- `completions bash|zsh|fish|powershell|elvish`: prints the completion
+  script for that shell.
+
 ## Maintenance
 
 - `maintenance list`: the tasks this system has. macOS: `quicklook-cache`

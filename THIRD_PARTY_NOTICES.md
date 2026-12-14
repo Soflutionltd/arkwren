@@ -94,6 +94,9 @@ SOFTWARE.
   running processes so that the files of an open app are kept.
 - clap 4.6.10 (with clap_derive), license MIT OR Apache-2.0. Reads the
   command line of the `arkwren` program and prints its help.
+- clap_complete 4.6.12, license MIT OR Apache-2.0. Writes the shell
+  completion scripts of the `completions` command. Copyright the clap
+  contributors. <https://github.com/clap-rs/clap>
 - ctrlc 3.5.4, license MIT OR Apache-2.0. Catches Ctrl+C so that a clean
   finishes the item in progress, records it, and stops before the next one.
 - serde_json 1.0.157, license MIT OR Apache-2.0. Prints the `--json` output

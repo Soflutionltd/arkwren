@@ -179,3 +179,45 @@ pub(crate) fn rotated_path(path: &Path) -> std::path::PathBuf {
     name.push(".1");
     path.with_file_name(name)
 }
+
+/// Removes one of the tool's own files or folders for good, when
+/// uninstalling. Refused outside `inside`, on a link, and on `inside`
+/// itself: only what the tool wrote under its own folders goes.
+pub(crate) fn remove_own(path: &Path, inside: &Path) -> io::Result<()> {
+    if path == inside || !path.starts_with(inside) {
+        return Err(io::Error::other(format!(
+            "{} is not inside {}",
+            path.display(),
+            inside.display()
+        )));
+    }
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if meta.file_type().is_symlink() {
+        return Err(io::Error::other(format!("{} is a link", path.display())));
+    }
+    if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    }
+}
+
+/// Removes a folder only when it is empty; a folder that still holds
+/// something is left, and that is not an error.
+pub(crate) fn remove_if_empty(folder: &Path) -> io::Result<()> {
+    match fs::read_dir(folder) {
+        Ok(mut entries) => {
+            if entries.next().is_none() {
+                fs::remove_dir(folder)
+            } else {
+                Ok(())
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
