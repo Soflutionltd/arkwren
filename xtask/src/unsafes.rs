@@ -9,9 +9,9 @@ pub fn scan_workspace(root: &Path) -> Result<(), String> {
     let mut inside = 0usize;
     walk(root, root, &keyword, &mut outside, &mut inside)?;
     let mut errors = Vec::new();
-    if inside != 2 {
+    if inside != 3 {
         errors.push(format!(
-            "crates/platform must contain exactly two {keyword} blocks, found {inside}"
+            "crates/platform must contain exactly three {keyword} blocks, found {inside}"
         ));
     }
     errors.extend(outside);
@@ -343,7 +343,7 @@ mod tests {
     }
 
     #[test]
-    fn the_workspace_has_two_blocks_in_platform() {
+    fn the_workspace_has_three_blocks_in_platform() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         scan_workspace(&root).expect("unsafe scan");
     }

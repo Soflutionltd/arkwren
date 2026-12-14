@@ -36,11 +36,13 @@ SOFTWARE.
 - winapi-util 0.1.11, license Unlicense OR MIT. Reads a Windows file identity
   (volume serial and file index) through a safe function. The `windows` crate
   is not a direct dependency.
-- windows-sys 0.101.0, license MIT OR Apache-2.0. One call,
-  `NtSetInformationFile` with `FileRenameInformation`, lives in the `platform`
-  crate. It renames an already opened file into an already opened directory
-  handle and does not replace an existing name. That crate is the only one
-  allowed to contain `unsafe`.
+- windows-sys 0.101.0, license MIT OR Apache-2.0. Used only in the
+  `platform` crate, the only one allowed to contain `unsafe`.
+  `NtSetInformationFile` with `FileRenameInformation` renames an already
+  opened file into an already opened directory handle and does not replace an
+  existing name. `SetEntriesInAclW` and `SetNamedSecurityInfoW` leave only the
+  current user on the access list of the receipt key and of the vault and
+  trash folders, without starting PowerShell.
 - rustix 1.1.6, license Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
   Unix move: open a directory without following links, then `renameat`.
 - objc2 0.6.5 and objc2-foundation 0.3.2, license MIT. macOS system trash.

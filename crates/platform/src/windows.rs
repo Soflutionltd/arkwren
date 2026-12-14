@@ -363,3 +363,113 @@ fn wide_name(name: &OsStr) -> io::Result<Vec<u16>> {
     }
     Ok(wide)
 }
+
+/// Leave only the current user on the access list of `path`, and stop
+/// inheriting entries from the parent.
+///
+/// A directory gets full control, inherited by the files and folders it will
+/// contain. A file gets read and write (which include synchronize and reading
+/// its own access list). The call does not depend on the environment and
+/// starts no other program.
+pub fn restrict_to_current_user(path: &Path, directory: bool) -> io::Result<()> {
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_INSUFFICIENT_BUFFER, GetLastError, HLOCAL, LocalFree,
+    };
+    use windows_sys::Win32::Security::Authorization::{
+        EXPLICIT_ACCESS_W, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
+        SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
+    };
+    use windows_sys::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, GetTokenInformation, NO_INHERITANCE,
+        PROTECTED_DACL_SECURITY_INFORMATION, SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY,
+        TOKEN_USER, TokenUser,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ALL_ACCESS, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    let os_error = |code: u32| io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(0));
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if wide.contains(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path holds a zero",
+        ));
+    }
+    wide.push(0);
+    let (rights, inheritance) = if directory {
+        (FILE_ALL_ACCESS, SUB_CONTAINERS_AND_OBJECTS_INHERIT)
+    } else {
+        (FILE_GENERIC_READ | FILE_GENERIC_WRITE, NO_INHERITANCE)
+    };
+
+    // SAFETY: OpenProcessToken writes one handle we own; it is closed before
+    // any return below. GetTokenInformation is called once to learn the size,
+    // then into a buffer of u64 words (aligned for TOKEN_USER) at least that
+    // large; the SID it points to lives inside that buffer, which outlives
+    // every use of the SID. SetEntriesInAclW reads one EXPLICIT_ACCESS_W that
+    // lives on this stack and writes one ACL pointer, freed with LocalFree
+    // after SetNamedSecurityInfoW, on success and on failure. `wide` is a
+    // null-terminated path owned by this function.
+    unsafe {
+        let mut token: HANDLE = ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut needed = 0u32;
+        GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut needed);
+        let first = GetLastError();
+        if first != ERROR_INSUFFICIENT_BUFFER || needed == 0 {
+            CloseHandle(token);
+            return Err(os_error(first));
+        }
+        let words = (needed as usize).div_ceil(size_of::<u64>());
+        let mut buffer = vec![0u64; words];
+        let read = GetTokenInformation(
+            token,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        );
+        let read_error = GetLastError();
+        CloseHandle(token);
+        if read == 0 {
+            return Err(os_error(read_error));
+        }
+        let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
+
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: rights,
+            grfAccessMode: SET_ACCESS,
+            grfInheritance: inheritance,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: ptr::null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_USER,
+                ptstrName: user.User.Sid.cast(),
+            },
+        };
+        let mut acl: *mut ACL = ptr::null_mut();
+        let built = SetEntriesInAclW(1, &entry, ptr::null(), &mut acl);
+        if built != 0 {
+            return Err(os_error(built));
+        }
+        let applied = SetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            acl,
+            ptr::null(),
+        );
+        LocalFree(acl as HLOCAL);
+        if applied != 0 {
+            return Err(os_error(applied));
+        }
+        Ok(())
+    }
+}
