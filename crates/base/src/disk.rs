@@ -375,8 +375,13 @@ fn rank(
                     .peek()
                     .is_some_and(|Reverse(least)| allocated > least.allocated))
     };
-    let into_largest = fits(&part.largest, wanted.largest);
-    let into_old = old && fits(&part.old, wanted.old);
+    // A second link already kept by this worker would take a place and be
+    // dropped at the merge, leaving the list one file short.
+    let has_link = |heap: &BinaryHeap<Reverse<Ranked>>| {
+        link.is_some() && heap.iter().any(|Reverse(kept)| kept.link == link)
+    };
+    let into_largest = fits(&part.largest, wanted.largest) && !has_link(&part.largest);
+    let into_old = old && fits(&part.old, wanted.old) && !has_link(&part.old);
     if !into_largest && !into_old {
         return;
     }
