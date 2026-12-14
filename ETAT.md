@@ -548,6 +548,17 @@ achats, actions irréversibles.
   réglages sûrs à changer par système (beaucoup demandent les droits administrateur ou sont réécrits par
   l'application ouverte) ; à proposer à Antoine avant de coder.
 
+## Étape 5, sous-étape 5.10 : second avis de Microsoft Defender (2026-12-14)
+
+- `base::defender_opinion(chemin)` (Windows) : `MpCmdRun.exe -Scan -ScanType 3 -File <chemin> -DisableRemediation`,
+  d'après la documentation Microsoft (learn.microsoft.com, page « Use the command line to manage Microsoft Defender
+  Antivirus », lue le 2026-12-14) : avec cette option, Defender ne touche pas le fichier. Code 0 = rien trouvé ;
+  code 2 = menace trouvée OU erreur d'analyse (Microsoft ne les distingue pas) : affiché comme tel, jamais comme une
+  détection certaine. Tout autre cas = avis indisponible, jamais « sain ».
+- Seul le chemin fixe `C:\Program Files\Windows Defender\MpCmdRun.exe` est autorisé dans le lanceur (pas les
+  dossiers versionnés de ProgramData). Microsoft indique que l'outil demande une invite administrateur : sans elle,
+  l'avis peut revenir « indisponible » ou « menace ou erreur » ; à vérifier sur un vrai Windows à l'étape 6.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

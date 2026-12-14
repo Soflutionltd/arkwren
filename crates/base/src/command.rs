@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 #[derive(Debug)]
 pub(crate) struct Ran {
     pub success: bool,
+    /// The exit code, when the program ended on its own.
+    pub code: Option<i32>,
     pub stdout: Vec<u8>,
     /// What it printed on its error output, cut at the same cap.
     pub stderr: Vec<u8>,
@@ -19,17 +21,28 @@ pub(crate) struct Ran {
     pub cut: bool,
 }
 
-/// The only programs this module starts. Each one only reads.
+/// The only programs this module starts. Each one only reads; Defender is
+/// always started with `-DisableRemediation`, so it acts on nothing.
 #[cfg(not(test))]
-const PROGRAMS: &[&str] = &["/usr/bin/mdfind", "/usr/bin/mdls", "/usr/bin/codesign"];
+const PROGRAMS: &[&str] = &[
+    "/usr/bin/mdfind",
+    "/usr/bin/mdls",
+    "/usr/bin/codesign",
+    DEFENDER,
+];
 #[cfg(test)]
 const PROGRAMS: &[&str] = &[
     "/usr/bin/mdfind",
     "/usr/bin/mdls",
     "/usr/bin/codesign",
+    DEFENDER,
     "/bin/cat",
     "/bin/sleep",
 ];
+
+/// Microsoft Defender's command-line tool, at the place every Windows 10
+/// and 11 has it.
+pub(crate) const DEFENDER: &str = r"C:\Program Files\Windows Defender\MpCmdRun.exe";
 
 pub(crate) fn run(
     program: &str,
@@ -81,6 +94,7 @@ pub(crate) fn run(
         .map_err(|_| io::Error::other("error reader stopped"))??;
     Ok(Ran {
         success: status.success(),
+        code: status.code(),
         stdout,
         stderr,
         cut: cut || err_cut,

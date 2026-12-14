@@ -1,6 +1,7 @@
 mod act;
 mod apps;
 mod command;
+mod defender;
 mod disk;
 mod disk_index;
 mod duplicates;
@@ -36,6 +37,7 @@ pub use disk_index::{
     save_index,
 };
 
+pub use defender::{DefenderOpinion, defender_opinion};
 pub use duplicates::{
     DUPLICATE_RULE, DuplicateFile, DuplicateGroup, DuplicateOptions, DuplicateProgress,
     DuplicateReport, DuplicateStage, PARTIAL_BYTES, duplicate_plan, find_duplicates,
