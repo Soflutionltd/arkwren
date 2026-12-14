@@ -47,7 +47,8 @@ pub struct Candidate {
     /// File name inside the trash directory or the vault. The directory itself
     /// is chosen at execution. Permanent deletion and a native tool have none.
     pub destination_name: Option<String>,
-    /// Digest of everything a folder holds, empty for a file: each entry's
+    /// BLAKE3 for a quarantine file, empty for other files.
+    /// Digest of everything a folder holds: each entry's
     /// place, kind, and for a file its size, date and number, for a link what
     /// it names. Anything added, removed or changed after the preview stops
     /// the action.

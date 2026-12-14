@@ -1085,6 +1085,15 @@ fn commit_copy(
         let _ = delete_tree(destination);
         return Place::Kept("changed".to_string());
     };
+    // An in-place edit may preserve the inode, length and timestamp even
+    // while the encrypted copy is being written. Recheck before renaming.
+    if candidate.disposal == Disposal::Quarantine
+        && !candidate.contents.is_empty()
+        && quarantine_sample(candidate).is_none()
+    {
+        let _ = delete_tree(destination);
+        return Place::Kept("changed".to_string());
+    }
     let leaving = leaving_name(&candidate.id);
     if move_tree(path, parent, leaving.as_ref(), expected).is_err() {
         let _ = delete_tree(destination);
@@ -1167,6 +1176,36 @@ fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) 
     }
 }
 
+/// Bounded, no-follow read for the quarantine plan and its final checks.
+pub(crate) fn quarantine_bytes(path: &Path, length: u64) -> Option<Vec<u8>> {
+    if length > crate::QUARANTINE_LIMIT {
+        return None;
+    }
+    let file = open_read(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(length + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 == length).then_some(bytes)
+}
+
+/// Only the exact bytes bound to a quarantine candidate may be rechecked
+/// by the scanner. No path or hash is accepted separately from the plan.
+pub fn quarantine_sample(candidate: &Candidate) -> Option<Vec<u8>> {
+    if candidate.disposal != Disposal::Quarantine || candidate.contents.is_empty() {
+        return None;
+    }
+    let path = Path::new(candidate.path.as_deref()?);
+    if still_the_same(path, candidate).is_some() {
+        return None;
+    }
+    let bytes = quarantine_bytes(path, candidate.bytes)?;
+    (blake3::hash(&bytes).to_hex().as_str() == candidate.contents
+        && still_the_same(path, candidate).is_none())
+    .then_some(bytes)
+}
+
 /// Read the file, seal it with the quarantine key, and write the sealed copy
 /// beside nothing else in the quarantine folder. The source stays: the copy
 /// path then records the sealed copy's hash and only after that removes the
@@ -1193,13 +1232,15 @@ fn seal_into(
     if !still_in_place(path, expected) {
         return Place::Kept("changed".to_string());
     }
-    let Ok(plain) = fs::read(path) else {
+    let Some(plain) = quarantine_bytes(path, snapshot.length) else {
         return Place::Kept("unreadable".to_string());
     };
     // The bytes read are the bytes that were shown: same object, same size,
     // same date after the read.
     let unchanged = file_identity(path).is_ok_and(|identity| identity == expected)
         && plain.len() as u64 == snapshot.length
+        && (candidate.contents.is_empty()
+            || blake3::hash(&plain).to_hex().as_str() == candidate.contents)
         && current_modified_ns(path).ok().flatten() == snapshot.modified_ns;
     if !unchanged {
         return Place::Kept("changed".to_string());
@@ -4404,6 +4445,75 @@ pub fn undo_setting(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn edit_while_sealing_does_not_remove_the_source() {
+        use super::*;
+        let folder = std::env::temp_dir().join(format!("arkwren-seal-{}", std::process::id()));
+        fs::create_dir(&folder).expect("temporary home");
+        let absolute = fs::canonicalize(&folder).expect("root");
+        let name = absolute.to_str().expect("path");
+        let home = name.strip_prefix(r"\\?\").unwrap_or(name);
+        let root = Path::new(home);
+        let path = root.join("sample");
+        let journal = root.join("journal");
+        let vault = root.join("sealed");
+        fs::write(&path, b"before").expect("sample");
+        let found = crate::Found {
+            rule: "threat.sample".into(),
+            path: path.clone(),
+            scope: root.to_owned(),
+            disposal: Disposal::Quarantine,
+            grant: crate::Grant::Chosen,
+            requires_closed: Vec::new(),
+            suggested: false,
+        };
+        let now = SystemTime::now();
+        let env = crate::EnvMap::from_pairs(&[("HOME", home)]);
+        let plan = crate::chosen_plan(&[found], &env, &root.join("excluded"), now).expect("plan");
+        let item = &plan.candidates()[0];
+        let before = snapshot(&path).expect("snapshot");
+        let store = Quarantine {
+            dir: &vault,
+            key: &[1; 32],
+        };
+        let options = ExecuteOptions {
+            simulate: false,
+            now,
+            home,
+            exclusions: &[],
+            trash_dir: root,
+            system_trash: false,
+            vault_dir: root,
+            journal_path: &journal,
+            permanent_confirmed: false,
+            retention: std::time::Duration::from_secs(86_400),
+            app_state: &|_| AppState::Unknown,
+            quarantine: Some(store),
+        };
+        prepare_journal(&journal, home).expect("journal");
+        let name = stored_relative_name(item).expect("name");
+        record_intention(item, &options, Some(&vault.join(name)), &before).expect("intention");
+        let copy = seal_into(
+            &path,
+            item,
+            &before,
+            store,
+            name,
+            item.identity.expect("identity"),
+        );
+        assert!(matches!(copy, Place::Copied(..)));
+        fs::write(&path, b"edited").expect("in-place edit");
+        let file = File::options().write(true).open(&path).expect("open");
+        file.set_modified(item.modified.expect("time"))
+            .expect("reset timestamp");
+        drop(file);
+        assert!(
+            matches!(settle(&path, item, &options, &before, copy), Place::Kept(reason) if reason == "changed")
+        );
+        assert_eq!(fs::read(&path).expect("kept"), b"edited");
+        assert!(!vault.join(name).exists());
+        fs::remove_dir_all(folder).expect("remove fixture");
+    }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     mod thinning {

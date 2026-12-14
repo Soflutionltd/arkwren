@@ -421,7 +421,13 @@ fn candidate(
             },
         )?
     } else if meta.is_file() {
-        (meta.len(), meta.modified().ok()?, String::new())
+        let contents = if item.disposal == Disposal::Quarantine {
+            let bytes = crate::act::quarantine_bytes(&item.path, meta.len())?;
+            blake3::hash(&bytes).to_hex().to_string()
+        } else {
+            String::new()
+        };
+        (meta.len(), meta.modified().ok()?, contents)
     } else {
         return None;
     };

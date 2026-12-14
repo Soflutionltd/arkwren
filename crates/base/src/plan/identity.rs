@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::plan::model::FileIdentity;
 
-pub(crate) fn file_identity(path: &Path) -> io::Result<FileIdentity> {
+pub fn file_identity(path: &Path) -> io::Result<FileIdentity> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

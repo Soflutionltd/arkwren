@@ -34,10 +34,10 @@ pub use act::{
     MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, ScheduleChange, SettingError,
     SettingRecord, SettingStore, ThinError, ThinReport, admin_maintenance_command,
     apply_scan_schedule, change_setting, clean_selection, compact_database, compactable_database,
-    erase_journal, execute, execute_until, history, maintenance_command, reconcile_journal,
-    reseal_journal, restore, restore_acknowledged, restore_quarantined, run_admin_maintenance,
-    run_quick_maintenance, scan_agent_file, scan_agent_label, scan_agent_text, scan_program,
-    set_scan_schedule, setting_changes, thin_app, undo_setting,
+    erase_journal, execute, execute_until, history, maintenance_command, quarantine_sample,
+    reconcile_journal, reseal_journal, restore, restore_acknowledged, restore_quarantined,
+    run_admin_maintenance, run_quick_maintenance, scan_agent_file, scan_agent_label,
+    scan_agent_text, scan_program, set_scan_schedule, setting_changes, thin_app, undo_setting,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
@@ -79,7 +79,7 @@ pub use persistence::{
 };
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
-    TokenError, scan_rules,
+    TokenError, file_identity, scan_rules,
 };
 pub use privacy::{
     PRIVACY_CHOICES, PrivacyChoice, PrivacySetting, privacy_choice, privacy_settings,
