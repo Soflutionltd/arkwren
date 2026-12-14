@@ -645,7 +645,12 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
     ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
         .map_err(|error| Failure::Error(error.to_string()))?;
     let show_progress = !json && std::io::stderr().is_terminal();
-    let measured = base::measure(&args.path, &interrupt, |progress| {
+    let wanted = base::MeasureOptions {
+        largest_files: args.files.unwrap_or(0),
+        old_files: if args.old.is_some() { args.top } else { 0 },
+        old_after: Duration::from_secs(u64::from(args.old.unwrap_or(365)) * 24 * 60 * 60),
+    };
+    let measured = base::measure_with(&args.path, &wanted, &interrupt, |progress| {
         if show_progress {
             eprint!(
                 "\r{}",
@@ -707,6 +712,56 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
     if usage.unreadable > 0 {
         text.push(lang.size_unreadable(usage.unreadable));
     }
+    if args.files.is_some() {
+        text.push(lang.size_largest_files().to_string());
+        text.extend(file_lines(lang, &usage.largest_files));
+    }
+    if let Some(days) = args.old {
+        text.push(lang.size_old_files(days));
+        text.extend(file_lines(lang, &usage.old_files));
+    }
+    let mut changes_json = Value::Null;
+    if args.save {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_err(|error| Failure::Error(error.to_string()))?
+            .as_secs();
+        let places = base::places(context.os, &context.env)
+            .map_err(|error| Failure::Error(error.to_string()))?;
+        let index = usage.index(now);
+        let previous = base::save_index(&places.indexes, &index).map_err(Failure::Error)?;
+        match previous {
+            None => text.push(lang.size_no_previous().to_string()),
+            Some(previous) => {
+                let changes = base::compare(&previous, &index, args.top);
+                text.push(lang.size_changes(&utc_minute(previous.taken_at)));
+                if changes.is_empty() {
+                    text.push(format!("  {}", lang.size_no_change()));
+                }
+                for change in &changes {
+                    let sign = if change.growth() >= 0 { "+" } else { "-" };
+                    let amount = u64::try_from(change.growth().unsigned_abs()).unwrap_or(u64::MAX);
+                    let path = if change.path.is_empty() {
+                        lang.size_root_label().to_string()
+                    } else {
+                        change.path.clone()
+                    };
+                    text.push(format!("  {sign}{:>10}  {path}", lang.size(amount)));
+                }
+                changes_json = json!({
+                    "since": previous.taken_at,
+                    "folders": changes
+                        .iter()
+                        .map(|change| json!({
+                            "path": change.path,
+                            "before": change.before,
+                            "after": change.after,
+                        }))
+                        .collect::<Vec<_>>(),
+                });
+            }
+        }
+    }
     Ok(Done {
         code: OK,
         json: json!({
@@ -729,9 +784,47 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
                     "files": folder.files,
                 }))
                 .collect::<Vec<_>>(),
+            "largestFiles": files_json(&usage.largest_files),
+            "oldFiles": files_json(&usage.old_files),
+            "changes": changes_json,
         }),
         text,
     })
+}
+
+fn file_lines(lang: Lang, files: &[base::FileFound]) -> Vec<String> {
+    files
+        .iter()
+        .map(|file| {
+            let modified = file
+                .modified
+                .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map_or_else(|| "?".to_string(), |at| utc_minute(at.as_secs()));
+            format!(
+                "  {:>10}  {modified}  {}",
+                lang.size(file.allocated),
+                file.path.display()
+            )
+        })
+        .collect()
+}
+
+fn files_json(files: &[base::FileFound]) -> Value {
+    Value::Array(
+        files
+            .iter()
+            .map(|file| {
+                json!({
+                    "path": file.path,
+                    "allocated": file.allocated,
+                    "modified": file
+                        .modified
+                        .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+                        .map(|at| at.as_secs()),
+                })
+            })
+            .collect(),
+    )
 }
 
 fn history(context: &Context, args: &HistoryArgs) -> Result<Done, Failure> {

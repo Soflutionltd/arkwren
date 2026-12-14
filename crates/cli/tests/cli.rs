@@ -452,4 +452,27 @@ fn size_measures_a_folder_and_touches_nothing() {
     let (missing, _) = jail.json(&["size", jail.path("absent").to_str().expect("utf-8")]);
     assert_eq!(missing, 1);
     assert!(fs::metadata(jail.path("measured/big/data.bin")).is_ok());
+
+    let (code, value) = jail.json(&[
+        "size",
+        measured_text,
+        "--files",
+        "1",
+        "--old",
+        "5",
+        "--save",
+    ]);
+    assert_eq!(code, 0);
+    assert_eq!(value["largestFiles"].as_array().expect("files").len(), 1);
+    assert_eq!(value["oldFiles"].as_array().expect("old").len(), 2);
+    assert!(value["changes"].is_null());
+    jail.write_old("measured/small/more.bin", &vec![2u8; 200_000])
+        .expect("more");
+    let (code, value) = jail.json(&["size", measured_text, "--save"]);
+    assert_eq!(code, 0);
+    let grown = value["changes"]["folders"].as_array().expect("changes");
+    assert!(
+        grown.iter().any(|change| change["path"] == "small"),
+        "{value}"
+    );
 }

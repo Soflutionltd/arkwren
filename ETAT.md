@@ -301,6 +301,24 @@ Mesures (Mac M2 Max, 2026-12-14, `gen_tree.py` graine 20261124 : 500 331 entrée
 - À refaire sur machine calme pour les chiffres absolus. Vitesse non mesurée sous Windows et Linux (totaux vérifiés par les tests en CI).
 - Limites : un fichier à plusieurs liens est compté dans le premier dossier où il est vu (comme `du`, mais l'ordre du parcours varie) ; sous Windows, l'identifiant de chaque fichier est gardé pendant le parcours (pas de nombre de liens fourni), environ 40 octets par fichier (estimé).
 
+## Étape 4, sous-étape 4.2 : carte, gros et vieux fichiers (2026-12-14)
+
+Antoine, le 2026-12-14 : « fais toutes les étapes, arrête de me demander, fonce jusqu'à la fin ». Les choix sont faits
+et notés ici ; restent soumis à son ordre exprès : signature réelle, publication, build de distribution, clés réelles,
+achats, actions irréversibles.
+
+- `base::measure_with` : en plus des totaux, les N plus gros fichiers et les N plus gros fichiers non modifiés depuis
+  une durée, gardés par chaque fil dans un tas borné puis fusionnés (un fichier à plusieurs liens n'apparaît qu'une
+  fois). Carte navigable : `root_folder`, `children(FolderId)`, `every_folder`, nombre de sous-dossiers.
+- Index : totaux par dossier seulement (aucun nom de fichier), `Places::indexes/<blake3 du chemin>.json`, le précédent
+  gardé en `.previous.json` ; `compare` donne les dossiers qui ont changé, plus gros écart d'abord, sans répéter les
+  sous-dossiers d'un dossier apparu ou disparu.
+- `arkwren size` : `--files N`, `--old JOURS`, `--save`.
+- Mesures (même arborescence, charge 145 à 155) : carte avec 100 gros et 100 vieux fichiers, médiane 3,59 s (3,13 à
+  3,97), 27 Mo ; avec `--save` (HOME simulé) 3,9 à 4,1 s, 57 Mo, index de 7,0 Mo pour 50 001 dossiers. Cible « 3 s et
+  250 Mo » : mémoire largement tenue ; temps à remesurer sur machine calme (dua faisait 3,2 s sous la même charge).
+- Limite : un chemin qui n'est pas de l'UTF-8 valide est écrit de façon approchée dans l'index.
+
 ## Idées notées pour plus tard
 
 - Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de

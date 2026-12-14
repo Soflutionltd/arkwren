@@ -6,7 +6,7 @@ arkwren clean   [--rule RULE]... [--item ITEM]... [--all] [--vault]
                 [--apply [--plan PLAN [--yes]]]
 arkwren restore ITEM [--origin PATH --destination PATH]
 arkwren history [--limit N]
-arkwren size    PATH [--top N]
+arkwren size    PATH [--top N] [--files N] [--old DAYS] [--save]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
 ```
@@ -55,6 +55,16 @@ no setting, journal or file is written. Symbolic links are not followed, a
 file with several hard links counts once, and a folder on another disk is
 named but not entered. APFS clones are counted in full and reported, since
 part of their space may be shared. Ctrl+C stops the measure (exit code 130).
+
+- `--files N` lists the N largest files; a file with several links is listed
+  once.
+- `--old DAYS` lists the largest files not modified for DAYS days (`--top`
+  of them).
+- `--save` writes the map of folder totals (no file names) to the data
+  folder, `indexes/<blake3 of the path>.json`, keeps the one it replaces as
+  `.previous.json`, and prints the folders whose size changed since then,
+  largest change first. A folder inside one that appeared or vanished is not
+  listed again.
 
 ## Settings
 
@@ -108,7 +118,10 @@ Fields by command:
 - `size`: `interrupted`, `path`, `allocated`, `files`, `folders`,
   `looseFiles`, `hardLinks`, `clones`, `cloneBytes`, `unreadable`,
   `otherDevices`, `subfolders` (every one, largest first, each with `path`,
-  `allocated`, `files`).
+  `allocated`, `files`), `largestFiles` and `oldFiles` (each with `path`,
+  `allocated`, `modified` in Unix seconds or null), `changes` (null without
+  `--save` or a previous map; else `since` and `folders`, each with `path`
+  under the measured folder, `before` and `after`).
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,

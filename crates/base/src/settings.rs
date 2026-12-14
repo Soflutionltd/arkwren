@@ -26,6 +26,8 @@ pub struct Places {
     /// The folder the system trash lives in: the FreeDesktop trash on Linux.
     /// macOS and Windows find their trash themselves.
     pub system_trash: PathBuf,
+    /// Saved disk maps, to compare two measures of a folder.
+    pub indexes: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +121,7 @@ pub fn places(os: OsKind, env: &EnvMap) -> Result<Places, PlacesError> {
         exclusions_file: settings_dir.join("exclusions.txt"),
         journal: data_dir.join("journal.jsonl"),
         vault: data_dir.join("vault"),
+        indexes: data_dir.join("indexes"),
         system_trash: system_trash.unwrap_or_else(|| folder_trash.clone()),
         folder_trash,
         data_dir,

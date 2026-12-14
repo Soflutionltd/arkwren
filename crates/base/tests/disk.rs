@@ -246,3 +246,86 @@ fn another_disk_inside_the_folder_is_not_entered() {
     assert_eq!(usage.files, 5);
     drop(mounted);
 }
+
+#[test]
+fn the_largest_and_the_old_files_are_kept() {
+    let scratch = tree();
+    let old = scratch.file("small/old.bin", 150_000);
+    let file = fs::File::options().write(true).open(&old).expect("open");
+    file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(400 * 86_400))
+        .expect("date");
+    drop(file);
+    fs::hard_link(
+        scratch.root.join("big/one.bin"),
+        scratch.root.join("small/one-again.bin"),
+    )
+    .expect("hard link");
+    let wanted = base::MeasureOptions {
+        largest_files: 3,
+        old_files: 5,
+        old_after: std::time::Duration::from_secs(365 * 86_400),
+    };
+    let usage = base::measure_with(&scratch.root, &wanted, &AtomicBool::new(false), |_| {})
+        .expect("measure");
+    let names: Vec<_> = usage
+        .largest_files
+        .iter()
+        .map(|file| file.path.file_name().expect("name").to_owned())
+        .collect();
+    // The second link of one.bin is not listed again.
+    assert_eq!(usage.largest_files.len(), 3);
+    assert!(names[0] == "one.bin" || names[0] == "one-again.bin");
+    assert_eq!(names[1], "two.bin");
+    assert_eq!(names[2], "old.bin");
+    assert_eq!(usage.old_files.len(), 1);
+    assert_eq!(usage.old_files[0].path, old);
+}
+
+#[test]
+fn the_map_can_be_walked_down() {
+    let scratch = tree();
+    let usage = measure(&scratch.root);
+    let root = usage.root_folder().expect("root");
+    assert_eq!(root.allocated, usage.allocated);
+    assert_eq!(root.subfolders, 3);
+    let big = usage.children(root.id).into_iter().next().expect("big");
+    assert_eq!(big.path, scratch.root.join("big"));
+    let deep = usage.children(big.id);
+    assert_eq!(deep.len(), 1);
+    assert_eq!(deep[0].path, scratch.root.join("big/deep"));
+    assert_eq!(deep[0].files, 1);
+    assert_eq!(usage.every_folder().count(), 5);
+}
+
+#[test]
+fn a_saved_index_shows_what_grew() {
+    let scratch = tree();
+    let indexes = Scratch::new();
+    let first = measure(&scratch.root).index(100);
+    assert_eq!(first.folders.len(), 5);
+    assert!(
+        base::save_index(&indexes.root, &first)
+            .expect("save")
+            .is_none()
+    );
+    scratch.file("small/grown.bin", 2_000_000);
+    fs::remove_dir_all(scratch.root.join("empty")).expect("remove");
+    let second = measure(&scratch.root).index(200);
+    let previous = base::save_index(&indexes.root, &second)
+        .expect("save")
+        .expect("previous");
+    assert_eq!(previous, first);
+    let changes = base::compare(&previous, &second, 10);
+    assert_eq!(changes[0].path, "");
+    assert_eq!(changes[1].path, "small");
+    assert!(changes[1].growth() >= 2_000_000);
+    assert!(
+        changes
+            .iter()
+            .any(|change| change.path == "empty" && change.after == 0)
+    );
+    assert_eq!(
+        base::load_index(&indexes.root, &scratch.root).expect("load"),
+        Some(second)
+    );
+}

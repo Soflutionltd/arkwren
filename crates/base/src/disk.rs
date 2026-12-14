@@ -13,13 +13,14 @@
 //! of folders. The one exception is Windows, which gives no link count: every
 //! file's identifier is kept to recognise a second link to it.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
 use std::collections::hash_map::Entry;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// Totals of one walk.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,15 +44,55 @@ pub struct DiskUsage {
     pub other_devices: Vec<PathBuf>,
     /// Allocated bytes of the non-folder entries directly in the root.
     pub loose_files: u64,
+    /// The largest files, largest first (`MeasureOptions::largest_files` at most).
+    pub largest_files: Vec<FileFound>,
+    /// The largest files not modified for `MeasureOptions::old_after`, largest first.
+    pub old_files: Vec<FileFound>,
     folder_table: Vec<Folder>,
 }
+
+/// What to keep besides the folder totals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeasureOptions {
+    /// How many of the largest files to keep.
+    pub largest_files: usize,
+    /// How many old files to keep, and how long unmodified a file must be to be old.
+    pub old_files: usize,
+    pub old_after: Duration,
+}
+
+impl Default for MeasureOptions {
+    fn default() -> Self {
+        Self {
+            largest_files: 0,
+            old_files: 0,
+            old_after: Duration::from_secs(365 * 24 * 60 * 60),
+        }
+    }
+}
+
+/// A file kept in the largest or old lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileFound {
+    pub path: PathBuf,
+    pub allocated: u64,
+    /// `None` when the system gave no modification date.
+    pub modified: Option<SystemTime>,
+}
+
+/// One folder of the map, by its index in the walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FolderId(usize);
 
 /// The total of one folder and everything under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderTotal {
+    pub id: FolderId,
     pub path: PathBuf,
     pub allocated: u64,
     pub files: u64,
+    /// Folders directly inside it.
+    pub subfolders: usize,
 }
 
 /// Progress, reported at most every `PROGRESS_EVERY`.
@@ -89,6 +130,8 @@ struct Folder {
     /// Own bytes first, then everything under it once the walk is over.
     allocated: u64,
     files: u64,
+    /// Folders directly inside it, counted when the walk is over.
+    subfolders: usize,
     seen: bool,
 }
 
@@ -109,6 +152,8 @@ struct Part {
     /// Files that may have other links, counted at the merge: first sight per worker.
     links: HashMap<(u64, u64), Linked>,
     hard_links: u64,
+    largest: BinaryHeap<Reverse<Ranked>>,
+    old: BinaryHeap<Reverse<Ranked>>,
 }
 
 #[derive(Clone, Copy)]
@@ -118,9 +163,38 @@ struct Linked {
     clone: bool,
 }
 
-/// Measures `root`. `cancelled` stops the walk; `progress` is called from this thread.
+/// A file in a top list; ordered by size, then path. `link` drops a second link at the merge.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Ranked {
+    allocated: u64,
+    path: PathBuf,
+    modified: Option<SystemTime>,
+    link: Option<(u64, u64)>,
+}
+
+/// What the workers share, read-only.
+#[derive(Clone, Copy)]
+struct Wanted {
+    root_device: Option<u64>,
+    largest: usize,
+    old: usize,
+    /// Files modified before this are old.
+    old_before: Option<SystemTime>,
+}
+
+/// Measures `root` and keeps folder totals only.
 pub fn measure(
     root: &Path,
+    cancelled: &AtomicBool,
+    progress: impl FnMut(DiskProgress),
+) -> Result<DiskUsage, DiskError> {
+    measure_with(root, &MeasureOptions::default(), cancelled, progress)
+}
+
+/// Measures `root`. `cancelled` stops the walk; `progress` is called from this thread.
+pub fn measure_with(
+    root: &Path,
+    wanted: &MeasureOptions,
     cancelled: &AtomicBool,
     mut progress: impl FnMut(DiskProgress),
 ) -> Result<DiskUsage, DiskError> {
@@ -134,6 +208,12 @@ pub fn measure(
     #[cfg(not(target_os = "macos"))]
     let options = dua_core::Options::default();
     let root_device = root_device(root)?;
+    let wanted = Wanted {
+        root_device,
+        largest: wanted.largest_files,
+        old: wanted.old_files,
+        old_before: SystemTime::now().checked_sub(wanted.old_after),
+    };
     let parts: Arc<Vec<Mutex<Part>>> =
         Arc::new((0..threads).map(|_| Mutex::new(Part::default())).collect());
     let seen = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
@@ -152,7 +232,7 @@ pub fn measure(
             let count = batch.len() as u64;
             for entry in batch {
                 match entry {
-                    Ok(entry) => add(&mut part, root_device, &entry),
+                    Ok(entry) => add(&mut part, &wanted, &entry),
                     Err(_) => part.unreadable += 1,
                 }
             }
@@ -189,7 +269,7 @@ pub fn measure(
     drop(walk);
     let parts = Arc::try_unwrap(parts)
         .map_err(|_| DiskError::Root("the walk is still running".to_string()))?;
-    let usage = merge(root, parts);
+    let usage = merge(root, parts, &wanted);
     if usage.root_seen {
         Ok(usage.usage)
     } else {
@@ -211,7 +291,8 @@ fn walk_threads() -> usize {
 }
 
 /// Counts one entry into the part of the worker that read it.
-fn add(part: &mut Part, root_device: Option<u64>, entry: &dua_core::Entry) {
+fn add(part: &mut Part, wanted: &Wanted, entry: &dua_core::Entry) {
+    let root_device = wanted.root_device;
     let Some(Ok(metadata)) = &entry.metadata else {
         part.unreadable += 1;
         return;
@@ -223,7 +304,18 @@ fn add(part: &mut Part, root_device: Option<u64>, entry: &dua_core::Entry) {
     let allocated = allocated_bytes(metadata);
     let parent = entry.parent_directory_id.map(dua_core::DirectoryId::index);
     let clone = clone_of_another(metadata);
-    if !is_folder && let Some(key) = link_key(metadata) {
+    let link = if is_folder { None } else { link_key(metadata) };
+    if !is_folder && entry.file_type.is_file() {
+        rank(
+            part,
+            wanted,
+            entry,
+            allocated,
+            metadata.modified().ok(),
+            link,
+        );
+    }
+    if let Some(key) = link {
         match part.links.entry(key) {
             Entry::Occupied(_) => part.hard_links += 1,
             Entry::Vacant(slot) => {
@@ -266,6 +358,68 @@ fn add(part: &mut Part, root_device: Option<u64>, entry: &dua_core::Entry) {
     }
 }
 
+/// Keeps the file if it is among the largest, or among the largest old ones.
+fn rank(
+    part: &mut Part,
+    wanted: &Wanted,
+    entry: &dua_core::Entry,
+    allocated: u64,
+    modified: Option<SystemTime>,
+    link: Option<(u64, u64)>,
+) {
+    let old = matches!((modified, wanted.old_before), (Some(at), Some(before)) if at < before);
+    let fits = |heap: &BinaryHeap<Reverse<Ranked>>, limit: usize| {
+        limit > 0
+            && (heap.len() < limit
+                || heap
+                    .peek()
+                    .is_some_and(|Reverse(least)| allocated > least.allocated))
+    };
+    let into_largest = fits(&part.largest, wanted.largest);
+    let into_old = old && fits(&part.old, wanted.old);
+    if !into_largest && !into_old {
+        return;
+    }
+    let ranked = Ranked {
+        allocated,
+        path: entry.path(),
+        modified,
+        link,
+    };
+    if into_old {
+        push_bounded(&mut part.old, ranked.clone(), wanted.old);
+    }
+    if into_largest {
+        push_bounded(&mut part.largest, ranked, wanted.largest);
+    }
+}
+
+fn push_bounded(heap: &mut BinaryHeap<Reverse<Ranked>>, item: Ranked, limit: usize) {
+    heap.push(Reverse(item));
+    while heap.len() > limit {
+        heap.pop();
+    }
+}
+
+/// The kept files of every worker, largest first, one line per file even with several links.
+fn top(heaps: Vec<BinaryHeap<Reverse<Ranked>>>, limit: usize) -> Vec<FileFound> {
+    let mut all: Vec<Ranked> = heaps
+        .into_iter()
+        .flat_map(|heap| heap.into_iter().map(|Reverse(item)| item))
+        .collect();
+    all.sort_by(|left, right| right.cmp(left));
+    let mut links = HashSet::new();
+    all.into_iter()
+        .filter(|item| item.link.is_none_or(|key| links.insert(key)))
+        .take(limit)
+        .map(|item| FileFound {
+            path: item.path,
+            allocated: item.allocated,
+            modified: item.modified,
+        })
+        .collect()
+}
+
 fn add_file(part: &mut Part, file: Linked) {
     part.files += 1;
     part.allocated += file.allocated;
@@ -289,8 +443,10 @@ struct Merged {
 }
 
 /// Joins the parts: a linked file counts once over all of them, then folder totals add up.
-fn merge(root: &Path, parts: Vec<Mutex<Part>>) -> Merged {
+fn merge(root: &Path, parts: Vec<Mutex<Part>>, wanted: &Wanted) -> Merged {
     let mut total = Part::default();
+    let mut largest = Vec::new();
+    let mut old = Vec::new();
     let mut links: HashMap<(u64, u64), Linked> = HashMap::new();
     let mut table: Vec<Folder> = Vec::new();
     for part in parts {
@@ -307,6 +463,8 @@ fn merge(root: &Path, parts: Vec<Mutex<Part>>) -> Merged {
         total.hard_links += part.hard_links;
         total.root_seen |= part.root_seen;
         total.other_devices.extend(part.other_devices);
+        largest.push(part.largest);
+        old.push(part.old);
         for (key, file) in part.links {
             match links.entry(key) {
                 Entry::Occupied(_) => total.hard_links += 1,
@@ -350,6 +508,8 @@ fn merge(root: &Path, parts: Vec<Mutex<Part>>) -> Merged {
             unreadable: total.unreadable,
             other_devices: total.other_devices,
             loose_files: total.loose_files,
+            largest_files: top(largest, wanted.largest),
+            old_files: top(old, wanted.old),
             folder_table: table,
         },
     }
@@ -371,6 +531,7 @@ fn sum_folders(table: &mut [Folder]) {
             let (allocated, files) = (table[index].allocated, table[index].files);
             table[parent].allocated += allocated;
             table[parent].files += files;
+            table[parent].subfolders += 1;
         }
     }
 }
@@ -401,19 +562,39 @@ fn same_device(entry: &dua_core::Entry, root_device: Option<u64>) -> bool {
 }
 
 impl DiskUsage {
+    /// The root folder, when the root is a folder.
+    #[must_use]
+    pub fn root_folder(&self) -> Option<FolderTotal> {
+        self.folder_table
+            .first()
+            .filter(|root| root.seen)
+            .map(|_| self.total_of(0))
+    }
+
     /// The folders directly under the root, largest first.
     #[must_use]
     pub fn subfolders(&self) -> Vec<FolderTotal> {
+        self.children(FolderId(0))
+    }
+
+    /// Every folder that was measured, in no order: what an index stores.
+    pub fn every_folder(&self) -> impl Iterator<Item = FolderTotal> + '_ {
+        self.folder_table
+            .iter()
+            .enumerate()
+            .filter(|(_, folder)| folder.seen)
+            .map(|(index, _)| self.total_of(index))
+    }
+
+    /// The folders directly inside `folder`, largest first.
+    #[must_use]
+    pub fn children(&self, folder: FolderId) -> Vec<FolderTotal> {
         let mut found: Vec<FolderTotal> = self
             .folder_table
             .iter()
             .enumerate()
-            .filter(|(_, folder)| folder.seen && folder.parent == Some(0))
-            .map(|(index, folder)| FolderTotal {
-                path: self.folder_path(index),
-                allocated: folder.allocated,
-                files: folder.files,
-            })
+            .filter(|(_, child)| child.seen && child.parent == Some(folder.0))
+            .map(|(index, _)| self.total_of(index))
             .collect();
         found.sort_by(|left, right| {
             right
@@ -422,6 +603,17 @@ impl DiskUsage {
                 .then_with(|| left.path.cmp(&right.path))
         });
         found
+    }
+
+    fn total_of(&self, index: usize) -> FolderTotal {
+        let folder = &self.folder_table[index];
+        FolderTotal {
+            id: FolderId(index),
+            path: self.folder_path(index),
+            allocated: folder.allocated,
+            files: folder.files,
+            subfolders: folder.subfolders,
+        }
     }
 
     fn folder_path(&self, index: usize) -> PathBuf {

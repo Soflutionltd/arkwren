@@ -105,6 +105,15 @@ pub struct SizeArgs {
     /// Only the largest folders.
     #[arg(long, default_value_t = 10)]
     pub top: usize,
+    /// Also list the largest files.
+    #[arg(long, value_name = "N")]
+    pub files: Option<usize>,
+    /// Also list the largest files not modified for this many days.
+    #[arg(long, value_name = "DAYS", value_parser = clap::value_parser!(u32).range(1..))]
+    pub old: Option<u32>,
+    /// Save the map of this folder and show what changed since the last one saved.
+    #[arg(long)]
+    pub save: bool,
 }
 
 #[derive(Debug, Subcommand)]

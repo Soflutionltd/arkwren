@@ -1,6 +1,7 @@
 mod act;
 mod apps;
 mod disk;
+mod disk_index;
 mod internal_files;
 mod plan;
 mod product;
@@ -14,7 +15,14 @@ pub use act::{
     restore_acknowledged,
 };
 pub use apps::{RunningApps, running_apps};
-pub use disk::{DiskError, DiskProgress, DiskUsage, FolderTotal, measure};
+pub use disk::{
+    DiskError, DiskProgress, DiskUsage, FileFound, FolderId, FolderTotal, MeasureOptions, measure,
+    measure_with,
+};
+pub use disk_index::{
+    DiskIndex, FolderChange, INDEX_FORMAT, IndexedFolder, compare, index_paths, load_index,
+    save_index,
+};
 
 pub use plan::{
     Candidate, Disposal, DisposalError, FileIdentity, Plan, ScanError, TokenError, scan_rules,

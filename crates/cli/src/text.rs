@@ -207,6 +207,42 @@ impl Lang {
         }
     }
 
+    pub fn size_largest_files(self) -> &'static str {
+        self.pick("Largest files:", "Plus gros fichiers :")
+    }
+
+    pub fn size_old_files(self, days: u32) -> String {
+        match self {
+            Self::En => format!("Largest files not modified for {days} days:"),
+            Self::Fr => format!("Plus gros fichiers non modifiés depuis {days} jours :"),
+        }
+    }
+
+    pub fn size_no_previous(self) -> &'static str {
+        self.pick(
+            "Map saved. The next --save will show what changed.",
+            "Carte enregistrée. Le prochain --save montrera ce qui a changé.",
+        )
+    }
+
+    pub fn size_changes(self, since: &str) -> String {
+        match self {
+            Self::En => format!("Changes since {since}:"),
+            Self::Fr => format!("Changements depuis le {since} :"),
+        }
+    }
+
+    pub fn size_no_change(self) -> &'static str {
+        self.pick(
+            "No folder changed size.",
+            "Aucun dossier n'a changé de taille.",
+        )
+    }
+
+    pub fn size_root_label(self) -> &'static str {
+        self.pick("(the folder itself)", "(le dossier lui-même)")
+    }
+
     pub fn size_interrupted(self) -> &'static str {
         self.pick(
             "Interrupted: the measure was stopped before the end.",
@@ -578,6 +614,18 @@ impl HelpTexts {
             ),
             "limit" => ("Only the last lines.", "Seulement les dernières lignes."),
             "path" => ("The folder to measure.", "Le dossier à mesurer."),
+            "files" => (
+                "Also list the N largest files.",
+                "Liste aussi les N plus gros fichiers.",
+            ),
+            "old" => (
+                "Also list the largest files not modified for DAYS days.",
+                "Liste aussi les plus gros fichiers non modifiés depuis DAYS jours.",
+            ),
+            "save" => (
+                "Save the map of this folder and show what changed since the last saved one.",
+                "Enregistre la carte de ce dossier et montre ce qui a changé depuis la dernière.",
+            ),
             "top" => (
                 "Only the largest folders (10 by default).",
                 "Seulement les plus gros dossiers (10 par défaut).",
