@@ -1,4 +1,5 @@
 mod act;
+mod apps;
 mod internal_files;
 mod plan;
 mod product;
@@ -11,6 +12,7 @@ pub use act::{
     erase_journal, execute, execute_until, history, reconcile_journal, reseal_journal, restore,
     restore_acknowledged,
 };
+pub use apps::{RunningApps, running_apps};
 
 pub use plan::{
     Candidate, Disposal, DisposalError, FileIdentity, Plan, ScanError, TokenError, scan_rules,

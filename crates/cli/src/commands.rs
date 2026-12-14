@@ -407,9 +407,13 @@ fn clean(context: &Context, args: &CleanArgs, json: bool) -> Result<Done, Failur
     } else {
         &loaded.places.folder_trash
     };
-    // Telling whether an app is open arrives with the rest of `base` (step 4):
-    // until then, items that need an app closed are kept.
-    let app_state = |_: &str| AppState::Unknown;
+    // A list that cannot be read leaves every app "unknown": items that need
+    // an app closed are then kept.
+    let running = base::running_apps();
+    let app_state = |name: &str| match &running {
+        Ok(running) => running.state(name),
+        Err(_) => AppState::Unknown,
+    };
     let mut options = ExecuteOptions {
         simulate: !args.apply,
         now: SystemTime::now(),

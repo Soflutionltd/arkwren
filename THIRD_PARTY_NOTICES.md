@@ -48,6 +48,8 @@ SOFTWARE.
 - objc2 0.6.5 and objc2-foundation 0.3.2, license MIT. macOS system trash.
   The call returns the destination URL, which is checked before the plan
   continues.
+- sysinfo 0.40.5, license MIT, with only its `system` feature. Lists the
+  running processes so that the files of an open app are kept.
 - clap 4.6.10 (with clap_derive), license MIT OR Apache-2.0. Reads the
   command line of the `arkwren` program and prints its help.
 - ctrlc 3.5.4, license MIT OR Apache-2.0. Catches Ctrl+C so that a clean
