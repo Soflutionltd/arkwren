@@ -9,8 +9,7 @@
   "preselected": false,
   "restorable": true,
   "roots": [
-    "${CACHE}/zen",
-    "${HOME}/.zen"
+    "${CACHE}/zen"
   ],
   "match": {
     "kind": "childSubdir",

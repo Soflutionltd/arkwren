@@ -1,6 +1,6 @@
 {
   "commit": "4fb0dbdc51f65362b966d327c781dd2a874e0f00",
-  "kept": 469,
+  "kept": 467,
   "skipped": [
     {
       "detail": "${APP_SUPPORT}/Bitwarden/Cache/Cache_Data: expanded scope is denied or sensitive",
@@ -191,6 +191,10 @@
       "id": "linux.app.claude"
     },
     {
+      "detail": "${HOME}/.zen: expanded scope is denied or sensitive",
+      "id": "linux.app.zen-browser"
+    },
+    {
       "detail": "${HOME}/.aws/cli/cache: expanded scope is denied or sensitive",
       "id": "linux.app.aws-cli"
     },
@@ -319,12 +323,28 @@
       "id": "linux.database.vivaldi"
     },
     {
+      "detail": "${CONFIG}/opera: expanded scope is denied or sensitive",
+      "id": "linux.database.opera"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.opera"
+    },
+    {
       "detail": "${CONFIG}/chromium: expanded scope is denied or sensitive",
       "id": "linux.database.chromium"
     },
     {
       "detail": "no usable root",
       "id": "linux.database.chromium"
+    },
+    {
+      "detail": "${CONFIG}/thorium: expanded scope is denied or sensitive",
+      "id": "linux.database.thorium"
+    },
+    {
+      "detail": "no usable root",
+      "id": "linux.database.thorium"
     },
     {
       "detail": "${HOME}/.mozilla/firefox: expanded scope is denied or sensitive",

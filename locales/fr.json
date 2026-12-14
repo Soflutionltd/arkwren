@@ -1031,10 +1031,6 @@
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Microsoft Teams"
   },
-  "linux.database.opera": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Opera"
-  },
   "linux.database.slack": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Slack"
@@ -1042,10 +1038,6 @@
   "linux.database.supermium": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Supermium"
-  },
-  "linux.database.thorium": {
-    "description": "Importée, non vérifiée. Rien n'est présélectionné.",
-    "name": "Thorium"
   },
   "linux.database.vs-code": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
