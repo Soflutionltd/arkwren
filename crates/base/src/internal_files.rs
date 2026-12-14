@@ -73,6 +73,14 @@ pub(crate) fn sync_containing_directory(path: &Path) -> io::Result<()> {
     sync_parent(path)
 }
 
+pub(crate) fn read_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 pub(crate) fn read_text(path: &Path) -> io::Result<String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text),
@@ -84,6 +92,11 @@ pub(crate) fn read_text(path: &Path) -> io::Result<String> {
 /// Replace `path` by writing a temporary file in the same directory, syncing
 /// it, then renaming. The previous file stays until the new one is in place.
 pub(crate) fn rewrite_atomically(path: &Path, text: &str) -> io::Result<()> {
+    rewrite_bytes_atomically(path, text.as_bytes())
+}
+
+/// Same as `rewrite_atomically`, for bytes that are not text.
+pub(crate) fn rewrite_bytes_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -94,7 +107,7 @@ pub(crate) fn rewrite_atomically(path: &Path, text: &str) -> io::Result<()> {
             .create(true)
             .truncate(true)
             .open(&temporary)?;
-        file.write_all(text.as_bytes())?;
+        file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
     })();

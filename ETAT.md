@@ -446,6 +446,20 @@ achats, actions irréversibles.
   mention à ajouter avec les données), et la consultation en ligne n'est pas codée. Elle restera désactivée par
   défaut et expliquée, car elle envoie l'empreinte des fichiers.
 
+## Étape 5, sous-étape 5.2 : paquet de règles, partie 1, mécanisme (2026-12-14)
+
+- Tri **règle par règle** : la licence vient de la métadonnée `license` de la règle, sinon de la licence du dépôt
+  quand tout le dépôt en a une seule. Licence absente, inconnue ou refusée (GPL, NC, SA, ND, propriétaire) : règle
+  exclue, avec sa raison dans le rapport. Paquet principal : MIT, CC0-1.0, CC-BY-4.0, DRL-1.1. Elastic-2.0 reconnue
+  mais réservée au paquet séparé. Un fichier qui ne compile plus une fois filtré est exclu en entier.
+- Lecture des règles par l'arbre syntaxique de yara-x-parser (copie inchangée).
+- Paquet : en-tête, manifeste JSON (version, empreinte SHA-256 des règles compilées, liste des règles avec source,
+  licence, auteur), règles compilées, signature Ed25519 (ed25519-dalek 3.0.0, BSD-3). Ouverture : signature, puis
+  empreinte, puis version ; plus ancien que celui en service : refusé. Le précédent est gardé, retour arrière
+  possible (seul cas où une version plus ancienne est acceptée, et toujours avec signature valide).
+- Clé de test fixe dans les tests seulement ; la vraie clé sera créée par Antoine et n'entre jamais dans le dépôt.
+- Reste pour la partie 2 : télécharger les vraies sources à un commit figé, rapport de licences en CI.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

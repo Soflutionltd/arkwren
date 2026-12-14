@@ -8,6 +8,7 @@ mod finders;
 mod git_index;
 mod installed;
 mod internal_files;
+mod pack_store;
 mod plan;
 mod processes;
 mod product;
@@ -41,6 +42,7 @@ pub use installed::{
     AppRefusal, InstalledApp, app_removal, apps_in, installed_apps, last_used, leftovers,
     looks_like_bundle_id, orphans, parse_spotlight_date, presence, reset_files, spotlight_has,
 };
+pub use pack_store::{StoredPacks, store_pack, stored_packs, swap_packs};
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
     TokenError, scan_rules,

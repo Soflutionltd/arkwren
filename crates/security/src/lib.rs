@@ -3,11 +3,17 @@
 mod archives;
 mod cache;
 mod engine;
+mod pack;
 
 pub use archives::{ArchiveLimits, Inside, Kind, Unread, kind_of, scan_archive};
 pub use cache::{Checked, KnownGood, scan_with_cache, sha256_of};
 
 pub use engine::{Detection, Engine, NotScanned, RuleSource, ScanLimits, Verdict, scan_files};
+pub use pack::{
+    ALLOWED_IN_MAIN_PACK, Excluded, LicenceOrigin, PACK_FORMAT, PackManifest, PackReport,
+    PackedRule, Selected, SourceFile, build_pack, install_pack, licence_id, load_pack, open_pack,
+    public_key, roll_back_pack, select_rules,
+};
 
 /// Product name, reached through this crate so the dependency on `base` is real.
 pub fn linked_product_name() -> &'static str {

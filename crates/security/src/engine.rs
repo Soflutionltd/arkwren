@@ -14,6 +14,12 @@ pub struct Engine {
     rules: yara_x::Rules,
 }
 
+impl std::fmt::Debug for Engine {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Engine")
+    }
+}
+
 /// One source of rules: its namespace and its text.
 pub struct RuleSource<'a> {
     pub namespace: &'a str,
