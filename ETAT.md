@@ -1,6 +1,6 @@
 # État
 
-Étape en cours : 3 (ligne de commande), plan à présenter. L'étape 2 est validée par Antoine le 2026-12-14.
+Étape en cours : 3 (ligne de commande), codée, CI à confirmer. Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
 
 ## Décisions
 
@@ -218,9 +218,42 @@ Preuves sur macOS : `cargo fmt`, `clippy`, 144 tests, les quatre `xtask` et `car
 
 CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de base de données de Vivaldi visait le profil désormais protégé, corrigé par `c15a77e`). Le run `49216630215` (`c15a77e`) est vert sur Ubuntu, macOS et Windows.
 
+## Étape 3, ligne de commande (2026-12-14)
+
+| Morceau | Commit |
+|---|---|
+| Lieux du programme et réglages | `249911b` |
+| Historique, arrêt entre deux éléments, ligne « restored » | `f485ced` |
+| Noms des règles en anglais et en français | `1f087b7` |
+| Code stable d'un élément et empreinte du plan | `b54f64c` |
+| Programme `arkwren` : scan, clean, restore, history, rules, config | `9378383` |
+| `--lang` lu avant l'aide | `36114a0` |
+| Tests de bout en bout dans un HOME simulé | `53f9be7` |
+| Documentation (`docs/cli.md`) | `9055c28` |
+
+- clap 4.6.10, ctrlc 3.5.4, serde_json : MIT OR Apache-2.0, notés dans `THIRD_PARTY_NOTICES.md`.
+- L'identifiant d'un élément changeant à chaque analyse (un reçu par action), la ligne de commande s'appuie sur
+  un code stable (règle + chemin) et sur une empreinte du plan (éléments, tailles, dates, identités, destination).
+  `clean --plan` refuse si l'empreinte a changé depuis l'affichage.
+- Confirmation dans un terminal : taper les six premiers caractères de l'empreinte. Sans terminal :
+  `--apply --plan <12 caractères> --yes`. Réponse vide, fermée ou autre : annulé, code 3.
+- Ctrl+C essayé à la main sur 3 000 fichiers dans un HOME simulé : code 130, trois éléments déplacés et notés,
+  2 997 intacts. Pas de test automatique (envoi d'un signal propre à chaque système).
+- Limite connue : les règles des catégories app, browser, gaming et steam restent toujours gardées
+  (« app-unknown ») tant que la détection des apps ouvertes n'existe pas (étape 4). La ligne de commande ne
+  nettoie donc aujourd'hui que les caches système, GPU, développeur sans app à fermer, etc.
+- Preuves sur macOS : `cargo fmt`, `clippy` (macOS et cible Linux), tous les tests, les quatre `xtask` et
+  `cargo deny` passent.
+
+## Idées notées pour plus tard
+
+- Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de
+  menus. Notre propre dessin et nos propres textes (rien de CleanMyMac), seuil réglable, chiffre réel de
+  l'espace libre, bouton « Ignorer » respecté (pas de relance avant le prochain franchissement du seuil).
+
 ## Prochaine action
 
-Étape 2 validée par Antoine le 2026-12-14, après deux relectures indépendantes (CI `49216630215` verte). Étape 3 : présenter le plan court et attendre son accord avant d'écrire du code. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
+Étape 3 : confirmer la CI sur les trois systèmes, puis présenter le bilan à Antoine. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
 
 ## Vérifier
 
