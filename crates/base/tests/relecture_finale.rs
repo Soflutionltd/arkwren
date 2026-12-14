@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "macos")]
+use base::restore;
 use base::{
     Action, AppState, Disposal, EnvMap, Evidence, ExecuteOptions, Match, OsKind, Rule, execute,
-    host_os, restore, scan_rules, user_environment,
+    host_os, scan_rules, user_environment,
 };
 
 struct Jail {
