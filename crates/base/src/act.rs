@@ -575,14 +575,14 @@ fn still_the_same(path: &Path, candidate: &Candidate) -> Option<String> {
         return Some("changed".to_string());
     }
     if candidate.directory {
-        let (bytes, newest, devices) = match survey(path) {
+        let (bytes, newest, devices, links) = match survey(path) {
             Ok(survey) => survey,
             Err(SurveyStop::Keep) => return Some("nested-mount".to_string()),
         };
         if nested_mount_blocks(&devices) {
             return Some("nested-mount".to_string());
         }
-        if bytes != candidate.bytes || newest != candidate.modified {
+        if bytes != candidate.bytes || newest != candidate.modified || links != candidate.links {
             return Some("changed".to_string());
         }
     } else {
@@ -607,8 +607,11 @@ enum SurveyStop {
     Keep,
 }
 
-fn survey(path: &Path) -> Result<(u64, Option<SystemTime>, Vec<u64>), SurveyStop> {
+type Survey = (u64, Option<SystemTime>, Vec<u64>, String);
+
+fn survey(path: &Path) -> Result<Survey, SurveyStop> {
     let mut bytes = 0u64;
+    let mut links = Vec::new();
     let mut newest = None;
     let mut devices = Vec::new();
     let mut seen = 0u64;
@@ -631,13 +634,26 @@ fn survey(path: &Path) -> Result<(u64, Option<SystemTime>, Vec<u64>), SurveyStop
             }
             let child = entry.path();
             let meta = fs::symlink_metadata(&child).map_err(|_| SurveyStop::Keep)?;
-            if meta.file_type().is_symlink() {
+            // A rename carries a link as it is, without following it. Windows
+            // links and junctions stay refused.
+            if meta.file_type().is_symlink() && cfg!(windows) {
                 return Err(SurveyStop::Keep);
             }
             let Some(device) = device_of(&child, &meta) else {
                 return Err(SurveyStop::Keep);
             };
             devices.push(device);
+            if meta.file_type().is_symlink() {
+                // Counted like the scan counts it: structure, no size, no date,
+                // and the digest of where it sits and what it names.
+                let place = child.strip_prefix(path).map_err(|_| SurveyStop::Keep)?;
+                let target = fs::read_link(&child).map_err(|_| SurveyStop::Keep)?;
+                links.push((
+                    place.as_os_str().as_encoded_bytes().to_vec(),
+                    target.as_os_str().as_encoded_bytes().to_vec(),
+                ));
+                continue;
+            }
             if meta.is_dir() {
                 stack.push(child);
             } else if meta.is_file() {
@@ -652,7 +668,7 @@ fn survey(path: &Path) -> Result<(u64, Option<SystemTime>, Vec<u64>), SurveyStop
             }
         }
     }
-    Ok((bytes, newest, devices))
+    Ok((bytes, newest, devices, crate::plan::links_digest(links)))
 }
 
 struct Snapshot {
@@ -701,6 +717,12 @@ fn place(
         return Place::Kept("changed".to_string());
     };
     if candidate.disposal == Disposal::Permanent {
+        // Only a rename may carry a link. Deleting walks the tree.
+        match holds_link(path) {
+            Ok(false) => {}
+            Ok(true) => return Place::Kept("symlink".to_string()),
+            Err(_) => return Place::Kept("unreadable".to_string()),
+        }
         return match delete_tree(path) {
             Ok(()) => Place::Deleted,
             Err(_) => Place::Kept("delete-failed".to_string()),
@@ -2141,10 +2163,30 @@ fn content_hash(path: &Path) -> io::Result<Option<String>> {
     Ok(Some(hasher.finalize().to_hex().to_string()))
 }
 
+fn holds_link(path: &Path) -> io::Result<bool> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Ok(true);
+    }
+    if meta.is_dir() {
+        for entry in fs::read_dir(path)? {
+            if holds_link(&entry?.path())? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 fn hash_path(path: &Path, relative: &Path, hasher: &mut blake3::Hasher) -> io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "symlink"));
+        // A link carried inside a folder counts by its target text, never by
+        // what it points to. The marker keeps it apart from a file's bytes.
+        hasher.update(relative.to_string_lossy().as_bytes());
+        hasher.update(&[1]);
+        hasher.update(fs::read_link(path)?.as_os_str().as_encoded_bytes());
+        return Ok(());
     }
     if meta.is_dir() {
         let mut names = Vec::new();

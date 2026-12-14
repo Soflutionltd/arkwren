@@ -596,7 +596,14 @@ fn a_directory_moves_and_a_symlink_inside_keeps_it() {
         &options(&fixture, false, now, false, &closed),
     )
     .expect("linked");
-    assert_eq!(report.entries[0].reason.as_deref(), Some("nested-mount"));
+    // A link added after the preview is content nobody saw: the folder stays.
+    // Windows refuses any link inside a folder before comparing.
+    let expected = if cfg!(windows) {
+        "nested-mount"
+    } else {
+        "changed"
+    };
+    assert_eq!(report.entries[0].reason.as_deref(), Some(expected));
     assert!(
         fixture
             .jail

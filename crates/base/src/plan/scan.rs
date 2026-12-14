@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::plan::identity::file_identity;
-use crate::plan::model::{Candidate, Disposal, Plan, candidate_id};
+use crate::plan::model::{Candidate, Disposal, Plan, candidate_id, links_digest};
 use crate::rules::{Action, Match, Rule};
 use crate::safety::logical::{OsKind, host_os, parse, same_path, strictly_inside};
 use crate::safety::{
@@ -362,7 +362,7 @@ fn accept(
         return None;
     }
     let meta = fs::symlink_metadata(file).ok()?;
-    let (bytes, modified) = if meta.is_dir() {
+    let (bytes, modified, links) = if meta.is_dir() {
         survey_directory(
             file,
             scope,
@@ -377,7 +377,7 @@ fn accept(
         if !old_enough(modified, ctx.now, min_age_days) {
             return None;
         }
-        (meta.len(), modified)
+        (meta.len(), modified, String::new())
     } else {
         return None;
     };
@@ -398,6 +398,7 @@ fn accept(
         requires_closed: rule.requires_closed.clone(),
         directory: meta.is_dir(),
         destination_name: None,
+        links,
     })
 }
 
@@ -409,8 +410,9 @@ fn survey_directory(
     os: OsKind,
     now: SystemTime,
     min_age_days: u32,
-) -> Option<(u64, SystemTime)> {
+) -> Option<(u64, SystemTime, String)> {
     let mut bytes = 0u64;
+    let mut links = Vec::new();
     let mut newest = None;
     let mut files = 0usize;
     let mut pending = vec![directory.to_path_buf()];
@@ -418,14 +420,32 @@ fn survey_directory(
     while let Some(current) = pending.pop() {
         for entry in entries(current.to_str()?) {
             seen += 1;
-            if seen > WALK_LIMIT || link_or_cloud(&entry) {
+            if seen > WALK_LIMIT {
                 return None;
             }
             let text = entry.to_str()?;
-            if !path_allowed(text, home, &[scope], exclusions, os) {
+            let meta = fs::symlink_metadata(&entry).ok()?;
+            // A link inside the folder moves with it, unfollowed. Only a
+            // rename may carry it: a copy or a deletion refuses it later.
+            // Windows links and junctions, and cloud files, stay refused.
+            let carried_link = meta.file_type().is_symlink() && cfg!(unix);
+            if carried_link {
+                // Like a folder, a link is structure: its size and date do
+                // not count.
+                if !link_entry_allowed(text, home, scope, exclusions, os) {
+                    return None;
+                }
+                let place = entry.strip_prefix(directory).ok()?;
+                let target = fs::read_link(&entry).ok()?;
+                links.push((
+                    place.as_os_str().as_encoded_bytes().to_vec(),
+                    target.as_os_str().as_encoded_bytes().to_vec(),
+                ));
+                continue;
+            }
+            if link_or_cloud(&entry) || !path_allowed(text, home, &[scope], exclusions, os) {
                 return None;
             }
-            let meta = fs::symlink_metadata(&entry).ok()?;
             if meta.is_dir() {
                 pending.push(entry);
                 continue;
@@ -446,7 +466,7 @@ fn survey_directory(
     if files == 0 || !old_enough(modified, now, min_age_days) {
         return None;
     }
-    Some((bytes, modified))
+    Some((bytes, modified, links_digest(links)))
 }
 
 fn usable_directory(path: &str) -> bool {
@@ -489,6 +509,26 @@ fn path_allowed(path: &str, home: &str, scopes: &[&str], exclusions: &[&str], os
     .allowed()
 }
 
+/// The link itself is checked by name (scope, exclusions, protected places).
+/// Its target is not: it is never opened.
+fn link_entry_allowed(
+    path: &str,
+    home: &str,
+    scope: &str,
+    exclusions: &[&str],
+    os: OsKind,
+) -> bool {
+    review_path(&PathReview {
+        os,
+        home,
+        scopes: &[scope],
+        exclusions,
+        path,
+        facts: &FsFacts::same_disk(),
+    })
+    .allowed()
+}
+
 fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
     Candidate {
         id: candidate_id(&rule.id, tool),
@@ -506,6 +546,7 @@ fn native_candidate(rule: &Rule, tool: &str) -> Candidate {
         requires_closed: Vec::new(),
         directory: false,
         destination_name: None,
+        links: String::new(),
     }
 }
 

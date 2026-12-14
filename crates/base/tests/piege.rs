@@ -2420,3 +2420,70 @@ fn p08_les_vrais_caches_restent_nettoyables() {
         .collect();
     assert!(refused.is_empty(), "{refused:#?}");
 }
+
+#[cfg(unix)]
+fn framework_with_link(fixture: &Fixture) -> PathBuf {
+    let project = fixture.file.parent().unwrap().join("Project");
+    let versions = project.join("Build/X.framework/Versions");
+    fs::create_dir_all(versions.join("A")).unwrap();
+    let binary = versions.join("A/X");
+    fs::write(&binary, b"bin").unwrap();
+    make_old(&binary);
+    std::os::unix::fs::symlink("A", versions.join("Current")).unwrap();
+    project
+}
+
+#[cfg(unix)]
+fn folder_candidate(plan: &base::Plan) -> String {
+    plan.candidates()
+        .iter()
+        .find(|candidate| candidate.directory)
+        .unwrap()
+        .id
+        .clone()
+}
+
+#[cfg(unix)]
+#[test]
+fn p12_un_dossier_avec_un_lien_interne_est_propose() {
+    let fixture = prepare("a.txt");
+    framework_with_link(&fixture);
+    let plan = scan_plan(&fixture);
+    assert_eq!(plan.candidates().len(), 2, "{:?}", plan.candidates());
+}
+
+#[cfg(unix)]
+#[test]
+fn p12_le_lien_part_et_revient_tel_quel() {
+    let fixture = prepare("a.txt");
+    let project = framework_with_link(&fixture);
+    let link = project.join("Build/X.framework/Versions/Current");
+    let mut plan = scan_plan(&fixture);
+    let id = folder_candidate(&plan);
+    let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
+    let options = options(&fixture, false, SystemTime::now(), &closed);
+    let report = execute(&mut plan, &token, std::slice::from_ref(&id), &options).unwrap();
+    assert_eq!(report.entries[0].result, "moved", "{:?}", report.entries[0]);
+    assert!(!project.exists());
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored", "{restored:?}");
+    assert_eq!(fs::read_link(&link).unwrap(), PathBuf::from("A"));
+    assert_eq!(fs::read(link.join("X")).unwrap(), b"bin");
+}
+
+#[cfg(unix)]
+#[test]
+fn p12_la_suppression_definitive_garde_un_dossier_avec_un_lien() {
+    let fixture = prepare("a.txt");
+    let project = framework_with_link(&fixture);
+    let mut plan = scan_plan(&fixture);
+    let id = folder_candidate(&plan);
+    plan.set_disposal(&id, Disposal::Permanent).unwrap();
+    let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
+    let mut options = options(&fixture, false, SystemTime::now(), &closed);
+    options.permanent_confirmed = true;
+    let report = execute(&mut plan, &token, std::slice::from_ref(&id), &options).unwrap();
+    assert_eq!(report.entries[0].result, "kept", "{:?}", report.entries[0]);
+    assert_eq!(report.entries[0].reason.as_deref(), Some("symlink"));
+    assert!(project.join("Build/X.framework/Versions/A/X").is_file());
+}

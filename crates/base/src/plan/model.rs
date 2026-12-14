@@ -40,6 +40,26 @@ pub struct Candidate {
     /// File name inside the trash directory or the vault. The directory itself
     /// is chosen at execution. Permanent deletion and a native tool have none.
     pub destination_name: Option<String>,
+    /// Digest of the links a folder holds (where each sits, what it names),
+    /// empty when it holds none. A link added, removed or retargeted after
+    /// the preview stops the action.
+    pub links: String,
+}
+
+/// Same digest for the scan and for the check before acting.
+pub(crate) fn links_digest(mut links: Vec<(Vec<u8>, Vec<u8>)>) -> String {
+    if links.is_empty() {
+        return String::new();
+    }
+    links.sort();
+    let mut hasher = blake3::Hasher::new();
+    for (place, target) in links {
+        hasher.update(&(place.len() as u64).to_le_bytes());
+        hasher.update(&place);
+        hasher.update(&(target.len() as u64).to_le_bytes());
+        hasher.update(&target);
+    }
+    hasher.finalize().to_hex().to_string()
 }
 
 /// A cleanup plan. The candidate list is readable and not replaceable.
@@ -239,7 +259,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             None => String::new(),
         };
         let line = format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
             candidate.rule,
             candidate.risk,
@@ -253,6 +273,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             candidate.requires_closed.join(","),
             u8::from(candidate.directory),
             candidate.destination_name.as_deref().unwrap_or(""),
+            candidate.links,
         );
         encoded.extend(line.as_bytes());
     }
