@@ -6,6 +6,7 @@ members = [
     "crates/security",
     "crates/service",
     "crates/cli",
+    "crates/ui",
     "crates/app/src-tauri",
     "xtask",
 ]

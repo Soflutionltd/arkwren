@@ -100,8 +100,8 @@ pub use safety::{
     rule_root_template, user_environment, windows_cloud_attributes,
 };
 pub use service_files::{
-    ScheduledReport, load_scheduled_report, prepare_socket_place, save_scheduled_report,
-    set_socket_access,
+    ScheduledReport, analyse_and_report, load_scheduled_report, prepare_socket_place,
+    save_scheduled_report, set_socket_access,
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,

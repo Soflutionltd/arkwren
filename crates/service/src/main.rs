@@ -34,24 +34,7 @@ fn setup() -> Result<Setup, String> {
 
 fn scan() -> Result<(), String> {
     let setup = setup()?;
-    let rules = base::bundled_rules()?;
-    let now = SystemTime::now();
-    let plan = base::scan_rules(&rules, &setup.env, &setup.places.exclusions_file, now)
-        .map_err(|error| format!("{error:?}"))?;
-    let items = u64::try_from(plan.candidates().len()).map_err(|error| error.to_string())?;
-    let bytes = plan
-        .candidates()
-        .iter()
-        .map(|candidate| candidate.bytes)
-        .sum();
-    base::save_scheduled_report(
-        &setup.places,
-        &base::ScheduledReport {
-            at: now,
-            items,
-            bytes,
-        },
-    )
+    base::analyse_and_report(&setup.env, &setup.places, SystemTime::now()).map(|_| ())
 }
 
 #[cfg(feature = "dev")]

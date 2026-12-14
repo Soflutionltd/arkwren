@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::internal_files;
 use crate::settings::Places;
+use crate::{EnvMap, bundled_rules, scan_rules};
 
 /// What a scheduled scan found. It never acts on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,29 @@ struct Stored {
 
 fn report_file(places: &Places) -> PathBuf {
     places.data_dir.join("scheduled-report.json")
+}
+
+/// Counts what the bundled rules find, saves that as the last analysis and
+/// removes nothing. The scheduled scan and the home screen both use it.
+pub fn analyse_and_report(
+    env: &EnvMap,
+    places: &Places,
+    now: SystemTime,
+) -> Result<ScheduledReport, String> {
+    let rules = bundled_rules()?;
+    let plan = scan_rules(&rules, env, &places.exclusions_file, now)
+        .map_err(|error| format!("{error:?}"))?;
+    let report = ScheduledReport {
+        at: now,
+        items: u64::try_from(plan.candidates().len()).map_err(|error| error.to_string())?,
+        bytes: plan
+            .candidates()
+            .iter()
+            .map(|candidate| candidate.bytes)
+            .sum(),
+    };
+    save_scheduled_report(places, &report)?;
+    Ok(report)
 }
 
 pub fn save_scheduled_report(places: &Places, report: &ScheduledReport) -> Result<(), String> {

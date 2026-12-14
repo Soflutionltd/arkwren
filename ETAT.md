@@ -741,6 +741,24 @@ achats, actions irréversibles.
 - **Jamais testé, à ne pas supposer** : un client réellement signé par l'équipe accepté par le service publié ;
   le service lancé en root par launchd ; le vidage DNS réel (seule la simulation a tourné).
 
+## Étape 7, sous-étape 7.1 : écran d'accueil en gpui (2026-12-14), À VALIDER PAR ANTOINE
+
+- Nouvelle crate `crates/ui`, programme `arkwren-app`. gpui 0.3.0 et gpui_platform 0.3.0 (Apache-2.0), options
+  `font-kit` (texte sur macOS), `wayland` et `x11` (Linux), comme le demande la documentation gpui.rs.
+  `cargo deny` passe. Sur Mac, gpui ne compile aucun code C.
+- Écran : barre latérale (seul « Accueil » actif, les autres marqués « Plus tard », non cliquables), note de santé
+  avec ses raisons, espace disque et mémoire libres, bouton « Analyser » (compte, enregistre, ne retire rien),
+  dernière analyse. Clair et sombre suivent le système (`--appearance light|dark` pour forcer). Français et anglais.
+- Aucune logique dans l'interface : le comptage est dans `base::analyse_and_report`, partagé avec le scan planifié.
+- Icônes : sept dessins au trait faits pour le projet (`crates/ui/assets/icons`), aucun repris d'ailleurs.
+- Accessibilité vérifiée sur l'app lancée : titre, bouton et chaque texte sont lus par l'arbre d'accessibilité de
+  macOS ; le bouton s'active par cet arbre. Non vérifié : VoiceOver à l'oreille, navigation au clavier complète.
+- Captures : `docs/ecrans/accueil-clair.png` et `accueil-sombre.png` (app lancée dans un dossier personnel simulé).
+- Erreur trouvée grâce à l'écran et corrigée (`8f650ca`) : le disque de démarrage comptait deux fois dans la note
+  (ses deux points de montage donnaient un espace libre différent de quelques blocs). Note réelle : 70, pas 50.
+- **Pas encore fait** : le squelette Tauri et Svelte reste en place tant qu'Antoine n'a pas validé cet écran.
+  Windows et Linux : jamais compilés (vérification en ligne bloquée) ; les paquets Linux de gpui sont ajoutés à la CI.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

@@ -97,6 +97,10 @@ SOFTWARE.
 - clap_complete 4.6.12, license MIT OR Apache-2.0. Writes the shell
   completion scripts of the `completions` command. Copyright the clap
   contributors. <https://github.com/clap-rs/clap>
+- gpui 0.3.0 and gpui_platform 0.3.0 (with their own `gpui_*` crates),
+  license Apache-2.0. Draw the window of the application and report it to
+  screen readers. Copyright Zed Industries, Inc.
+  <https://github.com/zed-industries/gpui>
 - nix 0.32.0, license MIT, with only its `socket` feature (macOS). Asks the
   kernel who is at the other end of the service's local socket.
   <https://github.com/nix-rust/nix>
