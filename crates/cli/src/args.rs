@@ -37,6 +37,7 @@ pub enum Request {
     Clean(CleanArgs),
     Restore(RestoreArgs),
     History(HistoryArgs),
+    Size(SizeArgs),
     Rules {
         #[command(subcommand)]
         action: RulesAction,
@@ -97,6 +98,15 @@ pub struct HistoryArgs {
     pub limit: Option<usize>,
 }
 
+#[derive(Debug, Args)]
+pub struct SizeArgs {
+    /// The folder to measure.
+    pub path: std::path::PathBuf,
+    /// Only the largest folders.
+    #[arg(long, default_value_t = 10)]
+    pub top: usize,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum RulesAction {
     List {
@@ -145,6 +155,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("clean", |command| command.about(help.clean))
         .mut_subcommand("restore", |command| command.about(help.restore))
         .mut_subcommand("history", |command| command.about(help.history))
+        .mut_subcommand("size", |command| command.about(help.size))
         .mut_subcommand("rules", |command| command.about(help.rules))
         .mut_subcommand("config", |command| command.about(help.config))
 }
@@ -201,6 +212,16 @@ mod tests {
         assert!(parse(&["x", "clean", "--plan", "abcdefabcdef"]).is_err());
         assert!(parse(&["x", "clean", "--apply", "--plan", "abcdefabcdef", "--yes"]).is_ok());
         assert!(parse(&["x", "clean", "--all", "--item", "abcd1234"]).is_err());
+    }
+
+    #[test]
+    fn size_needs_a_path_and_shows_ten_folders_by_default() {
+        assert!(parse(&["x", "size"]).is_err());
+        let cli = parse(&["x", "size", "/tmp"]).expect("parse");
+        let Request::Size(args) = cli.command else {
+            panic!("size expected");
+        };
+        assert_eq!(args.top, 10);
     }
 
     #[test]

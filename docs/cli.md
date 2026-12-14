@@ -6,6 +6,7 @@ arkwren clean   [--rule RULE]... [--item ITEM]... [--all] [--vault]
                 [--apply [--plan PLAN [--yes]]]
 arkwren restore ITEM [--origin PATH --destination PATH]
 arkwren history [--limit N]
+arkwren size    PATH [--top N]
 arkwren rules   list [--all-systems] | show RULE
 arkwren config  show | set KEY VALUE
 ```
@@ -45,6 +46,15 @@ An item is named by the start of its code (at least 8 characters), shown in
 the `ITEM` column of `scan` and as `item` in JSON. The code stays the same
 from one scan to the next for the same rule and path. `restore` and `history`
 use the receipt id of each action instead.
+
+## Measuring a folder
+
+`size PATH` prints the space the folder takes, as `du` counts it (allocated
+bytes), then its largest subfolders (`--top`, 10 by default). It only reads:
+no setting, journal or file is written. Symbolic links are not followed, a
+file with several hard links counts once, and a folder on another disk is
+named but not entered. APFS clones are counted in full and reported, since
+part of their space may be shared. Ctrl+C stops the measure (exit code 130).
 
 ## Settings
 
@@ -95,6 +105,10 @@ Fields by command:
 - `restore`: `id`, `path`, `result`, `reason`.
 - `history`: `entries` (each with `at`, `id`, `rule`, `path`, `bytes`,
   `disposal`, `result`, `reason`, `destination`). Simulations leave no line.
+- `size`: `interrupted`, `path`, `allocated`, `files`, `folders`,
+  `looseFiles`, `hardLinks`, `clones`, `cloneBytes`, `unreadable`,
+  `otherDevices`, `subfolders` (every one, largest first, each with `path`,
+  `allocated`, `files`).
 - `rules list`: `rules` (each with `id`, `name`, `platform`, `category`,
   `status`). `rules show`: `rule` (the full rule) and `name`.
 - `config show`: `settings`, `settingsFile`, `dataDir`. `config set`: `key`,

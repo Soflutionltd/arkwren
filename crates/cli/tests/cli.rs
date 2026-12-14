@@ -424,3 +424,32 @@ fn ctrl_c_stops_between_items() {
     assert_eq!(history["entries"].as_array().expect("entries").len(), moved);
     jail.close().expect("close");
 }
+
+#[test]
+fn size_measures_a_folder_and_touches_nothing() {
+    let jail = Jail::create().expect("jail");
+    jail.write_old("measured/big/data.bin", &vec![1u8; 300_000])
+        .expect("big");
+    jail.write_old("measured/small/note.txt", b"note")
+        .expect("small");
+    let measured = jail.path("measured");
+    let measured_text = measured.to_str().expect("utf-8");
+    let (code, value) = jail.json(&["size", measured_text]);
+    assert_eq!(code, 0);
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["files"], 2);
+    assert!(value["allocated"].as_u64().expect("bytes") >= 300_000);
+    let first = &value["subfolders"][0];
+    assert_eq!(
+        first["path"],
+        jail.path("measured/big").to_str().expect("utf-8")
+    );
+    let text = jail.run(&["size", measured_text, "--top", "1"], "fr_FR.UTF-8");
+    assert_eq!(text.status.code(), Some(0));
+    let shown = String::from_utf8(text.stdout).expect("utf-8");
+    assert!(shown.contains("2 fichiers"), "{shown}");
+    assert!(shown.contains("et 1 dossier de plus"), "{shown}");
+    let (missing, _) = jail.json(&["size", jail.path("absent").to_str().expect("utf-8")]);
+    assert_eq!(missing, 1);
+    assert!(fs::metadata(jail.path("measured/big/data.bin")).is_ok());
+}

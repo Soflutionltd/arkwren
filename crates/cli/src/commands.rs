@@ -13,7 +13,7 @@ use base::{
 use serde_json::{Value, json};
 
 use crate::args::{
-    CleanArgs, ConfigAction, HistoryArgs, Request, RestoreArgs, RulesAction, ScanArgs,
+    CleanArgs, ConfigAction, HistoryArgs, Request, RestoreArgs, RulesAction, ScanArgs, SizeArgs,
 };
 use crate::text::Lang;
 
@@ -81,6 +81,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Clean(_) => "clean",
         Request::Restore(_) => "restore",
         Request::History(_) => "history",
+        Request::Size(_) => "size",
         Request::Rules { .. } => "rules",
         Request::Config { .. } => "config",
     }
@@ -94,6 +95,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Clean(args) => clean(context, args, json),
         Request::Restore(args) => restore(context, args),
         Request::History(args) => history(context, args),
+        Request::Size(args) => size(context, args, json),
         Request::Rules { action } => rules(context, action),
         Request::Config { action } => config(context, action),
     };
@@ -633,6 +635,103 @@ fn restore(context: &Context, args: &RestoreArgs) -> Result<Done, Failure> {
             })
         }
     }
+}
+
+/// Measures a folder. Reads only: no settings, no journal, nothing written.
+fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure> {
+    let lang = context.lang;
+    let interrupt = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupt);
+    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))
+        .map_err(|error| Failure::Error(error.to_string()))?;
+    let show_progress = !json && std::io::stderr().is_terminal();
+    let measured = base::measure(&args.path, &interrupt, |progress| {
+        if show_progress {
+            eprint!(
+                "\r{}",
+                lang.size_progress(progress.entries, &lang.size(progress.allocated))
+            );
+        }
+    });
+    if show_progress {
+        eprint!("\r\x1b[2K");
+    }
+    let usage = match measured {
+        Ok(usage) => usage,
+        Err(base::DiskError::Cancelled) => {
+            return Ok(Done {
+                code: INTERRUPTED,
+                json: json!({"interrupted": true}),
+                text: vec![lang.size_interrupted().to_string()],
+            });
+        }
+        Err(base::DiskError::Root(reason)) => return Err(Failure::Error(reason)),
+    };
+    let subfolders = usage.subfolders();
+    let shown = subfolders.len().min(args.top);
+    let mut text = vec![lang.size_summary(
+        &usage.root.display().to_string(),
+        &lang.size(usage.allocated),
+        usage.files,
+        usage.folders,
+    )];
+    for folder in &subfolders[..shown] {
+        text.push(format!(
+            "  {:>10}  {}",
+            lang.size(folder.allocated),
+            folder.path.display()
+        ));
+    }
+    if shown < subfolders.len() {
+        text.push(format!(
+            "  {}",
+            lang.size_more_folders(subfolders.len() - shown)
+        ));
+    }
+    if usage.loose_files > 0 {
+        text.push(format!(
+            "  {:>10}  {}",
+            lang.size(usage.loose_files),
+            lang.size_loose_files()
+        ));
+    }
+    if usage.hard_links > 0 {
+        text.push(lang.size_hard_links(usage.hard_links));
+    }
+    if usage.clones > 0 {
+        text.push(lang.size_clones(usage.clones, &lang.size(usage.clone_bytes)));
+    }
+    for path in &usage.other_devices {
+        text.push(lang.size_other_device(&path.display().to_string()));
+    }
+    if usage.unreadable > 0 {
+        text.push(lang.size_unreadable(usage.unreadable));
+    }
+    Ok(Done {
+        code: OK,
+        json: json!({
+            "interrupted": false,
+            "path": usage.root,
+            "allocated": usage.allocated,
+            "files": usage.files,
+            "folders": usage.folders,
+            "looseFiles": usage.loose_files,
+            "hardLinks": usage.hard_links,
+            "clones": usage.clones,
+            "cloneBytes": usage.clone_bytes,
+            "unreadable": usage.unreadable,
+            "otherDevices": usage.other_devices,
+            "subfolders": subfolders
+                .iter()
+                .map(|folder| json!({
+                    "path": folder.path,
+                    "allocated": folder.allocated,
+                    "files": folder.files,
+                }))
+                .collect::<Vec<_>>(),
+        }),
+        text,
+    })
 }
 
 fn history(context: &Context, args: &HistoryArgs) -> Result<Done, Failure> {

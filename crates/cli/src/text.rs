@@ -85,6 +85,10 @@ impl Lang {
                 "Remet un élément nettoyé à sa place.",
             ),
             history: self.pick("Show what was done.", "Montre ce qui a été fait."),
+            size: self.pick(
+                "Show the space a folder takes. Nothing is touched.",
+                "Montre la place prise par un dossier. Rien n'est touché.",
+            ),
             rules: self.pick(
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
@@ -134,6 +138,86 @@ impl Lang {
         match self {
             Self::En => format!("Plan {short}: {items}, {size}"),
             Self::Fr => format!("Plan {short} : {items}, {size}"),
+        }
+    }
+
+    pub fn size_summary(self, path: &str, size: &str, files: u64, folders: u64) -> String {
+        let files = self.count(
+            usize::try_from(files).unwrap_or(usize::MAX),
+            ("file", "files"),
+            ("fichier", "fichiers"),
+        );
+        let folders = self.count(
+            usize::try_from(folders).unwrap_or(usize::MAX),
+            ("folder", "folders"),
+            ("dossier", "dossiers"),
+        );
+        match self {
+            Self::En => format!("{path}: {size}, {files}, {folders}"),
+            Self::Fr => format!("{path} : {size}, {files}, {folders}"),
+        }
+    }
+
+    pub fn size_loose_files(self) -> &'static str {
+        self.pick("(files directly in it)", "(fichiers posés directement)")
+    }
+
+    pub fn size_more_folders(self, count: usize) -> String {
+        let folders = self.count(count, ("folder", "folders"), ("dossier", "dossiers"));
+        match self {
+            Self::En => format!("and {folders} more (--top to see them)"),
+            Self::Fr => format!("et {folders} de plus (--top pour les voir)"),
+        }
+    }
+
+    pub fn size_hard_links(self, count: u64) -> String {
+        let links = self.count(
+            usize::try_from(count).unwrap_or(usize::MAX),
+            ("extra link", "extra links"),
+            ("lien en plus", "liens en plus"),
+        );
+        match self {
+            Self::En => format!("Files with several links, counted once: {links}."),
+            Self::Fr => format!("Fichiers à plusieurs liens, comptés une fois : {links}."),
+        }
+    }
+
+    pub fn size_clones(self, count: u64, size: &str) -> String {
+        match self {
+            Self::En => format!(
+                "APFS clones: {count}, {size}. Counted in full; part of it may be shared with other files."
+            ),
+            Self::Fr => format!(
+                "Clones APFS : {count}, {size}. Comptés en entier ; une partie peut être partagée avec d'autres fichiers."
+            ),
+        }
+    }
+
+    pub fn size_other_device(self, path: &str) -> String {
+        match self {
+            Self::En => format!("Not entered, another disk: {path}"),
+            Self::Fr => format!("Non parcouru, autre disque : {path}"),
+        }
+    }
+
+    pub fn size_unreadable(self, count: u64) -> String {
+        match self {
+            Self::En => format!("Unreadable, not counted: {count}."),
+            Self::Fr => format!("Illisibles, non comptés : {count}."),
+        }
+    }
+
+    pub fn size_interrupted(self) -> &'static str {
+        self.pick(
+            "Interrupted: the measure was stopped before the end.",
+            "Interrompu : la mesure a été arrêtée avant la fin.",
+        )
+    }
+
+    pub fn size_progress(self, entries: u64, size: &str) -> String {
+        match self {
+            Self::En => format!("{entries} entries, {size}..."),
+            Self::Fr => format!("{entries} éléments, {size}..."),
         }
     }
 
@@ -436,6 +520,7 @@ pub struct HelpTexts {
     pub clean: &'static str,
     pub restore: &'static str,
     pub history: &'static str,
+    pub size: &'static str,
     pub rules: &'static str,
     pub config: &'static str,
     pub json: &'static str,
@@ -492,6 +577,11 @@ impl HelpTexts {
                 "Chemin stocké, quand la clé des reçus a disparu.",
             ),
             "limit" => ("Only the last lines.", "Seulement les dernières lignes."),
+            "path" => ("The folder to measure.", "Le dossier à mesurer."),
+            "top" => (
+                "Only the largest folders (10 by default).",
+                "Seulement les plus gros dossiers (10 par défaut).",
+            ),
             "all_systems" => (
                 "Rules of every system, not only this one.",
                 "Les règles de tous les systèmes, pas seulement celui-ci.",
