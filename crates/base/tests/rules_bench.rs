@@ -432,7 +432,11 @@ fn exercise(rule: &Rule) {
         &options(&home, &trash, &vault, &journal, true, now),
     )
     .unwrap_or_else(|error| panic!("{} simulate: {error}", rule.id));
-    if matches!(rule.category.as_str(), "app" | "browser") && rule.requires_closed.is_empty() {
+    if matches!(
+        rule.category.as_str(),
+        "app" | "browser" | "gaming" | "steam"
+    ) && rule.requires_closed.is_empty()
+    {
         // Until the rule names the programs to close, nothing it selects moves.
         assert_eq!(preview.entries[0].result, "kept", "{}", rule.id);
         assert_eq!(

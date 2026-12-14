@@ -2511,3 +2511,22 @@ fn p20_une_regle_d_app_sans_app_a_fermer_garde_ses_fichiers() {
     assert_eq!(report.entries[0].reason.as_deref(), Some("app-unknown"));
     assert!(fixture.file.is_file());
 }
+
+#[test]
+fn p20_une_regle_de_jeu_sans_app_a_fermer_garde_ses_fichiers() {
+    for category in ["gaming", "steam"] {
+        let fixture = prepare("a.txt");
+        let (env, template, _) = cache_layout(&fixture.home);
+        let mut game_rule = rule("host.app.act", template, Action::Trash);
+        game_rule.category = category.to_string();
+        let exclusions = fixture.jail.place("no-exclusions").unwrap();
+        let mut plan = scan_rules(&[game_rule], &env, &exclusions, SystemTime::now()).unwrap();
+        let id = plan.candidates()[0].id.clone();
+        let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
+        let options = options(&fixture, false, SystemTime::now(), &closed);
+        let report = execute(&mut plan, &token, std::slice::from_ref(&id), &options).unwrap();
+        assert_eq!(report.entries[0].result, "kept", "{category}");
+        assert_eq!(report.entries[0].reason.as_deref(), Some("app-unknown"));
+        assert!(fixture.file.is_file(), "{category}");
+    }
+}

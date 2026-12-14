@@ -92,7 +92,7 @@ fn validate_one(rule: &Rule, failures: &mut Vec<RuleFailure>) {
     {
         failures.push(failure(
             rule,
-            "a verified app or browser rule must name the apps to close",
+            "a verified app, browser, gaming or steam rule must name the apps to close",
         ));
     }
     if rule.evidence.rationale.trim().is_empty() {
@@ -333,6 +333,22 @@ mod tests {
         );
         rule.requires_closed = vec!["One".to_string()];
         assert!(validate_rules(&[rule]).is_ok());
+    }
+
+    #[test]
+    fn games_and_steam_name_the_apps_to_close_but_gpu_caches_do_not() {
+        for (category, needs_apps) in [("gaming", true), ("steam", true), ("gpu", false)] {
+            let mut rule = sample(&format!("linux.{category}.one"), "${XDG_CACHE_HOME}/one");
+            rule.category = category.to_string();
+            rule.evidence.status = "verified".to_string();
+            rule.evidence.references = vec!["https://example.org/doc".to_string()];
+            let refused = validate_rules(std::slice::from_ref(&rule)).is_err_and(|error| {
+                error
+                    .iter()
+                    .any(|failure| failure.detail.contains("apps to close"))
+            });
+            assert_eq!(refused, needs_apps, "{category}");
+        }
     }
 
     #[test]
