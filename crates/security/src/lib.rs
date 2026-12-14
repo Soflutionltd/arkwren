@@ -5,6 +5,7 @@ mod behaviour;
 mod cache;
 mod engine;
 mod pack;
+pub mod review;
 
 pub use archives::{ArchiveLimits, Inside, Kind, Unread, kind_of, scan_archive};
 pub use behaviour::{Clue, REPORT_FROM, Suspicion, assess};

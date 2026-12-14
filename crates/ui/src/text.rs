@@ -1,5 +1,7 @@
 //! Every sentence the interface shows, in English and French.
 
+mod security;
+
 use base::HealthReason;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -1,0 +1,484 @@
+//! Interactive file review. The UI never supplies a path to move or a
+//! destination. Only an unmodified preview can be used to seal files.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
+
+use crate::{Detection, Engine, NotScanned, ScanLimits, Verdict, scan_files};
+use base::{Disposal, EnvMap, KeyStore, Places, ReceiptEntry, Report, RestoreError};
+
+#[derive(Clone)]
+pub struct Session {
+    env: EnvMap,
+    places: Places,
+    home: String,
+    retention: Duration,
+}
+
+#[derive(Debug)]
+pub enum Error {
+    NoPack,
+    BadPack(String),
+    Cancelled,
+    Changed,
+    Key,
+    Restore(RestoreError),
+    Failed(String),
+}
+
+pub struct Finding {
+    pub path: PathBuf,
+    pub rules: Vec<Detection>,
+    pub bytes: u64,
+    /// Absent for excluded, protected, oversized or changed files.
+    pub id: Option<String>,
+}
+
+pub struct Scan {
+    pub version: u64,
+    pub rules: usize,
+    pub examined: usize,
+    pub flagged: Vec<Finding>,
+    pub skipped: Vec<(PathBuf, NotScanned)>,
+    plan: base::Plan,
+}
+
+/// No public constructor. The token and ids are those used in simulation.
+pub struct Preview {
+    selection: Vec<String>,
+    token: String,
+    entries: Vec<ReceiptEntry>,
+}
+
+impl Preview {
+    pub fn entries(&self) -> &[ReceiptEntry] {
+        &self.entries
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Progress {
+    pub examined: usize,
+    pub path: PathBuf,
+}
+
+struct Stamp {
+    bytes: u64,
+    modified: SystemTime,
+    identity: base::FileIdentity,
+}
+
+impl Stamp {
+    fn read(path: &Path) -> std::io::Result<Self> {
+        let meta = fs::symlink_metadata(path)?;
+        Ok(Self {
+            bytes: meta.len(),
+            modified: meta.modified()?,
+            identity: base::file_identity(path)?,
+        })
+    }
+
+    fn matches(&self, candidate: &base::Candidate) -> bool {
+        !candidate.directory
+            && candidate.bytes == self.bytes
+            && candidate.identity == Some(self.identity)
+            && candidate.modified == Some(self.modified)
+    }
+}
+
+/// The plan is built after the walk. Recheck flagged files against the
+/// exact bytes bound into the plan, including matches inside archives.
+fn confirms(engine: &Engine, candidate: &base::Candidate, rules: &[Detection]) -> bool {
+    let Some(bytes) = base::quarantine_sample(candidate) else {
+        return false;
+    };
+    engine.with_scanner(|scanner| {
+        let limits = ScanLimits::default();
+        scanner.set_timeout(limits.per_file);
+        let mut matched = match scanner.scan(&bytes) {
+            Ok(results) => crate::engine::verdict_of(&results),
+            Err(_) => return false,
+        };
+        if crate::kind_of(&bytes).is_some() {
+            let inside = crate::scan_archive(scanner, &bytes, limits.archives);
+            matched.extend(inside.detections.into_iter().map(|(name, mut hit)| {
+                hit.inner = Some(name);
+                hit
+            }));
+        }
+        matched == rules
+    })
+}
+
+impl Session {
+    pub fn new(env: &EnvMap, places: &Places, settings: &base::Settings) -> Result<Self, String> {
+        Ok(Self {
+            env: env.clone(),
+            places: places.clone(),
+            home: env.get("HOME").ok_or("HOME is missing")?.to_owned(),
+            retention: Duration::from_secs(u64::from(settings.retention_days) * 86_400),
+        })
+    }
+
+    /// The same two locations as the scheduled scan.
+    pub fn quick_paths(&self) -> Vec<PathBuf> {
+        ["Downloads", "Desktop"]
+            .map(|name| Path::new(&self.home).join(name))
+            .into()
+    }
+
+    pub fn scan(
+        &self,
+        paths: &[PathBuf],
+        cancelled: &AtomicBool,
+        progress: impl FnMut(Progress),
+    ) -> Result<Scan, Error> {
+        let (manifest, engine) = crate::load_pack(&self.places.rule_packs, &crate::PACK_PUBLIC_KEY)
+            .map_err(Error::BadPack)?
+            .ok_or(Error::NoPack)?;
+        self.inspect(&engine, &manifest, paths, cancelled, progress)
+    }
+
+    fn inspect(
+        &self,
+        engine: &Engine,
+        manifest: &crate::PackManifest,
+        paths: &[PathBuf],
+        cancelled: &AtomicBool,
+        mut progress: impl FnMut(Progress),
+    ) -> Result<Scan, Error> {
+        let mut pending = Vec::new();
+        let mut skipped = Vec::new();
+        let mut examined = 0;
+        let mut detections = BTreeMap::new();
+        let mut seen = HashSet::new();
+        for path in paths {
+            let scope = match fs::symlink_metadata(path) {
+                Ok(meta) if meta.is_file() => path.parent().unwrap_or(path),
+                _ => path,
+            };
+            pending.push((path.clone(), scope.to_owned()));
+        }
+        // Bound each batch so progress and cancellation work during the walk too.
+        while !pending.is_empty() {
+            let mut batch = Vec::new();
+            let mut stamps = Vec::new();
+            while batch.len() < 128 {
+                if cancelled.load(Ordering::Relaxed) {
+                    return Err(Error::Cancelled);
+                }
+                let Some((path, scope)) = pending.pop() else {
+                    break;
+                };
+                if !seen.insert(path.clone()) {
+                    continue;
+                }
+                let unavailable = |e: std::io::Error| {
+                    (
+                        path.clone(),
+                        NotScanned::Unreadable(match e.kind() {
+                            std::io::ErrorKind::PermissionDenied => "permission-denied".to_owned(),
+                            std::io::ErrorKind::NotFound => "missing".to_owned(),
+                            _ => e.to_string(),
+                        }),
+                    )
+                };
+                match base::inspect_path(&path, &scope) {
+                    Ok(facts)
+                        if !facts.symlink
+                            && !facts.ancestor_symlink
+                            && !facts.cloud_placeholder
+                            && facts.same_filesystem
+                            && !path.starts_with(&self.places.data_dir) => {}
+                    Ok(_) => {
+                        skipped.push((path, NotScanned::Unreadable("out-of-scope".into())));
+                        continue;
+                    }
+                    Err(e) => {
+                        skipped.push(unavailable(e));
+                        continue;
+                    }
+                }
+                match fs::symlink_metadata(&path) {
+                    Ok(meta) if meta.is_dir() => {
+                        progress(Progress {
+                            examined,
+                            path: path.clone(),
+                        });
+                        match fs::read_dir(&path) {
+                            Ok(entries) => {
+                                for entry in entries {
+                                    if cancelled.load(Ordering::Relaxed) {
+                                        return Err(Error::Cancelled);
+                                    }
+                                    match entry {
+                                        Ok(entry) => pending.push((entry.path(), scope.clone())),
+                                        Err(e) => skipped.push(unavailable(e)),
+                                    }
+                                }
+                            }
+                            Err(e) => skipped.push(unavailable(e)),
+                        }
+                    }
+                    Ok(meta) if meta.is_file() => match Stamp::read(&path) {
+                        Ok(stamp) => {
+                            stamps.push((stamp, scope));
+                            batch.push(path);
+                        }
+                        Err(e) => skipped.push(unavailable(e)),
+                    },
+                    Ok(_) => skipped.push((path, NotScanned::Unreadable("out-of-scope".into()))),
+                    Err(e) => skipped.push(unavailable(e)),
+                }
+            }
+            let Some(first) = batch.first() else { continue };
+            progress(Progress {
+                examined,
+                path: first.clone(),
+            });
+            let results = scan_files(engine, &batch, ScanLimits::default(), cancelled);
+            for ((path, verdict), (stamp, scope)) in results.into_iter().zip(stamps) {
+                match verdict {
+                    Verdict::NotScanned(reason) => skipped.push((path, reason)),
+                    Verdict::NoMatch => examined += 1,
+                    Verdict::Detected(rules) => {
+                        examined += 1;
+                        detections.insert(path, (rules, stamp, scope));
+                    }
+                }
+            }
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        let found: Vec<_> = detections
+            .iter()
+            .filter_map(|(path, (rules, _, scope))| {
+                Some(base::Found {
+                    rule: format!("threat.{}", rules.first()?.rule),
+                    path: path.clone(),
+                    scope: scope.clone(),
+                    disposal: Disposal::Quarantine,
+                    grant: base::Grant::Chosen,
+                    requires_closed: Vec::new(),
+                    suggested: false,
+                })
+            })
+            .collect();
+        let plan = base::chosen_plan(
+            &found,
+            &self.env,
+            &self.places.exclusions_file,
+            SystemTime::now(),
+        )
+        .map_err(|error| Error::Failed(error.to_string()))?;
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        let candidates: HashMap<_, _> = plan
+            .candidates()
+            .iter()
+            .filter_map(|candidate| Some((Path::new(candidate.path.as_deref()?), candidate)))
+            .collect();
+        let flagged = detections
+            .into_iter()
+            .map(|(path, (rules, stamp, _))| {
+                let id = candidates
+                    .get(path.as_path())
+                    .filter(|candidate| {
+                        stamp.matches(candidate)
+                            && !cancelled.load(Ordering::Relaxed)
+                            && confirms(engine, candidate, &rules)
+                    })
+                    .map(|candidate| candidate.id.clone());
+                Finding {
+                    path,
+                    rules,
+                    bytes: stamp.bytes,
+                    id,
+                }
+            })
+            .collect();
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        Ok(Scan {
+            version: manifest.version,
+            rules: manifest.rules.len(),
+            examined,
+            flagged,
+            skipped,
+            plan,
+        })
+    }
+
+    pub fn preview(&self, scan: &mut Scan, selection: Vec<String>) -> Result<Preview, Error> {
+        let allowed: HashSet<_> = scan.flagged.iter().filter_map(|f| f.id.as_ref()).collect();
+        if selection.iter().any(|id| !allowed.contains(id)) {
+            return Err(Error::Changed);
+        }
+        let token = scan
+            .plan
+            .issue_token(&selection)
+            .map_err(|_| Error::Changed)?;
+        let report = self.execute(scan, &selection, &token, None)?;
+        // Never allow a kept item to become actionable after this preview.
+        if report.entries.len() != selection.len()
+            || report
+                .entries
+                .iter()
+                .any(|entry| entry.result != "simulated")
+        {
+            return Err(Error::Changed);
+        }
+        Ok(Preview {
+            token,
+            selection,
+            entries: report.entries,
+        })
+    }
+
+    pub fn quarantine(
+        &self,
+        mut scan: Scan,
+        preview: Preview,
+        store: &dyn KeyStore,
+    ) -> Result<Report, Error> {
+        scan.plan
+            .authenticate(&preview.token, &preview.selection, SystemTime::now())
+            .map_err(|_| Error::Changed)?;
+        let key = base::quarantine_key(store, true)
+            .map_err(|_| Error::Key)?
+            .ok_or(Error::Key)?;
+        self.execute(&mut scan, &preview.selection, &preview.token, Some(&key))
+    }
+
+    fn execute(
+        &self,
+        scan: &mut Scan,
+        ids: &[String],
+        token: &str,
+        key: Option<&[u8; 32]>,
+    ) -> Result<Report, Error> {
+        let exclusions = base::read_exclusions(&self.places.exclusions_file)
+            .map_err(|error| Error::Failed(error.to_string()))?;
+        let options = base::ExecuteOptions {
+            simulate: key.is_none(),
+            now: SystemTime::now(),
+            home: &self.home,
+            exclusions: &exclusions.iter().map(String::as_str).collect::<Vec<_>>(),
+            trash_dir: &self.places.folder_trash,
+            system_trash: false,
+            vault_dir: &self.places.vault,
+            journal_path: &self.places.journal,
+            permanent_confirmed: false,
+            retention: self.retention,
+            app_state: &|_| base::AppState::Unknown,
+            quarantine: key.map(|key| base::Quarantine {
+                dir: &self.places.quarantine,
+                key,
+            }),
+        };
+        base::execute(&mut scan.plan, token, ids, &options).map_err(|error| match error {
+            base::ExecuteError::Token(_) => Error::Changed,
+            base::ExecuteError::Journal(error) => Error::Failed(error.to_string()),
+        })
+    }
+
+    /// A signed receipt, not the contents of a directory, identifies a file.
+    pub fn quarantined(&self) -> Result<Vec<ReceiptEntry>, Error> {
+        base::reconcile_journal(&self.places.journal, &self.home)
+            .map_err(|error| Error::Failed(error.to_string()))?;
+        let history = base::history(&self.places.journal)
+            .map_err(|error| Error::Failed(error.to_string()))?;
+        let mut seen = HashSet::new();
+        let mut held = Vec::new();
+        for row in history.into_iter().rev() {
+            let entry = row.entry;
+            if entry.disposal != "quarantine"
+                || !seen.insert(entry.id.clone())
+                || !matches!(entry.result.as_str(), "moved" | "aborted")
+            {
+                continue;
+            }
+            if let Some(path) = entry.destination.as_deref().map(Path::new)
+                && path.parent() == Some(&self.places.quarantine)
+                && path
+                    .try_exists()
+                    .map_err(|error| Error::Failed(error.to_string()))?
+            {
+                held.push(entry);
+            }
+        }
+        Ok(held)
+    }
+
+    pub fn restore(
+        &self,
+        shown: &ReceiptEntry,
+        store: &dyn KeyStore,
+    ) -> Result<ReceiptEntry, Error> {
+        if !self.quarantined()?.contains(shown) {
+            return Err(Error::Restore(RestoreError::Missing));
+        }
+        let key = base::quarantine_key(store, false)
+            .map_err(|_| Error::Key)?
+            .ok_or(Error::Key)?;
+        base::restore_quarantined(&self.places.journal, &shown.id, &self.home, &key)
+            .map_err(Error::Restore)
+    }
+
+    pub fn startup(&self) -> Result<Vec<Startup>, Error> {
+        let root = match base::host_os() {
+            base::OsKind::Windows => std::env::var("SystemDrive")
+                .ok()
+                .filter(|drive| {
+                    drive.len() == 2
+                        && drive.as_bytes()[0].is_ascii_alphabetic()
+                        && drive.ends_with(':')
+                })
+                .map(|drive| PathBuf::from(format!("{drive}\\")))
+                .ok_or_else(|| Error::Failed("SystemDrive".into()))?,
+            _ => PathBuf::from("/"),
+        };
+        self.startup_at(&root, base::signing_of)
+    }
+
+    fn startup_at(
+        &self,
+        root: &Path,
+        signing: impl Fn(&Path) -> base::Signing,
+    ) -> Result<Vec<Startup>, Error> {
+        let home = Path::new(&self.home);
+        let items = base::persistence_items(base::host_os(), root, home);
+        let seen = base::load_seen(&self.places.data_dir.join("persistence-seen.txt"))
+            .map_err(Error::Failed)?;
+        let mut flagged: BTreeMap<_, _> = crate::assess(&items, home, signing, |item| {
+            !seen.is_empty() && !seen.contains(&item.key())
+        })
+        .into_iter()
+        .map(|s| (s.item, s.clues))
+        .collect();
+        let mut rows: Vec<_> = items
+            .into_iter()
+            .map(|item| {
+                let clues = flagged.remove(&item).unwrap_or_default();
+                Startup { item, clues }
+            })
+            .collect();
+        rows.sort_by_key(|row| row.clues.is_empty());
+        Ok(rows)
+    }
+}
+
+pub struct Startup {
+    pub item: base::PersistenceItem,
+    pub clues: Vec<crate::Clue>,
+}
+
+#[cfg(test)]
+#[path = "../tests/support/review.rs"]
+mod tests;

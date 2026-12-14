@@ -7,6 +7,7 @@ use gpui::{
 use crate::cleaning::Cleaning;
 use crate::home::{Home, say};
 use crate::model;
+use crate::protection::Security;
 use crate::settings::Settings;
 use crate::text::Lang;
 use crate::theme::{Look, Palette};
@@ -25,6 +26,7 @@ const SECTION_ICONS: [&str; 7] = [
 enum Screen {
     Home,
     Cleaning,
+    Security,
     Settings,
 }
 
@@ -33,6 +35,7 @@ pub struct Shell {
     screen: Screen,
     home: Entity<Home>,
     cleaning: Entity<Cleaning>,
+    security: Entity<Security>,
     settings: Entity<Settings>,
 }
 
@@ -56,6 +59,7 @@ impl Shell {
             screen: Screen::Home,
             home: cx.new(|cx| Home::new(look, &session, cx)),
             cleaning: cx.new(|_| Cleaning::new(look, &session)),
+            security: cx.new(|cx| Security::new(look, &session, cx)),
             settings: cx.new(|_| Settings::new(look, &session)),
         }
     }
@@ -106,6 +110,7 @@ impl Shell {
             let open = match index {
                 0 => Some((Screen::Home, "open-home")),
                 1 => Some((Screen::Cleaning, "open-cleaning")),
+                5 => Some((Screen::Security, "open-security")),
                 _ => None,
             };
             if let Some((screen, name)) = open {
@@ -190,6 +195,7 @@ impl Render for Shell {
                     .child(match self.screen {
                         Screen::Home => self.home.clone().into_any_element(),
                         Screen::Cleaning => self.cleaning.clone().into_any_element(),
+                        Screen::Security => self.security.clone().into_any_element(),
                         Screen::Settings => self.settings.clone().into_any_element(),
                     }),
             )

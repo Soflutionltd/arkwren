@@ -8904,6 +8904,7 @@ dependencies = [
  "base",
  "gpui",
  "gpui_platform",
+ "security",
 ]
 
 [[package]]

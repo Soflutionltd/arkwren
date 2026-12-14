@@ -1,0 +1,290 @@
+use super::*;
+use std::cell::RefCell;
+use std::sync::atomic::AtomicUsize;
+
+#[derive(Default)]
+struct MemoryKey(RefCell<Option<Vec<u8>>>);
+
+impl KeyStore for MemoryKey {
+    fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+        Ok(self.0.borrow().clone())
+    }
+    fn store(&self, key: &[u8]) -> std::io::Result<()> {
+        self.0.replace(Some(key.to_vec()));
+        Ok(())
+    }
+}
+
+struct Fixture {
+    root: PathBuf,
+    session: Session,
+    engine: Engine,
+    manifest: crate::PackManifest,
+}
+
+const MARKER: &[u8] = b"review-sample";
+
+impl Fixture {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let temp =
+            std::env::var_os("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let root = temp.join(format!(
+            "security-review-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&root).expect("unique home");
+        let absolute = fs::canonicalize(root).expect("home");
+        let name = absolute.to_str().expect("path");
+        let home = name.strip_prefix(r"\\?\").unwrap_or(name);
+        let root = PathBuf::from(home);
+        let mut env = EnvMap::from_pairs(&[("HOME", home)]);
+        env.set("APPDATA", root.join("Roaming").to_string_lossy());
+        env.set("LOCALAPPDATA", root.join("Local").to_string_lossy());
+        let places = base::places(base::host_os(), &env).expect("places");
+        let session = Session::new(&env, &places, &base::Settings::default()).expect("session");
+        for folder in session.quick_paths() {
+            fs::create_dir(folder).expect("folder");
+        }
+        let source = crate::SourceFile {
+            origin: "review",
+            file: "review.yar",
+            text: r#"rule Sample { strings: $s = "review-sample" condition: $s }"#,
+            licence: crate::LicenceOrigin::Repository("MIT".into()),
+            denied: &[],
+        };
+        let key = [37; 32];
+        let (bytes, _) =
+            crate::build_pack(&[source], crate::ALLOWED_IN_MAIN_PACK, 2, &key).expect("pack");
+        let (manifest, engine) =
+            crate::open_pack(&bytes, &crate::public_key(&key), None).expect("open");
+        Self {
+            root,
+            session,
+            engine,
+            manifest,
+        }
+    }
+
+    fn scan(&self) -> Scan {
+        self.session
+            .inspect(
+                &self.engine,
+                &self.manifest,
+                &self.session.quick_paths(),
+                &AtomicBool::new(false),
+                |_| {},
+            )
+            .expect("scan")
+    }
+
+    fn sample(&self) -> PathBuf {
+        let path = self.root.join("Downloads/sample.txt");
+        fs::write(&path, MARKER).expect("sample");
+        path
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.root).expect("remove fixture");
+    }
+}
+
+#[test]
+fn only_the_previewed_file_is_sealed_then_restored_without_overwriting() {
+    let fixture = Fixture::new();
+    let session = &fixture.session;
+    let key = MemoryKey::default();
+    let path = fixture.sample();
+    let other = fixture.root.join("Desktop/other");
+    fs::write(&other, MARKER).expect("second");
+    fs::write(fixture.root.join("Desktop/ordinary"), b"ordinary").expect("ordinary");
+    let mut scan = fixture.scan();
+    assert_eq!(scan.examined, 3);
+    assert_eq!(scan.flagged.len(), 2);
+    assert!(scan.skipped.is_empty());
+    let row = scan.flagged.iter().find(|f| f.path == path).expect("found");
+    assert_eq!(row.rules[0].rule, "Sample");
+    let id = row.id.clone().expect("selectable");
+    assert!(session.preview(&mut scan, vec![]).is_err());
+    assert!(session.preview(&mut scan, vec!["other".into()]).is_err());
+    let preview = session.preview(&mut scan, vec![id]).expect("preview");
+    assert_eq!(preview.entries().len(), 1);
+    assert_eq!(Path::new(&preview.entries()[0].path), path);
+    assert!(path.exists() && key.0.borrow().is_none());
+    assert!(session.quarantined().expect("none").is_empty());
+    let report = session.quarantine(scan, preview, &key).expect("seal");
+    assert_eq!(report.entries[0].result, "moved");
+    assert!(!path.exists() && other.exists());
+    let held = session.quarantined().expect("list");
+    assert_eq!(held.len(), 1);
+    assert_ne!(
+        fs::read(held[0].destination.as_ref().expect("destination")).expect("file"),
+        MARKER
+    );
+    let absent = MemoryKey::default();
+    assert!(matches!(
+        session.restore(&held[0], &absent),
+        Err(Error::Key)
+    ));
+    assert!(absent.0.borrow().is_none());
+    fs::write(&path, b"new").expect("new file");
+    assert!(matches!(
+        session.restore(&held[0], &key),
+        Err(Error::Restore(RestoreError::WouldOverwrite))
+    ));
+    assert_eq!(fs::read(&path).expect("untouched"), b"new");
+    fs::remove_file(&path).expect("clear test file");
+    session.restore(&held[0], &key).expect("restore");
+    assert_eq!(fs::read(&path).expect("original"), MARKER);
+    assert!(session.quarantined().expect("empty").is_empty());
+    assert!(session.restore(&held[0], &key).is_err());
+}
+
+#[test]
+fn changed_bytes_with_identical_timestamp_and_length_stay_in_place() {
+    let fixture = Fixture::new();
+    let path = fixture.sample();
+    let session = &fixture.session;
+    let mut scan = fixture.scan();
+    let id = scan.flagged[0].id.clone().expect("selectable");
+    let preview = session.preview(&mut scan, vec![id]).expect("preview");
+    let modified = fs::metadata(&path).expect("file").modified().expect("time");
+    let changed = vec![b'x'; MARKER.len()];
+    fs::write(&path, &changed).expect("replace");
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .expect("file")
+        .set_modified(modified)
+        .expect("time");
+    let report = session
+        .quarantine(scan, preview, &MemoryKey::default())
+        .expect("confirm");
+    assert_eq!(report.entries[0].result, "kept");
+    assert_eq!(fs::read(path).expect("kept"), changed);
+}
+
+#[test]
+fn cancelled_missing_and_untrusted_are_not_clean_results() {
+    let fixture = Fixture::new();
+    let session = &fixture.session;
+    let paths = session.quick_paths();
+    let stop = AtomicBool::new(false);
+    assert!(matches!(
+        session.scan(&paths, &stop, |_| {}),
+        Err(Error::NoPack)
+    ));
+    base::store_pack(&session.places.rule_packs, b"invalid").expect("store");
+    assert!(matches!(
+        session.scan(&paths, &stop, |_| {}),
+        Err(Error::BadPack(_))
+    ));
+    fixture.sample();
+    let cancelled = session.inspect(&fixture.engine, &fixture.manifest, &paths, &stop, |_| {
+        stop.store(true, Ordering::Relaxed)
+    });
+    assert!(matches!(cancelled, Err(Error::Cancelled)));
+}
+
+#[test]
+fn exclusions_and_unreadable_paths_cannot_be_selected() {
+    let fixture = Fixture::new();
+    let path = fixture.sample();
+    let session = &fixture.session;
+    fs::create_dir_all(&session.places.data_dir).expect("folder");
+    fs::write(
+        &session.places.exclusions_file,
+        path.to_string_lossy().as_bytes(),
+    )
+    .expect("exclude");
+    let paths = [path.clone(), path.clone(), fixture.root.join("missing")];
+    let scan = session
+        .inspect(
+            &fixture.engine,
+            &fixture.manifest,
+            &paths,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .expect("scan");
+    assert_eq!(scan.examined, 1);
+    assert_eq!(scan.flagged.len(), 1);
+    assert!(scan.flagged[0].id.is_none());
+    assert_eq!(scan.skipped.len(), 1);
+    assert!(path.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_never_walked() {
+    let fixture = Fixture::new();
+    fixture.sample();
+    std::os::unix::fs::symlink(&fixture.root, fixture.root.join("Desktop/loop")).expect("link");
+    let scan = fixture.scan();
+    assert_eq!(scan.flagged.len(), 1);
+    assert_eq!(scan.skipped.len(), 1);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn startup_lists_items_in_a_simulated_root_without_altering_them() {
+    let fixture = Fixture::new();
+    let folder = fixture.root.join("Library/LaunchAgents");
+    fs::create_dir_all(&folder).expect("agents");
+    let agent = folder.join("example.plist");
+    fs::write(&agent, b"<plist><dict></dict></plist>").expect("agent");
+    let entries = fixture
+        .session
+        .startup_at(&fixture.root.join("system"), |_| base::Signing::Unsigned)
+        .expect("startup");
+    assert!(entries.iter().any(|e| e.item.path == agent));
+    assert!(agent.exists());
+}
+
+#[test]
+fn preview_is_bound_to_one_scan_and_missing_files_are_not_offered() {
+    let fixture = Fixture::new();
+    let path = fixture.sample();
+    let session = &fixture.session;
+    let mut scan = fixture.scan();
+    let id = scan.flagged[0].id.clone().expect("selectable");
+    let preview = session
+        .preview(&mut scan, vec![id.clone()])
+        .expect("preview");
+    let key = MemoryKey::default();
+    assert!(matches!(
+        session.quarantine(fixture.scan(), preview, &key),
+        Err(Error::Changed)
+    ));
+    assert!(path.exists() && key.0.borrow().is_none());
+    fs::remove_file(path).expect("remove fixture file");
+    assert!(matches!(
+        session.preview(&mut scan, vec![id]),
+        Err(Error::Changed)
+    ));
+}
+
+#[test]
+fn an_interrupted_receipt_is_recovered_before_listing_and_restoring() {
+    let fixture = Fixture::new();
+    let path = fixture.sample();
+    let session = &fixture.session;
+    let mut scan = fixture.scan();
+    let id = scan.flagged[0].id.clone().expect("selectable");
+    let preview = session.preview(&mut scan, vec![id]).expect("preview");
+    let key = MemoryKey::default();
+    let report = session.quarantine(scan, preview, &key).expect("apply");
+    assert_eq!(report.entries[0].result, "moved");
+    let journal = &session.places.journal;
+    let text = fs::read_to_string(journal).expect("history");
+    let (intentions, last) = text.trim_end().rsplit_once('\n').expect("receipt");
+    assert!(last.contains("moved") && intentions.contains("intended"));
+    fs::write(journal, format!("{intentions}\n")).expect("simulate power loss");
+    let held = session.quarantined().expect("list after restart");
+    assert_eq!(held.len(), 1);
+    session.restore(&held[0], &key).expect("restore");
+    assert_eq!(fs::read(path).expect("file"), MARKER);
+}

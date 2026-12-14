@@ -17,14 +17,14 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 - Moteur `crates/base` : analyse par règles, plan signé, exécution vers corbeille ou coffre, historique, restauration,
   doublons, apps, désinstallation, santé du système, entretien, scan récurrent (macOS, agent launchd).
 - Antimalware `crates/security` (YARA-X, paquet de règles signé). Service `crates/service` (Mac). CLI `crates/cli`.
-- Interface `crates/ui` : Accueil (tableau de bord vivant), Nettoyage (analyse, choix, aperçu, corbeille), Réglages
-  (scan récurrent). Les autres rubriques affichent « Plus tard ».
+- L'interface `crates/ui` propose Accueil, Nettoyage, Sécurité et Réglages (scan récurrent).
+- L'écran **Sécurité** attend la validation d'Antoine. Il permet l'analyse rapide ou ciblée, l'examen des
+  règles qui signalent chaque fichier, la quarantaine chiffrée après aperçu et confirmation, la restauration
+  et la consultation des éléments de démarrage. Voir les essais et limites dans `ETAT.md`, étape 7.4.
 
 ## Ce qui reste à faire, dans cet ordre
 
-1. Écran **Sécurité** : lancer une recherche de malwares (`security::scan_files`), lister les fichiers suspects avec la
-   règle qui les signale, mise en quarantaine scellée après aperçu et confirmation, liste et restauration de la
-   quarantaine, éléments lancés au démarrage (le moteur les liste déjà, voir la CLI).
+1. Faire valider l'écran **Sécurité** avant de passer au suivant.
 2. Écran **Applications** : apps installées avec leur taille, désinstallation avec restes, après aperçu.
 3. Écran **Fichiers** : gros fichiers, doublons (le moteur le fait), même schéma aperçu puis confirmation.
 4. Écran **Performance** : tâches d'entretien proposées par le moteur (`run_admin_maintenance`, entretien utilisateur).

@@ -5,6 +5,7 @@ mod cleaning;
 mod home;
 mod icons;
 mod model;
+mod protection;
 mod settings;
 mod shell;
 mod text;

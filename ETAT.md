@@ -793,6 +793,32 @@ achats, actions irréversibles.
   historique à jour. Test ajouté en dossier temporaire.
 - Reste : Sécurité, Applications, Fichiers, Performance, Historique, écran d'activité. Voir `docs/reprise.md`.
 
+## Étape 7, sous-étape 7.4 : écran Sécurité (2026-12-15), À VALIDER PAR ANTOINE
+
+- Analyse rapide des dossiers Téléchargements et Bureau, comme le scan planifié. Le sélecteur permet
+  aussi de choisir des fichiers ou des dossiers. Analyse locale en arrière-plan, arrêt possible.
+  Si le paquet de règles manque ou ne peut pas être vérifié, aucune analyse n'est annoncée.
+- Chaque alerte montre le chemin, la taille et les règles, y compris les entrées d'archive.
+  Les éléments non analysés sont signalés séparément. Rien n'est présélectionné.
+- Le moteur vérifie une seconde fois les détections sur les octets liés au plan. L'aperçu simule
+  la sélection et garde son jeton pour la confirmation. Le fichier est revérifié après chiffrement,
+  juste avant de retirer la source. Une restauration demande confirmation et ne remplace rien.
+- Quarantaine disponible indépendamment du paquet. Reprise des reçus interrompus avant la liste.
+  L'onglet Démarrage liste en lecture seule les éléments et les indices à examiner.
+- Les essais utilisent un dossier temporaire, des marqueurs inoffensifs et un trousseau en mémoire.
+  La clé de signature des règles est toujours celle de développement, à remplacer avant diffusion.
+- Sur macOS, interface vue en clair et en sombre, en français et en anglais. Quatre fichiers analysés,
+  deux signalés, un seul choisi, restauré à l'identique. Deux entrées de démarrage fictives vérifiées.
+  Le sélecteur macOS a permis de cibler un fichier signalé, puis un dossier sans alerte.
+  Le vrai trousseau et les interfaces Windows et Linux restent à essayer.
+- Sur ce Mac, le binaire de développement pèse 161 Mio. La mémoire résidente mesurée au repos
+  était de 93 Mio à l'ouverture, puis 162 Mio après les deux analyses ciblées.
+- 331 tests du projet et 14 tests du service en mode développement passent sur macOS. Neuf tests
+  ciblent l'écran et la quarantaine, dont la modification pendant le chiffrement, la reprise après
+  interruption et le refus de restaurer sur un fichier existant. Correctif du moteur dans `ac09171`.
+- Formatage, trois contrôles Clippy, cinq contrôles `xtask`, Svelte et TypeScript passent. `cargo deny`
+  passe avec 61 alertes de versions multiples et 2 licences autorisées inutilisées. Aucun ajout externe.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
@@ -814,6 +840,10 @@ achats, actions irréversibles.
   l'espace libre, bouton « Ignorer » respecté (pas de relance avant le prochain franchissement du seuil).
 
 ## Prochaine action
+
+Après validation de l’écran Sécurité, poursuivre par Applications (taille, restes et aperçu avant désinstallation).
+
+## Repères antérieurs de la CI
 
 Étape 3 validée par Antoine le 2026-12-14. Sous Windows, PowerShell mettait 12 à 18 secondes à démarrer avec un
 environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
