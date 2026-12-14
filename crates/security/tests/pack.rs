@@ -74,12 +74,14 @@ fn sources() -> Vec<SourceFile<'static>> {
             file: "per-rule.yar",
             text: PER_RULE,
             licence: LicenceOrigin::PerRule,
+            denied: &[],
         },
         SourceFile {
             origin: "reversinglabs",
             file: "repo.yar",
             text: REPOSITORY_WIDE,
             licence: LicenceOrigin::Repository("MIT".to_string()),
+            denied: &[],
         },
     ]
 }
@@ -234,6 +236,7 @@ rule Uses_Helper {
         file: "needs.yar",
         text: needs,
         licence: LicenceOrigin::PerRule,
+        denied: &[],
     };
     let built = build_pack(&[source], ALLOWED_IN_MAIN_PACK, 1, &TEST_SECRET);
     assert_eq!(
@@ -317,6 +320,7 @@ rule Header_Apache {
         file: "apache.yar",
         text: apache,
         licence: LicenceOrigin::Repository("DRL 1.1".to_string()),
+        denied: &[],
     };
     let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
     assert!(selected.kept.is_empty());
@@ -332,6 +336,7 @@ rule Header_Apache {
         file: "odd.yar",
         text: unknown,
         licence: LicenceOrigin::Repository("DRL 1.1".to_string()),
+        denied: &[],
     };
     let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
     assert!(selected.kept.is_empty());
@@ -363,6 +368,7 @@ rule Hub_Nc {
         file: "hub.yar",
         text: prefixed,
         licence: LicenceOrigin::PerRule,
+        denied: &[],
     };
     let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
     let kept: Vec<&str> = selected
@@ -371,4 +377,20 @@ rule Hub_Nc {
         .map(|rule| rule.name.as_str())
         .collect();
     assert_eq!(kept, ["Hub_Cc0"]);
+}
+
+#[test]
+fn a_denied_rule_is_left_out_with_its_reason() {
+    let denied = vec!["Repo_Rule".to_string()];
+    let source = SourceFile {
+        origin: "reversinglabs",
+        file: "repo.yar",
+        text: REPOSITORY_WIDE,
+        licence: LicenceOrigin::Repository("MIT".to_string()),
+        denied: &denied,
+    };
+    let selected = select_rules(&source, ALLOWED_IN_MAIN_PACK);
+    assert!(selected.kept.is_empty());
+    assert_eq!(selected.excluded[0].name, "Repo_Rule");
+    assert!(selected.excluded[0].reason.contains("known-good"));
 }

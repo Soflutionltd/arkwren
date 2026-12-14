@@ -21,6 +21,9 @@ struct Source {
     pack: String,
     folder: String,
     licence: Option<String>,
+    /// Rules left out on purpose, by name.
+    #[serde(default)]
+    denied: Vec<String>,
 }
 
 /// A key for development builds only. The key that signs published packs
@@ -29,7 +32,7 @@ const DEVELOPMENT_SECRET: [u8; 32] = [0x41; 32];
 
 fn allowed(pack: &str) -> Result<&'static [&'static str], String> {
     match pack {
-        "main" => Ok(security::ALLOWED_IN_MAIN_PACK),
+        "main" | "community" => Ok(security::ALLOWED_IN_MAIN_PACK),
         "elastic" => Ok(&["Elastic-2.0"]),
         other => Err(format!("unknown pack {other}")),
     }
@@ -109,6 +112,7 @@ pub fn build(
                     Some(licence) => security::LicenceOrigin::Repository(licence.clone()),
                     None => security::LicenceOrigin::PerRule,
                 },
+                denied: &source.denied,
             })
             .collect();
         let (bytes, report) = security::build_pack(&files, allowed, version, &DEVELOPMENT_SECRET)?;

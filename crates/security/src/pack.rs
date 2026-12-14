@@ -34,6 +34,9 @@ pub struct SourceFile<'a> {
     pub file: &'a str,
     pub text: &'a str,
     pub licence: LicenceOrigin,
+    /// Rules of this source left out on purpose, such as rules that fired
+    /// on known-good files.
+    pub denied: &'a [String],
 }
 
 /// One rule kept in the pack.
@@ -177,6 +180,13 @@ pub fn select_rules(source: &SourceFile<'_>, allowed: &[&str]) -> Selected {
             continue;
         };
         let name = rule.identifier.name.to_string();
+        if source.denied.contains(&name) {
+            selected.excluded.push(exclude(
+                &name,
+                "left out on purpose: it fired on known-good files".to_string(),
+            ));
+            continue;
+        }
         let meta = |key: &str| -> Option<String> {
             rule.meta.as_ref()?.iter().find_map(|entry| {
                 if !entry.identifier.name.eq_ignore_ascii_case(key) {

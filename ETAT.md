@@ -503,6 +503,19 @@ achats, actions irréversibles.
   Signalé à partir de 3, avec toutes ses raisons, le plus fort en premier. Ne déplace, ne désactive et ne met
   jamais rien en quarantaine. Les extensions de navigateur aux permissions excessives s'ajouteront avec la 5.9.
 
+## Étape 5 : fausses alertes mesurées (2026-12-14, chiffre publié)
+
+- Mesure en lecture seule sur le Mac d'Antoine, commande `cargo xtask measure-pack` : `/System/Applications`
+  (14 217 fichiers) et `/Applications` (599 934 fichiers), toutes des apps saines.
+- Premier paquet (avec YARAify) : 590 fichiers signalés à tort sur les apps Apple, environ 41 000 sur les apps
+  installées, tous par YARAify (154 règles) sauf 5 fichiers par signature-base (3 règles) ; ReversingLabs : 0.
+- Décision (recommandation appliquée, à confirmer par Antoine) : YARAify passe dans un paquet « communauté » non
+  installé par défaut ; les 3 règles de signature-base et 2 règles Elastic qui se déclenchaient sont exclues exprès
+  (`denied` dans `crates/security/rule-sources.json`, avec la raison).
+- **Résultat publié : paquet principal (6 366 règles) : 0 fichier signalé sur 614 151 fichiers d'apps saines.**
+  Paquet Elastic (3 153 règles) : 2 fichiers avant exclusion de ses 2 règles, 0 sur les apps Apple.
+- Limite : un seul Mac, un seul jeu d'apps ; aucun taux de détection n'est annoncé (non mesuré).
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

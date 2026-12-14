@@ -15,15 +15,22 @@
       "url": "https://codeload.github.com/Neo23x0/signature-base/tar.gz/a64d7083c60480dac8771b5b8ed3f156c193d93c",
       "sha256": "6f829c26d1b5befa61c01d1d118bb5ce9804e7b3cdced02b9dc32a39c71f3756",
       "folder": "signature-base-a64d7083c60480dac8771b5b8ed3f156c193d93c/yara",
-      "licence": "Detection Rule License 1.1"
+      "licence": "Detection Rule License 1.1",
+      "denied": [
+        "SUSP_MacOS_Plist_Suspicious",
+        "WEBSHELL_PHP_Dynamic_Big",
+        "WEBSHELL_PHP_Encoded_Big"
+      ],
+      "deniedNote": "Fired on known-good files of installed apps on 2026-12-14 (syntax definition plists, a bundled PHP database tool)."
     },
     {
       "name": "yaraify",
-      "pack": "main",
+      "pack": "community",
       "url": "https://yaraify.abuse.ch/yarahub/yaraify-rules.zip",
       "sha256": null,
       "folder": "yaraify",
-      "licence": null
+      "licence": null,
+      "note": "Not in the main pack: on 2026-12-14 its rules flagged 590 of 14,217 files of Apple apps and about 41,000 of 599,934 files of installed apps, all known-good."
     },
     {
       "name": "elastic",
@@ -31,7 +38,12 @@
       "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/7e5ed1dd70919e609e8a48f579406b1ba9f8fe40",
       "sha256": "ebe0b04bf79ba17f0ba75e9dd4c3305d291adedc7e877303173f3786120f7095",
       "folder": "protections-artifacts-7e5ed1dd70919e609e8a48f579406b1ba9f8fe40/yara",
-      "licence": "Elastic License 2.0"
+      "licence": "Elastic License 2.0",
+      "denied": [
+        "Macos_Infostealer_Wallets_8e469ea0",
+        "Windows_Ransomware_Ragnarok_1cab7ea1"
+      ],
+      "deniedNote": "Fired on known-good files of installed apps on 2026-12-14 (a browser framework inside a chat app, a game launcher script)."
     }
   ]
 }
