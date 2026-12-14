@@ -1,0 +1,2 @@
+# Vendored copies are kept byte for byte: their manifests hash the exact bytes.
+vendor/** -text

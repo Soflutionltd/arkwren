@@ -2,6 +2,7 @@ mod apps_to_close;
 mod deletions;
 mod import_kudu;
 mod unsafes;
+mod vendor;
 
 use std::fs;
 use std::path::Path;
@@ -17,6 +18,7 @@ fn main() {
         }
         Some("check-unsafe") => {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            check_vendor_or_exit(&root);
             if let Err(reason) = unsafes::scan_workspace(&root) {
                 eprintln!("unsafe check failed:\n{reason}");
                 std::process::exit(1);
@@ -24,6 +26,7 @@ fn main() {
         }
         Some("check-deletions") => {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            check_vendor_or_exit(&root);
             if let Err(reason) = deletions::scan_workspace(&root) {
                 eprintln!("deletion check failed:\n{reason}");
                 std::process::exit(1);
@@ -59,6 +62,24 @@ fn main() {
                 }
             }
         }
+        Some("check-vendor") => {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            check_vendor_or_exit(&root);
+        }
+        Some("vendor-hashes") => {
+            let Some(name) = args.next() else {
+                eprintln!("usage: cargo xtask vendor-hashes <vendored-folder>");
+                std::process::exit(2);
+            };
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            match vendor::write_manifest(&root, &name) {
+                Ok(count) => println!("{count} files hashed into vendor/{name}.blake3"),
+                Err(reason) => {
+                    eprintln!("vendor manifest failed: {reason}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("check-rules") => {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
             if let Err(reason) = check_rules(&root) {
@@ -68,10 +89,18 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|import-kudu|apply-apps-to-close>"
+                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|check-vendor|vendor-hashes|import-kudu|apply-apps-to-close>"
             );
             std::process::exit(2);
         }
+    }
+}
+
+/// The unsafe and deletion checks skip `vendor/`: valid only for unchanged copies.
+fn check_vendor_or_exit(root: &Path) {
+    if let Err(reason) = vendor::check(root) {
+        eprintln!("vendor check failed:\n{reason}");
+        std::process::exit(1);
     }
 }
 

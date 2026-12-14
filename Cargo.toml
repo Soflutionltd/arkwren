@@ -9,6 +9,8 @@ members = [
     "crates/app/src-tauri",
     "xtask",
 ]
+# Unchanged third-party copies: built as dependencies, never linted or formatted as ours.
+exclude = ["vendor/dua-core"]
 
 [workspace.package]
 version = "0.1.0"

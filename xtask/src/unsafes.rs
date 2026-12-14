@@ -62,7 +62,9 @@ fn walk(
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if path.is_dir() {
-            if SKIP_DIRECTORIES.contains(&name.as_ref()) {
+            // `vendor` holds unchanged third-party copies, checked against their manifests.
+            let vendored = relative_to(root, &path) == crate::vendor::DIRECTORY;
+            if SKIP_DIRECTORIES.contains(&name.as_ref()) || vendored {
                 continue;
             }
             walk(root, &path, keyword, outside, inside)?;

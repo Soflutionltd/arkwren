@@ -31,6 +31,39 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## dua-core
+
+`vendor/dua-core`: dua-core 7.1.0, the folder walk of dua-cli
+(https://github.com/Byron/dua-cli), copied unchanged from the crates.io
+package (SHA-256 `1227a310f81624718853bf280d8ae8971bf0907e1114da61a6981914e07aba32`,
+the checksum of the crates.io index). `cargo xtask check-vendor` refuses any
+change to the copy. Used to measure the space a folder takes. MIT License,
+copyright (c) 2019 Sebastian Thiel.
+
+```
+MIT License
+
+Copyright (c) 2019 Sebastian Thiel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Compiled dependencies, not copied
 
 - winapi-util 0.1.11, license Unlicense OR MIT. Reads a Windows file identity
@@ -48,6 +81,9 @@ SOFTWARE.
 - objc2 0.6.5 and objc2-foundation 0.3.2, license MIT. macOS system trash.
   The call returns the destination URL, which is checked before the plan
   continues.
+- crossbeam 0.8.5 (with crossbeam-channel, crossbeam-deque, crossbeam-epoch,
+  crossbeam-queue and crossbeam-utils), license MIT OR Apache-2.0. Thread
+  pool of the vendored dua-core walk.
 - sysinfo 0.40.5, license MIT, with only its `system` feature. Lists the
   running processes so that the files of an open app are kept.
 - clap 4.6.10 (with clap_derive), license MIT OR Apache-2.0. Reads the

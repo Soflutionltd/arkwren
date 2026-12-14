@@ -7,13 +7,15 @@ const ALLOWED: &[&str] = &[
 ];
 
 /// Paths, from the workspace root, that never ship: `xtask` and build scripts
-/// write generated files only, `dist` and `gen` are generated. A crate's own
+/// write generated files only, `dist` and `gen` are generated. `vendor` holds
+/// unchanged third-party copies, checked against their manifests instead. A crate's own
 /// `tests` folder (next to its `Cargo.toml`) is skipped as well; a `tests`,
 /// `gen` or `dist` folder anywhere else is read.
 const SKIP_PATHS: &[&str] = &[
     ".git",
     "target",
     "xtask",
+    "vendor",
     "crates/app/dist",
     "crates/app/src-tauri/gen",
 ];

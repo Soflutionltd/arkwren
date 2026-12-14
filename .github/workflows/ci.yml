@@ -76,6 +76,9 @@ jobs:
       - name: cargo xtask check-unsafe
         run: cargo xtask check-unsafe
 
+      - name: cargo xtask check-vendor
+        run: cargo xtask check-vendor
+
       - name: cargo xtask check-rules
         run: cargo xtask check-rules
 
