@@ -944,14 +944,25 @@ fn system_trash(
         Ok(items) => items,
         Err(_) => return Err(SystemTrash::Unverified),
     };
-    let Some(item) = items.into_iter().find(|item| item.original_path() == path) else {
-        return Err(SystemTrash::Unverified);
-    };
-    let destination = PathBuf::from(item.id);
-    match file_identity(&destination) {
-        Ok(identity) if identity == expected => Ok(destination),
-        _ => Err(SystemTrash::Unverified),
-    }
+    // An older item from the same origin can still be in the bin. Every item
+    // with that origin is read, and only the one with our identity counts.
+    let same_origin = items
+        .into_iter()
+        .filter(|item| item.original_path() == path)
+        .map(|item| PathBuf::from(item.id));
+    pick_by_identity(same_origin, expected).ok_or(SystemTrash::Unverified)
+}
+
+/// The item whose identity is `expected`, whatever its place in the list.
+/// An item that cannot be read is skipped, not taken.
+#[cfg(any(test, windows))]
+fn pick_by_identity(
+    items: impl IntoIterator<Item = PathBuf>,
+    expected: FileIdentity,
+) -> Option<PathBuf> {
+    items
+        .into_iter()
+        .find(|item| matches!(file_identity(item), Ok(identity) if identity == expected))
 }
 
 fn arrival_matches(
@@ -3040,6 +3051,30 @@ mod tests {
             super::access_rules(listing),
             vec!["group:staff deny write".to_string()]
         );
+    }
+
+    #[test]
+    fn the_trashed_item_is_found_by_identity_not_by_order() {
+        let directory = std::env::temp_dir().join(format!(
+            "arkwren-pick-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir(&directory).expect("dir");
+        let older = directory.join("older");
+        let ours = directory.join("ours");
+        std::fs::write(&older, b"older").expect("older");
+        std::fs::write(&ours, b"ours").expect("ours");
+        let expected = crate::plan::file_identity(&ours).expect("identity");
+        let missing = directory.join("missing");
+        let picked =
+            super::pick_by_identity([missing.clone(), older.clone(), ours.clone()], expected);
+        assert_eq!(picked, Some(ours));
+        assert_eq!(super::pick_by_identity([missing, older], expected), None);
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
