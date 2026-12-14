@@ -731,6 +731,11 @@ fn place(
             Ok(true) => return Place::Kept("symlink".to_string()),
             Err(_) => return Place::Kept("unreadable".to_string()),
         }
+        // Read again just before deleting: the same object, reached through
+        // folders that are still folders, not links put in their place.
+        if !still_in_place(path, expected) {
+            return Place::Kept("changed".to_string());
+        }
         return match delete_tree(path) {
             Ok(()) => Place::Deleted,
             Err(_) => Place::Kept("delete-failed".to_string()),
@@ -3028,6 +3033,18 @@ fn xattr_absent(error: &rustix::io::Errno) -> bool {
     )
 }
 
+fn still_in_place(path: &Path, expected: FileIdentity) -> bool {
+    let mut cursor = path.to_path_buf();
+    while cursor.pop() && !cursor.as_os_str().is_empty() {
+        match fs::symlink_metadata(&cursor) {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+            _ => return false,
+        }
+    }
+    let unlinked = fs::symlink_metadata(path).is_ok_and(|meta| !meta.file_type().is_symlink());
+    unlinked && file_identity(path).is_ok_and(|identity| identity == expected)
+}
+
 fn delete_tree(path: &Path) -> io::Result<()> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
@@ -3060,6 +3077,26 @@ fn percent_encode(path: &Path) -> String {
 mod tests {
     use super::percent_encode;
     use std::path::Path;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_swapped_for_a_link_stops_a_permanent_deletion() {
+        let base = std::fs::canonicalize(std::env::temp_dir())
+            .expect("temp")
+            .join(format!("arkwren-swap-{}", std::process::id()));
+        let parent = base.join("cache");
+        let file = parent.join("a.txt");
+        std::fs::create_dir_all(&parent).expect("folders");
+        std::fs::write(&file, b"cache").expect("file");
+        let identity = crate::plan::file_identity(&file).expect("identity");
+        assert!(super::still_in_place(&file, identity));
+        // Another folder with the same file takes the place of `cache`.
+        let elsewhere = base.join("elsewhere");
+        std::fs::rename(&parent, &elsewhere).expect("move away");
+        std::os::unix::fs::symlink(&elsewhere, &parent).expect("link");
+        assert!(!super::still_in_place(&file, identity));
+        std::fs::remove_dir_all(&base).expect("cleanup");
+    }
 
     #[test]
     fn a_journal_reason_cannot_break_the_line() {
