@@ -166,6 +166,25 @@ the apps, which do it themselves.
 - `status --watch SECONDS [--count N]`: the same, again every few seconds
   until Ctrl-C; with `--json`, one JSON object per reading.
 
+## Maintenance
+
+- `maintenance list`: the tasks this system has. macOS: `quicklook-cache`
+  (`qlmanage -r cache`), `dns-flush` (needs administrator rights, left to
+  the service), `compact-mail`, `compact-safari`, `compact-messages`,
+  `preferences-check`, `login-items-check`, `spotlight-status`,
+  `verify-disk`. Windows: `dns-flush` (`ipconfig /flushdns`),
+  `login-items-check`. Linux: `dns-flush` (`resolvectl flush-caches`),
+  `login-items-check`.
+- `maintenance run TASK [--apply] [--yes]`: a report only reads. A task
+  that changes something shows what it would do unless `--apply`, and asks
+  for a code unless `--yes`. A compaction needs the app closed and the
+  database passing SQLite's `quick_check`; a copy of the database and its
+  journal files goes to `maintenance-backups` in the data folder first, and
+  is put back if the check fails after.
+- Old window states and thumbnail caches are cleaning rules
+  (`darwin.system.7`, `darwin.system.5`, `linux.system.3`,
+  `win32.system.6`), with the usual preview and trash.
+
 ## Security
 
 - `security pack install FILE`: checks the pack's signature and hash, refuses

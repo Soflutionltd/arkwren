@@ -113,6 +113,10 @@ impl Lang {
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
             ),
+            maintenance: self.pick(
+                "Maintenance tasks: caches, databases, checks.",
+                "Tâches d'entretien : caches, bases de données, vérifications.",
+            ),
             status: self.pick(
                 "The state of the computer and a health score that says what lowered it.",
                 "L'état de l'ordinateur et une note de santé qui dit ce qui l'a baissée.",
@@ -841,6 +845,7 @@ pub struct HelpTexts {
     pub rules: &'static str,
     pub security: &'static str,
     pub status: &'static str,
+    pub maintenance: &'static str,
     pub config: &'static str,
     pub json: &'static str,
     pub lang: &'static str,

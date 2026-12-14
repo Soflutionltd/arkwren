@@ -30,6 +30,8 @@ const PROGRAMS: &[&str] = &[
     "/usr/bin/mdls",
     "/usr/bin/codesign",
     "/usr/bin/sqlite3",
+    "/usr/bin/mdutil",
+    "/usr/sbin/diskutil",
     DEFENDER,
 ];
 #[cfg(test)]
@@ -38,10 +40,25 @@ const PROGRAMS: &[&str] = &[
     "/usr/bin/mdls",
     "/usr/bin/codesign",
     "/usr/bin/sqlite3",
+    "/usr/bin/mdutil",
+    "/usr/sbin/diskutil",
     DEFENDER,
     "/bin/cat",
     "/bin/sleep",
 ];
+
+/// Programs that can also change things are held to their reading use:
+/// `sqlite3 -readonly`, `mdutil -s` (indexing status) and `diskutil
+/// verifyVolume` (a check that repairs nothing).
+fn read_only_use(program: &str, args: &[&str]) -> bool {
+    let first = args.first().copied();
+    match program {
+        "/usr/bin/sqlite3" => first == Some("-readonly"),
+        "/usr/bin/mdutil" => first == Some("-s"),
+        "/usr/sbin/diskutil" => first == Some("verifyVolume"),
+        _ => true,
+    }
+}
 
 /// Microsoft Defender's command-line tool, at the place every Windows 10
 /// and 11 has it.
@@ -53,6 +70,11 @@ pub(crate) fn run(
     limit: Duration,
     max_bytes: usize,
 ) -> io::Result<Ran> {
+    if !read_only_use(program, args) {
+        return Err(io::Error::other(format!(
+            "{program} is only started here to read"
+        )));
+    }
     if !PROGRAMS.contains(&program) || !Path::new(program).is_absolute() {
         return Err(io::Error::other(format!(
             "{program} is not a program this module starts"
@@ -136,5 +158,18 @@ mod tests {
         assert_eq!(slow.expect_err("stopped").kind(), io::ErrorKind::TimedOut);
         assert!(run("sleep", &["1"], Duration::from_secs(1), 10).is_err());
         assert!(run("/bin/ls", &["/"], Duration::from_secs(1), 10).is_err());
+    }
+
+    #[test]
+    fn a_program_that_can_change_things_is_held_to_reading() {
+        for (program, args) in [
+            ("/usr/bin/sqlite3", &["db", "VACUUM;"][..]),
+            ("/usr/bin/mdutil", &["-E", "/"][..]),
+            ("/usr/sbin/diskutil", &["repairVolume", "/"][..]),
+            ("/usr/sbin/diskutil", &[][..]),
+        ] {
+            let refused = run(program, args, Duration::from_secs(1), 10).expect_err("refused");
+            assert!(refused.to_string().contains("only started here to read"));
+        }
     }
 }

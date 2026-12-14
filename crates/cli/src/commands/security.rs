@@ -232,7 +232,7 @@ fn clue_text(lang: Lang, clue: &security::Clue) -> String {
     }
 }
 
-fn system_root(context: &Context) -> Result<PathBuf, Failure> {
+pub(super) fn system_root(context: &Context) -> Result<PathBuf, Failure> {
     match context.os {
         base::OsKind::Windows => context
             .env

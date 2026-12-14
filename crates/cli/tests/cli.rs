@@ -743,3 +743,44 @@ fn status_reads_the_machine_and_scores_it() {
     assert!(!value["cpu"]["cores"].as_array().expect("cores").is_empty());
     jail.close().expect("close");
 }
+
+#[test]
+fn maintenance_lists_its_tasks_and_only_simulates_without_apply() {
+    let jail = Jail::create().expect("jail");
+    let (code, value) = jail.json(&["maintenance", "list"]);
+    assert_eq!(code, 0, "{value}");
+    let ids: Vec<&str> = value["tasks"]
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .filter_map(|task| task["id"].as_str())
+        .collect();
+    assert!(ids.contains(&"dns-flush") && ids.contains(&"login-items-check"));
+    let (code, _) = jail.json(&["maintenance", "run", "no-such-task"]);
+    assert_eq!(code, 3);
+    let (code, value) = jail.json(&["maintenance", "run", "login-items-check"]);
+    assert_eq!(code, 0, "{value}");
+    if cfg!(target_os = "macos") {
+        jail.write_old("Library/Preferences/com.example.bad.plist", b"\x00 broken")
+            .expect("bad plist");
+        let (code, value) = jail.json(&["maintenance", "run", "preferences-check"]);
+        assert_eq!(code, 0, "{value}");
+        assert_eq!(value["unreadable"].as_array().map(Vec::len), Some(1));
+        assert!(
+            jail.path("Library/Preferences/com.example.bad.plist")
+                .is_file()
+        );
+        let (code, value) = jail.json(&["maintenance", "run", "quicklook-cache"]);
+        assert_eq!(code, 0, "{value}");
+        assert_eq!(value["simulated"], true);
+        let (code, _) = jail.json(&["maintenance", "run", "dns-flush"]);
+        assert_eq!(code, 3, "needs administrator rights on macOS");
+        let (code, _) = jail.json(&["maintenance", "run", "compact-safari"]);
+        assert_eq!(code, 3, "no database in the pretend home");
+    } else {
+        let (code, value) = jail.json(&["maintenance", "run", "dns-flush"]);
+        assert_eq!(code, 0, "{value}");
+        assert_eq!(value["simulated"], true);
+    }
+    jail.close().expect("close");
+}

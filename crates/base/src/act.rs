@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::internal_files;
 use crate::plan::{Candidate, Disposal, FileIdentity, Plan, TokenError, file_identity};
 use crate::safety::{
-    BackupOutcome, PathReview, action_allowed_after_backup, host_os, inspect_path,
+    BackupOutcome, OsKind, PathReview, action_allowed_after_backup, host_os, inspect_path,
     nested_mount_blocks, protected_place,
 };
 
@@ -3418,6 +3418,248 @@ fn percent_encode(path: &Path) -> String {
         }
     }
     encoded
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MaintenanceError {
+    /// Not a task this door runs on this system.
+    NotOffered,
+    /// Needs administrator rights: left to the service.
+    NeedsAdmin,
+    /// The app named must be closed first.
+    AppOpen(String),
+    /// The database is not there.
+    NotFound,
+    /// The database failed its check; nothing was changed, or the copy was put back.
+    Damaged(String),
+    Failed(String),
+}
+
+/// Runs a program with separate arguments and no shell, stopped after
+/// `limit`; its output is kept to 64 KB.
+fn run_tool(program: &str, args: &[&str], limit: std::time::Duration) -> Result<String, String> {
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("{program}: {error}"))?;
+    let started = std::time::Instant::now();
+    loop {
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            return Err(format!("{program} exceeded {} seconds", limit.as_secs()));
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let output = child
+                    .wait_with_output()
+                    .map_err(|error| format!("{program}: {error}"))?;
+                let text = |bytes: &[u8]| -> String {
+                    String::from_utf8_lossy(bytes)
+                        .trim()
+                        .chars()
+                        .take(65_536)
+                        .collect()
+                };
+                return if status.success() {
+                    Ok(text(&output.stdout))
+                } else {
+                    Err(format!("{} {}", text(&output.stdout), text(&output.stderr))
+                        .trim()
+                        .to_string())
+                };
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Err(error) => return Err(format!("{program}: {error}")),
+        }
+    }
+}
+
+/// The few maintenance commands this door starts, by task and system.
+fn quick_command(task: &str) -> Result<(&'static str, &'static [&'static str]), MaintenanceError> {
+    let os = host_os();
+    match (task, os) {
+        ("quicklook-cache", OsKind::Macos) => Ok(("/usr/bin/qlmanage", &["-r", "cache"])),
+        ("dns-flush", OsKind::Windows) => Ok((r"C:\Windows\System32\ipconfig.exe", &["/flushdns"])),
+        ("dns-flush", OsKind::Linux) => Ok(("/usr/bin/resolvectl", &["flush-caches"])),
+        ("dns-flush", OsKind::Macos) => Err(MaintenanceError::NeedsAdmin),
+        _ => Err(MaintenanceError::NotOffered),
+    }
+}
+
+/// The program and arguments a quick task runs, for the preview.
+pub fn maintenance_command(task: &str) -> Result<String, MaintenanceError> {
+    let (program, args) = quick_command(task)?;
+    Ok(std::iter::once(program)
+        .chain(args.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+/// Runs a task that resets a cache the system rebuilds by itself. With
+/// `simulate`, only says what would run.
+pub fn run_quick_maintenance(task: &str, simulate: bool) -> Result<String, MaintenanceError> {
+    let (program, args) = quick_command(task)?;
+    if simulate {
+        return maintenance_command(task);
+    }
+    run_tool(program, args, std::time::Duration::from_secs(60)).map_err(MaintenanceError::Failed)
+}
+
+/// Where each app keeps the database a compaction may rewrite, under the
+/// home folder; Mail keeps it in a folder named after its format version,
+/// and the highest one is the one in use.
+pub fn compactable_database(task: &str, home: &Path) -> Option<(PathBuf, &'static str)> {
+    let library = home.join("Library");
+    match task {
+        "compact-safari" => Some((library.join("Safari").join("History.db"), "Safari")),
+        "compact-messages" => Some((library.join("Messages").join("chat.db"), "Messages")),
+        "compact-mail" => {
+            let mail = library.join("Mail");
+            let version = fs::read_dir(&mail)
+                .ok()?
+                .flatten()
+                .filter_map(|entry| {
+                    entry
+                        .file_name()
+                        .to_str()
+                        .and_then(|name| name.strip_prefix('V'))
+                        .and_then(|number| number.parse::<u32>().ok())
+                })
+                .max()?;
+            Some((
+                mail.join(format!("V{version}"))
+                    .join("MailData")
+                    .join("Envelope Index"),
+                "Mail",
+            ))
+        }
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompactReport {
+    pub database: PathBuf,
+    pub before: u64,
+    /// Equal to `before` in a simulation.
+    pub after: u64,
+    /// The folder holding the copy taken first (none in a simulation).
+    pub backup: Option<PathBuf>,
+}
+
+fn quick_check(database: &str) -> Result<(), MaintenanceError> {
+    let answer = run_tool(
+        "/usr/bin/sqlite3",
+        &["-readonly", database, "PRAGMA quick_check;"],
+        std::time::Duration::from_secs(300),
+    )
+    .map_err(MaintenanceError::Failed)?;
+    if answer == "ok" {
+        Ok(())
+    } else {
+        Err(MaintenanceError::Damaged(answer))
+    }
+}
+
+/// Rewrites an app's database without its free pages (SQLite `VACUUM`),
+/// only with the app closed and the database passing its check. A copy of
+/// the database and of its journal files is taken first into `backups`;
+/// if the check fails after, the copy is put back.
+pub fn compact_database(
+    task: &str,
+    home: &Path,
+    apps: &crate::apps::RunningApps,
+    backups: &Path,
+    simulate: bool,
+) -> Result<CompactReport, MaintenanceError> {
+    if host_os() != OsKind::Macos {
+        return Err(MaintenanceError::NotOffered);
+    }
+    let Some((database, app)) = compactable_database(task, home) else {
+        return Err(MaintenanceError::NotOffered);
+    };
+    if apps.state(app) != AppState::Closed {
+        return Err(MaintenanceError::AppOpen(app.to_string()));
+    }
+    let meta = fs::symlink_metadata(&database).map_err(|_| MaintenanceError::NotFound)?;
+    if !meta.is_file() {
+        return Err(MaintenanceError::NotFound);
+    }
+    let before = meta.len();
+    let Some(text) = database.to_str() else {
+        return Err(MaintenanceError::Failed(
+            "the path is not valid text".to_string(),
+        ));
+    };
+    quick_check(text)?;
+    if simulate {
+        return Ok(CompactReport {
+            database,
+            before,
+            after: before,
+            backup: None,
+        });
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| MaintenanceError::Failed(error.to_string()))?
+        .as_nanos();
+    let backup = backups.join(format!("{task}-{stamp:x}"));
+    fs::create_dir_all(&backup).map_err(|error| MaintenanceError::Failed(error.to_string()))?;
+    let mut copied = Vec::new();
+    for suffix in ["", "-wal", "-shm"] {
+        let source = PathBuf::from(format!("{text}{suffix}"));
+        if fs::symlink_metadata(&source).is_err() {
+            continue;
+        }
+        let Some(name) = source.file_name() else {
+            return Err(MaintenanceError::Failed("no file name".to_string()));
+        };
+        let copy = backup.join(name);
+        let length = fs::copy(&source, &copy)
+            .map_err(|error| MaintenanceError::Failed(format!("{}: {error}", source.display())))?;
+        let original = fs::metadata(&source)
+            .map_err(|error| MaintenanceError::Failed(error.to_string()))?
+            .len();
+        if length != original {
+            return Err(MaintenanceError::Failed(format!(
+                "{}: the copy is not complete",
+                source.display()
+            )));
+        }
+        copied.push((source, copy));
+    }
+    let compacted = run_tool(
+        "/usr/bin/sqlite3",
+        &[text, "VACUUM;"],
+        std::time::Duration::from_secs(600),
+    );
+    let checked = compacted
+        .map_err(MaintenanceError::Failed)
+        .and_then(|_| quick_check(text));
+    if let Err(error) = checked {
+        for (source, copy) in &copied {
+            fs::copy(copy, source).map_err(|put_back| {
+                MaintenanceError::Failed(format!(
+                    "{error:?}; putting the copy back failed too: {put_back}; the copy is in {}",
+                    backup.display()
+                ))
+            })?;
+        }
+        return Err(error);
+    }
+    let after = fs::metadata(&database)
+        .map_err(|error| MaintenanceError::Failed(error.to_string()))?
+        .len();
+    Ok(CompactReport {
+        database,
+        before,
+        after,
+        backup: Some(backup),
+    })
 }
 
 /// Reads and changes a user setting. The real one runs `/usr/bin/gsettings`;

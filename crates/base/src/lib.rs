@@ -11,6 +11,7 @@ mod git_index;
 mod health;
 mod installed;
 mod internal_files;
+mod maintenance;
 mod pack_store;
 mod permissions;
 mod persistence;
@@ -26,10 +27,12 @@ mod startup;
 mod verdict_cache;
 
 pub use act::{
-    AppState, ExecuteError, ExecuteOptions, GSettings, HistoryEntry, Quarantine, ReceiptEntry,
-    Report, RestoreError, SettingError, SettingRecord, SettingStore, change_setting, erase_journal,
-    execute, execute_until, history, reconcile_journal, reseal_journal, restore,
-    restore_acknowledged, restore_quarantined, setting_changes, undo_setting,
+    AppState, CompactReport, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
+    MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, SettingError, SettingRecord,
+    SettingStore, change_setting, compact_database, compactable_database, erase_journal, execute,
+    execute_until, history, maintenance_command, reconcile_journal, reseal_journal, restore,
+    restore_acknowledged, restore_quarantined, run_quick_maintenance, setting_changes,
+    undo_setting,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
@@ -55,6 +58,10 @@ pub use health::{
 pub use installed::{
     AppRefusal, InstalledApp, app_removal, apps_in, installed_apps, last_used, leftovers,
     looks_like_bundle_id, orphans, parse_spotlight_date, presence, reset_files, spotlight_has,
+};
+pub use maintenance::{
+    MaintenanceTask, TaskKind, broken_login_items, maintenance_task, maintenance_tasks,
+    spotlight_status, unreadable_preferences, verify_disk,
 };
 pub use pack_store::{StoredPacks, store_pack, stored_packs, swap_packs};
 pub use permissions::{AppPermission, Decision, Unreadable, app_permissions};

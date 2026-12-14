@@ -65,6 +65,27 @@ pub enum Request {
         action: ConfigAction,
     },
     Status(StatusArgs),
+    Maintenance {
+        #[command(subcommand)]
+        action: MaintenanceAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MaintenanceAction {
+    /// The tasks this system has.
+    List,
+    /// Run one task. A task that changes something only shows what it would do unless --apply.
+    Run {
+        /// The task, as the list names it.
+        task: String,
+        /// Really run it.
+        #[arg(long)]
+        apply: bool,
+        /// Confirm without a prompt.
+        #[arg(long, requires = "apply")]
+        yes: bool,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -419,6 +440,7 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("security", |command| command.about(help.security))
         .mut_subcommand("config", |command| command.about(help.config))
         .mut_subcommand("status", |command| command.about(help.status))
+        .mut_subcommand("maintenance", |command| command.about(help.maintenance))
 }
 
 /// Headings and the usage line in the chosen language, at every level.

@@ -629,6 +629,26 @@ achats, actions irréversibles.
 - Commande `arkwren status [--watch S] [--count N]`, JSON par relevé. Essai réel sur le Mac d'Antoine (lecture) :
   note 70 ; disque à 2 % libre (59 Go sur 2 To).
 
+## Étape 5 bis, sous-étape 5b.1 : tâches d'entretien (2026-12-14)
+
+- Déjà couvert par les règles de nettoyage (aperçu, corbeille, restauration) : vignettes Quick Look
+  (`darwin.system.5`), vignettes Linux (`linux.system.3`) et Windows (`win32.system.6`), états de fenêtres
+  (`darwin.system.7`, passé de 1 à 30 jours comme le plan le demande).
+- Rapports, lecture seule (`base::maintenance`) : préférences illisibles (lues avec la crate `plist`, fichier gardé),
+  éléments de démarrage dont le programme a disparu, état de Spotlight (`mdutil -s /`), vérification du disque
+  (`diskutil verifyVolume /`, sans réparation ; demande souvent les droits). `command.rs` tient ces programmes à leur
+  usage en lecture (`sqlite3 -readonly`, `mdutil -s`, `diskutil verifyVolume`), test à l'appui.
+- Changements, dans la porte unique : cache Quick Look (`qlmanage -r cache`, vérifié par l'aide du programme), cache
+  DNS (Windows `ipconfig /flushdns`, Linux `resolvectl flush-caches`, docs officielles ; macOS demande les droits
+  administrateur : refusé jusqu'au service de l'étape 6), compactage SQLite des bases de Mail, Safari et Messages :
+  app fermée, `quick_check` avant, copie de la base et de ses journaux d'abord, `VACUUM`, `quick_check` après,
+  copie remise si échec.
+- Écartés, avec la raison : tâches périodiques (le programme `periodic` n'existe plus sur le macOS d'Antoine),
+  reconstruction de Spotlight (droits administrateur, seulement l'état est montré), purge des anciennes
+  notifications (base ouverte en permanence par le système : risque de la casser).
+- Les vraies commandes (qlmanage, ipconfig, resolvectl) ne sont jamais lancées par un test : seule la simulation
+  l'est. Le compactage est testé sur une base créée dans un dossier temporaire.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
