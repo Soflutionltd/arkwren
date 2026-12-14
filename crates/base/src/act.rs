@@ -283,25 +283,18 @@ fn finish_restore(
         return Err(RestoreError::NotIdentical);
     }
     let expected = file_identity(&destination).map_err(RestoreError::Io)?;
-    match move_tree(&destination, parent, name, expected) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            // Copy beside the origin, then rename onto it without replacing.
-            // Writing the origin in place would leave a short file if the disk
-            // fills, and emptying a file the app just recreated.
-            match install_verified_copy(&destination, &original) {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    return Err(RestoreError::WouldOverwrite);
-                }
-                Err(error) => return Err(RestoreError::Io(error)),
+    let created = recreate_parents(parent, home)?;
+    let moved = move_back(&destination, &original, parent, name, expected);
+    if moved.is_err() {
+        // Only the folders made for this restore are taken away, deepest
+        // first. `remove_dir` leaves a folder that something else filled.
+        for directory in created.iter().rev() {
+            if fs::remove_dir(directory).is_err() {
+                break;
             }
-            // The file is already back. A leftover copy in the trash is not a
-            // failed restore.
-            let _ = delete_tree(&destination);
         }
-        Err(error) => return Err(RestoreError::Io(error)),
     }
+    moved?;
     // The date is set before the mode and the read-only attribute. Opening
     // for write after either of those is refused, and the file would already
     // be back while the receipt stayed open.
@@ -339,6 +332,88 @@ fn finish_restore(
         reason: None,
         destination: record.destination,
     })
+}
+
+/// Make the folders missing above the original path, from the top down.
+/// Each one must be inside the home folder and not a protected place. An
+/// ancestor that exists must be a plain folder. `create_dir` never follows a
+/// link that appears in between: it fails on any existing name, and the move
+/// opens every folder again without following links.
+fn recreate_parents(parent: &Path, home: &str) -> Result<Vec<PathBuf>, RestoreError> {
+    let mut missing = Vec::new();
+    let mut cursor = parent.to_path_buf();
+    loop {
+        match fs::symlink_metadata(&cursor) {
+            Ok(meta) if meta.is_dir() => break,
+            Ok(_) => {
+                return Err(RestoreError::Io(io::Error::new(
+                    io::ErrorKind::NotADirectory,
+                    "an ancestor of the original path is not a folder",
+                )));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                missing.push(cursor.clone());
+                if !cursor.pop() || cursor.as_os_str().is_empty() {
+                    return Err(RestoreError::Refused);
+                }
+            }
+            Err(error) => return Err(RestoreError::Io(error)),
+        }
+    }
+    let home_path = crate::safety::logical::parse(host_os(), home);
+    for directory in &missing {
+        let Some(text) = directory.to_str() else {
+            return Err(RestoreError::Refused);
+        };
+        let logical = crate::safety::logical::parse(host_os(), text);
+        if !crate::safety::logical::strictly_inside(&home_path, &logical)
+            || protected_place(host_os(), home, text)
+        {
+            return Err(RestoreError::Refused);
+        }
+    }
+    let mut created = Vec::new();
+    for directory in missing.into_iter().rev() {
+        if let Err(error) = fs::create_dir(&directory) {
+            for made in created.iter().rev() {
+                if fs::remove_dir(made).is_err() {
+                    break;
+                }
+            }
+            return Err(RestoreError::Io(error));
+        }
+        created.push(directory);
+    }
+    Ok(created)
+}
+
+fn move_back(
+    destination: &Path,
+    original: &Path,
+    parent: &Path,
+    name: &std::ffi::OsStr,
+    expected: FileIdentity,
+) -> Result<(), RestoreError> {
+    match move_tree(destination, parent, name, expected) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            // Copy beside the origin, then rename onto it without replacing.
+            // Writing the origin in place would leave a short file if the disk
+            // fills, and emptying a file the app just recreated.
+            match install_verified_copy(destination, original) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    return Err(RestoreError::WouldOverwrite);
+                }
+                Err(error) => return Err(RestoreError::Io(error)),
+            }
+            // The file is already back. A leftover copy in the trash is not a
+            // failed restore.
+            let _ = delete_tree(destination);
+        }
+        Err(error) => return Err(RestoreError::Io(error)),
+    }
+    Ok(())
 }
 
 fn act_on(

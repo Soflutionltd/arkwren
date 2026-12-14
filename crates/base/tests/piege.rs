@@ -2106,3 +2106,48 @@ fn la_corbeille_linux_nomme_sa_destination() {
     assert_eq!(restored.result, "restored");
     assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
 }
+
+#[test]
+fn p13_le_dossier_parent_disparu_est_recree() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    assert_eq!(report.entries[0].result, "moved");
+    let parent = fixture.file.parent().unwrap().to_path_buf();
+    let grandparent = parent.parent().unwrap().to_path_buf();
+    fs::remove_dir(&parent).unwrap();
+    fs::remove_dir(&grandparent).unwrap();
+    let restored = restore(&fixture.journal, &id, &fixture.home).unwrap();
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&fixture.file).unwrap(), b"cache-bytes");
+    assert!(fs::symlink_metadata(&parent).unwrap().is_dir());
+}
+
+#[test]
+fn p13_un_recu_refuse_ne_recree_aucun_dossier() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    let report = go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let destination = PathBuf::from(report.entries[0].destination.clone().unwrap());
+    let parent = fixture.file.parent().unwrap().to_path_buf();
+    fs::remove_dir(&parent).unwrap();
+    fs::remove_file(&destination).unwrap();
+    fs::write(&destination, b"another file").unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(fs::symlink_metadata(&parent).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn p13_un_parent_qui_n_est_pas_un_dossier_bloque_la_restauration() {
+    let fixture = prepare("a.txt");
+    let (mut plan, id) = one(&fixture);
+    go(&fixture, &mut plan, &id, SystemTime::now(), false).unwrap();
+    let parent = fixture.file.parent().unwrap().to_path_buf();
+    fs::remove_dir(&parent).unwrap();
+    fs::write(&parent, b"a file where the folder was").unwrap();
+    let refused = restore(&fixture.journal, &id, &fixture.home);
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(fs::read(&parent).unwrap(), b"a file where the folder was");
+}
