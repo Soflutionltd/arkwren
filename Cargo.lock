@@ -6547,6 +6547,7 @@ dependencies = [
  "base",
  "blake3",
  "jsonschema",
+ "security",
  "serde",
  "serde_json",
 ]

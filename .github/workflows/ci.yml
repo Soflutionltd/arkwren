@@ -82,6 +82,29 @@ jobs:
       - name: cargo xtask check-rules
         run: cargo xtask check-rules
 
+  rule-pack:
+    name: Rule pack licences
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.100.1
+
+      - name: Download the pinned rule sources
+        run: scripts/fetch-rule-sources.sh target/rule-sources
+
+      - name: Build the packs and their licence reports
+        run: cargo run --release -p xtask -- rule-pack target/rule-sources/unpacked target/rule-packs "${GITHUB_RUN_NUMBER}"
+
+      - name: Keep the licence reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rule-pack-licences
+          path: target/rule-packs/*.licences.json
+          if-no-files-found: error
+
   frontend:
     name: Frontend (Svelte)
     runs-on: ubuntu-latest

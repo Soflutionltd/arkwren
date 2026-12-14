@@ -1,6 +1,7 @@
 mod apps_to_close;
 mod deletions;
 mod import_kudu;
+mod rule_pack;
 mod unsafes;
 mod vendor;
 
@@ -80,6 +81,30 @@ fn main() {
                 }
             }
         }
+        Some("rule-pack") => {
+            let (Some(downloaded), Some(out)) = (args.next(), args.next()) else {
+                eprintln!(
+                    "usage: cargo xtask rule-pack <downloaded-sources> <out-folder> [version]"
+                );
+                std::process::exit(2);
+            };
+            let version = match args.next().map(|text| text.parse::<u64>()) {
+                None => 1,
+                Some(Ok(version)) => version,
+                Some(Err(error)) => {
+                    eprintln!("version: {error}");
+                    std::process::exit(2);
+                }
+            };
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            match rule_pack::build(&root, Path::new(&downloaded), Path::new(&out), version) {
+                Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
+                Err(reason) => {
+                    eprintln!("rule pack failed:\n{reason}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("check-rules") => {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
             if let Err(reason) = check_rules(&root) {
@@ -89,7 +114,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|check-vendor|vendor-hashes|import-kudu|apply-apps-to-close>"
+                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|check-vendor|vendor-hashes|import-kudu|apply-apps-to-close|rule-pack>"
             );
             std::process::exit(2);
         }

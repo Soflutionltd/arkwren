@@ -1,0 +1,37 @@
+{
+  "comment": "Outside rule sources, pinned. Each rule still passes the licence filter one by one. Forbidden sources (see PROMPT.md 5.2) are never listed here.",
+  "sources": [
+    {
+      "name": "reversinglabs",
+      "pack": "main",
+      "url": "https://codeload.github.com/reversinglabs/reversinglabs-yara-rules/tar.gz/e0a0be54aa1e11ccfd6854e4f19e9476f328fd84",
+      "sha256": "0fd2319ed56875772fe843e542520ca4c84e91c72857ed1ac3274a8685ebb4a3",
+      "folder": "reversinglabs-yara-rules-e0a0be54aa1e11ccfd6854e4f19e9476f328fd84/yara",
+      "licence": "MIT"
+    },
+    {
+      "name": "signature-base",
+      "pack": "main",
+      "url": "https://codeload.github.com/Neo23x0/signature-base/tar.gz/a64d7083c60480dac8771b5b8ed3f156c193d93c",
+      "sha256": "6f829c26d1b5befa61c01d1d118bb5ce9804e7b3cdced02b9dc32a39c71f3756",
+      "folder": "signature-base-a64d7083c60480dac8771b5b8ed3f156c193d93c/yara",
+      "licence": "Detection Rule License 1.1"
+    },
+    {
+      "name": "yaraify",
+      "pack": "main",
+      "url": "https://yaraify.abuse.ch/yarahub/yaraify-rules.zip",
+      "sha256": null,
+      "folder": "yaraify",
+      "licence": null
+    },
+    {
+      "name": "elastic",
+      "pack": "elastic",
+      "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/7e5ed1dd70919e609e8a48f579406b1ba9f8fe40",
+      "sha256": "ebe0b04bf79ba17f0ba75e9dd4c3305d291adedc7e877303173f3786120f7095",
+      "folder": "protections-artifacts-7e5ed1dd70919e609e8a48f579406b1ba9f8fe40/yara",
+      "licence": "Elastic License 2.0"
+    }
+  ]
+}

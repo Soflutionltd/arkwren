@@ -460,6 +460,23 @@ achats, actions irréversibles.
 - Clé de test fixe dans les tests seulement ; la vraie clé sera créée par Antoine et n'entre jamais dans le dépôt.
 - Reste pour la partie 2 : télécharger les vraies sources à un commit figé, rapport de licences en CI.
 
+## Étape 5, sous-étape 5.2 : paquet de règles, partie 2, vraies sources (2026-12-14)
+
+- Sources figées par empreinte dans `crates/security/rule-sources.json` : ReversingLabs (MIT, commit e0a0be5),
+  signature-base (DRL 1.1, commit a64d708), Elastic protections-artifacts (Elastic License 2.0, commit 7e5ed1d,
+  paquet séparé), YARAify (licence par règle ; flux quotidien sans empreinte fixe, empreinte notée à chaque build ;
+  téléchargement libre sans compte, vérifié le 2026-12-14). Aucune source interdite.
+- `scripts/fetch-rule-sources.sh` télécharge et contrôle ; `cargo xtask rule-pack <sources> <sortie> [version]`
+  construit, écrit le rapport de licences et échoue si une règle gardée a une licence non permise. Tâche CI
+  « Rule pack licences » qui garde les rapports.
+- Mesuré le 2026-12-14 : paquet principal 8 363 règles gardées (DRL 5 124, CC0 1 324, MIT 1 242, CC BY 673),
+  939 exclues ; paquet Elastic 3 153 règles. Principales exclusions : ~650 règles de signature-base qui utilisent
+  des variables propres à leur scanner (nom, chemin, extension du fichier), 130 YARAify en NC/SA/ND, 90 Apache-2.0,
+  quelques licences inconnues.
+- À faire plus tard : fournir les variables nom, chemin et extension pour récupérer ces ~650 règles ; mesurer les
+  fausses alertes sur des dossiers d'apps saines (exigé en fin d'étape 5) ; joindre le texte de l'Elastic License au
+  paquet Elastic lors de la livraison (étape 8).
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
