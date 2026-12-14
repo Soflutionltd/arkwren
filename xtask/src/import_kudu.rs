@@ -206,18 +206,22 @@ fn convert_system(
             skipped.push(skip(&rule_id, "no usable root"));
             continue;
         }
-        let match_kind = if let Some(subdir) = target.get("childSubdir").and_then(Value::as_str) {
-            RuleMatch::ChildSubdir {
-                path: split_relative(subdir),
-                min_age_days: 1,
-            }
-        } else {
-            RuleMatch::Children { min_age_days: 1 }
-        };
+        // Each child of a `childSubdir` root is one application (a sandbox
+        // container, a Snap or a Flatpak), which may run while it is cleaned.
+        let (match_kind, category) =
+            if let Some(subdir) = target.get("childSubdir").and_then(Value::as_str) {
+                let kind = RuleMatch::ChildSubdir {
+                    path: split_relative(subdir),
+                    min_age_days: 1,
+                };
+                (kind, "app")
+            } else {
+                (RuleMatch::Children { min_age_days: 1 }, "system")
+            };
         rules.push(trash_rule(
             rule_id,
             platform,
-            "system",
+            category,
             roots,
             match_kind,
             text(target, "description"),

@@ -104,10 +104,14 @@ struct Ctx<'a> {
 fn collect_files(rule: &Rule, root: &str, ctx: &Ctx<'_>, candidates: &mut Vec<Candidate>) {
     let paths = match &rule.match_kind {
         Match::Children { min_age_days } => direct_children(root, *min_age_days),
-        Match::ChildSubdir { path, min_age_days } => {
-            let sub = join_parts(root, path);
-            direct_children(&sub, *min_age_days)
-        }
+        Match::ChildSubdir { path, min_age_days } => entries(root)
+            .into_iter()
+            .filter_map(|child| child.to_str().map(str::to_string))
+            .filter(|child| usable_directory(child))
+            .map(|child| join_parts(&child, path))
+            .filter(|sub| usable_directory(sub))
+            .flat_map(|sub| direct_children(&sub, *min_age_days))
+            .collect(),
         Match::NamedChildren {
             names,
             min_age_days,

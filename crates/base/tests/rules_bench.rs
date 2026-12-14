@@ -180,20 +180,25 @@ fn plant(rule: &Rule, root: &Path) -> Planted {
             }
         }
         Match::ChildSubdir { path, .. } => {
-            let sub = path
-                .iter()
-                .fold(root.to_path_buf(), |dir, part| dir.join(part));
+            // Kudu reads `root/*/sub`: the folder named by the rule inside
+            // each child of the root.
+            let child = root.join("profile");
+            let sub = path.iter().fold(child.clone(), |dir, part| dir.join(part));
             let matched = sub.join("old.txt");
             let fresh = sub.join("fresh.txt");
             let link = sub.join("link");
-            let neighbor = root.join(nearby(path.last().map(String::as_str).unwrap_or("sub")));
+            let neighbor = child.join(nearby(path.last().map(String::as_str).unwrap_or("sub")));
+            let misplaced = path
+                .iter()
+                .fold(root.to_path_buf(), |dir, part| dir.join(part));
             write_old(&matched, b"old", days);
             fs::write(&fresh, b"fresh").expect("fresh");
             link_at(&matched, &link);
             write_old(&neighbor.join("old.txt"), b"near", days);
+            write_old(&misplaced.join("old.txt"), b"misplaced", days);
             Planted {
                 candidate: Some(matched.clone()),
-                rejected: vec![fresh, link, sub, neighbor],
+                rejected: vec![fresh, link, sub, neighbor, misplaced.join("old.txt")],
                 proof: Some(matched),
             }
         }
