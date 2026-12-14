@@ -59,6 +59,10 @@ impl Jail {
     }
 
     fn run(&self, words: &[&str], lang: &str) -> Output {
+        self.command(words, lang).output().expect("run arkwren")
+    }
+
+    fn command(&self, words: &[&str], lang: &str) -> Command {
         let home = self.root.to_str().expect("utf-8 jail");
         let mut command = Command::new(env!("CARGO_BIN_EXE_arkwren"));
         command
@@ -82,7 +86,7 @@ impl Jail {
                 .env("XDG_CONFIG_HOME", format!("{home}/.config"))
                 .env("XDG_CACHE_HOME", format!("{home}/.cache"));
         }
-        command.output().expect("run arkwren")
+        command
     }
 
     fn json(&self, words: &[&str]) -> (i32, Value) {
@@ -213,6 +217,15 @@ fn clean_simulates_refuses_then_moves_and_restore_puts_back() {
     let entries = simulated["entries"].as_array().expect("entries");
     assert!(entries.iter().all(|entry| entry["result"] == "simulated"));
     assert!(first.exists() && second.exists());
+    let (_, history) = jail.json(&["history"]);
+    assert_eq!(history["entries"], serde_json::json!([]));
+
+    // Switching to the system trash makes the plan shown stale. Only scans
+    // run while it is set.
+    assert_eq!(jail.json(&["config", "set", "trash", "system"]).0, 0);
+    let (_, system) = jail.json(&["scan", "--rule", rule()]);
+    assert_eq!(jail.json(&["config", "set", "trash", "folder"]).0, 0);
+    assert_ne!(system["planId"], scan["planId"]);
 
     // No terminal, no --plan: refused before anything moves.
     assert_eq!(jail.json(&["clean", "--rule", rule(), "--apply"]).0, 3);
@@ -332,5 +345,65 @@ fn chosen_items_are_the_only_ones_moved() {
     assert_eq!(code, 0, "{cleaned}");
     assert!(keep.exists());
     assert!(!take.exists());
+    jail.close().expect("close");
+}
+
+/// Ctrl+C during a clean: the item in progress is finished and recorded, the
+/// rest is not touched, and the program exits with 130. Sending Ctrl+C to a
+/// child console process has no plain equivalent on Windows; the stop
+/// between items is covered there by the `base` tests.
+#[cfg(unix)]
+#[test]
+fn ctrl_c_stops_between_items() {
+    const COUNT: usize = 3000;
+    let jail = prepared();
+    let mut files = Vec::with_capacity(COUNT);
+    for index in 0..COUNT {
+        files.push(
+            jail.write_old(&cache(&format!("item-{index}.bin")), b"x")
+                .expect("write"),
+        );
+    }
+    let (_, scan) = jail.json(&["scan", "--rule", rule()]);
+    let plan = scan["planId"].as_str().expect("plan id")[..12].to_string();
+    let trash = jail.folder_trash();
+    let words = [
+        "clean",
+        "--rule",
+        rule(),
+        "--apply",
+        "--plan",
+        &plan,
+        "--yes",
+        "--json",
+    ];
+    let child = jail
+        .command(&words, "en_US.UTF-8")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let started = SystemTime::now();
+    while fs::read_dir(&trash).map_or(0, Iterator::count) == 0 {
+        assert!(
+            started.elapsed().expect("clock") < Duration::from_secs(60),
+            "the clean never started"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let signal = Command::new("/bin/kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .expect("kill");
+    assert!(signal.success());
+    let output = child.wait_with_output().expect("wait");
+    assert_eq!(output.status.code(), Some(130));
+    let report: Value = serde_json::from_slice(&output.stdout).expect("json");
+    assert_eq!(report["interrupted"], true);
+    let moved = report["entries"].as_array().expect("entries").len();
+    assert!(moved > 0 && moved < COUNT, "{moved}");
+    let left = files.iter().filter(|file| file.exists()).count();
+    assert_eq!(left, COUNT - moved);
+    let (_, history) = jail.json(&["history"]);
+    assert_eq!(history["entries"].as_array().expect("entries").len(), moved);
     jail.close().expect("close");
 }
