@@ -1,6 +1,6 @@
 # État
 
-Étape en cours : 4, lot 4.0 (points reportés) en cours. L'étape 3 (ligne de commande) est validée par Antoine le 2026-12-14 (CI `49230641260` verte sur les trois systèmes). Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
+Étape en cours : 4, sous-étape 4.1 (parcours disque) faite, en attente de validation ; lot 4.0 fait sauf les lots suivants de noms d'apps (à finir avant l'étape 8). L'étape 3 (ligne de commande) est validée par Antoine le 2026-12-14 (CI `49230641260` verte sur les trois systèmes). Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
 
 ## Décisions
 
@@ -278,6 +278,29 @@ Notes :
 - Reste : lots suivants des noms d'apps
   (environ 267 règles restent sans nom, toutes gardées) ; un contrôle avant publication qui refuse une règle d'app sans nom.
 
+## Étape 4, sous-étape 4.1 : parcours disque (2026-12-14)
+
+Choix d'Antoine : option A (s'appuyer sur dua-core, « je te valide A »), avec le code copié dans notre dépôt.
+
+| Commit | Contenu |
+|---|---|
+| `f55ec9d` | `vendor/dua-core` : dua-core 7.1.0 (MIT, Sebastian Thiel), copié tel quel depuis le paquet crates.io (SHA-256 `1227a310…aba32`, identique à l'index). Manifeste blake3 par fichier ; `check-vendor` refuse toute modification, et `check-unsafe` et `check-deletions` ne sautent `vendor/` que si la copie est intacte. Hors de l'espace de travail, fins de ligne gardées à l'octet. Relu : aucune écriture, suppression ni renommage dans son code (hors tests). |
+| `fb6b64c` | `base::measure` : octets alloués comme `du`, dossiers compris ; lien physique compté une fois ; autre disque nommé, non parcouru ; clones APFS comptés en entier et signalés ; arrêt et progression. Totaux par dossier, additionnés en parallèle par chaque fil puis fusionnés. 10 tests en dossier temporaire (dont total égal à `du`, disque monté, fichier creux, clone). |
+| `1ed871b` | `arkwren size CHEMIN [--top N]`, en français, anglais et JSON ; lecture seule. Test de bout en bout. |
+
+Mesures (Mac M2 Max, 2026-12-14, `gen_tree.py` graine 20261124 : 500 331 entrées, 1 passage de chauffe puis 5 mesures alternées, charge moyenne entre 100 et 140 pendant les séries, donc chiffres absolus pessimistes) :
+
+| Outil | Médiane | Min | Max | Mémoire max |
+|---|---|---|---|---|
+| arkwren size (8 fils, clones APFS lus) | 3,32 s | 2,82 | 3,54 | 25 Mo |
+| dua 3.2.0 aggregate (8 fils, sans clones) | 3,20 s | 2,99 | 3,70 | 13 Mo |
+| du -sk | 19,17 s | 17,98 | 19,51 | 2 Mo |
+
+- Rapport à dua : 1,04 (cible : 1,3 au plus). Total identique à l'octet : 4 892 282 880 octets pour arkwren, dua et `du` (4 777 620 Kio), comme à l'étude.
+- Première version (un seul fil additionnait tout) : 6,62 s, 2,2 fois dua. Corrigée avant commit.
+- À refaire sur machine calme pour les chiffres absolus. Vitesse non mesurée sous Windows et Linux (totaux vérifiés par les tests en CI).
+- Limites : un fichier à plusieurs liens est compté dans le premier dossier où il est vu (comme `du`, mais l'ordre du parcours varie) ; sous Windows, l'identifiant de chaque fichier est gardé pendant le parcours (pas de nombre de liens fourni), environ 40 octets par fichier (estimé).
+
 ## Idées notées pour plus tard
 
 - Étapes 6 et 7 (service et barre de menus) : alerte « disque presque plein » depuis l'icône de la barre de
@@ -290,7 +313,7 @@ Notes :
 environnement réduit (diagnostic, run `49227015616`) : les droits du fichier de clé et des dossiers du coffre et de
 la corbeille sont maintenant posés par des appels directs à Windows dans `platform` (troisième bloc `unsafe`,
 `check-unsafe` en attend trois). Run `49230641260` vert sur Ubuntu, macOS et Windows. Budget Actions de
-l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; N5 corrigé. CI `49242073434` verte sur les trois systèmes. Lot 2 des noms d'apps fait (`732ff2d`).
+l'organisation passé de 30 à 50 $ par mois (2026-12-14). Lot 4.0 en cours : détection des apps, liste sourcée et profils Linux faits ; N5 corrigé. CI `49242073434` verte sur les trois systèmes. Lot 2 des noms d'apps fait (`732ff2d`). Sous-étape 4.1 faite (`1ed871b`), à valider par Antoine.
 
 ## Vérifier
 
