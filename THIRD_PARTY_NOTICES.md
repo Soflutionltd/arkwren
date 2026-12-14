@@ -66,6 +66,9 @@ SOFTWARE.
 
 ## Compiled dependencies, not copied
 
+- blake3 1.8.9 with its `pure` feature, and rayon-core 1.13.0 (license MIT OR
+  Apache-2.0). File fingerprints are computed by the Rust code of BLAKE3,
+  spread over the cores, so no C or assembly is compiled for them.
 - winapi-util 0.1.11, license Unlicense OR MIT. Reads a Windows file identity
   (volume serial and file index) through a safe function. The `windows` crate
   is not a direct dependency.

@@ -524,7 +524,7 @@ pub(crate) fn content_hash(
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error),
         };
-        hasher.update(&buffer[..read]);
+        hasher.update_rayon(&buffer[..read]);
         read_total += read as u64;
     }
     Ok(Some((*hasher.finalize().as_bytes(), read_total)))

@@ -2545,13 +2545,14 @@ fn hash_path(path: &Path, relative: &Path, hasher: &mut blake3::Hasher) -> io::R
         hasher.update(relative.to_string_lossy().as_bytes());
         hasher.update(&[0]);
         let mut file = open_read(path)?;
-        let mut buffer = [0u8; 8192];
+        // Pure-Rust BLAKE3 spread over the cores: large chunks let it split.
+        let mut buffer = vec![0u8; 1024 * 1024];
         loop {
             let read = file.read(&mut buffer)?;
             if read == 0 {
                 break;
             }
-            hasher.update(&buffer[..read]);
+            hasher.update_rayon(&buffer[..read]);
         }
         Ok(())
     }
