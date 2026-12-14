@@ -420,3 +420,40 @@ fn native_tools_are_listed_and_held_rules_are_not() {
     assert!(plan.candidates()[0].path.is_none());
     jail.close().expect("close");
 }
+
+#[test]
+fn the_fingerprint_and_item_codes_survive_a_rescan_and_follow_changes() {
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let file = format!("{relative}/keep.txt");
+    jail.write(&file, b"one").expect("write");
+    make_old(&jail.place(&file).expect("place"));
+    let rule = rule(
+        "host.app.cache",
+        template,
+        Match::Children { min_age_days: 1 },
+        Action::Trash,
+    );
+    let exclusions = jail.place("no-exclusions").expect("place");
+    let now = SystemTime::now();
+    let scan = || scan_rules(std::slice::from_ref(&rule), &env, &exclusions, now).expect("scan");
+    let first = scan();
+    let again = scan();
+    assert_eq!(first.candidates().len(), 1);
+    assert_ne!(first.candidates()[0].id, again.candidates()[0].id);
+    assert_eq!(first.candidates()[0].code(), again.candidates()[0].code());
+    assert_eq!(first.fingerprint(), again.fingerprint());
+
+    let mut vault = scan();
+    let id = vault.candidates()[0].id.clone();
+    vault.set_disposal(&id, Disposal::Vault).expect("vault");
+    assert_ne!(first.fingerprint(), vault.fingerprint());
+
+    jail.write(&file, b"one-plus").expect("rewrite");
+    make_old(&jail.place(&file).expect("place"));
+    let changed = scan();
+    assert_eq!(first.candidates()[0].code(), changed.candidates()[0].code());
+    assert_ne!(first.fingerprint(), changed.fingerprint());
+    jail.close().expect("close");
+}

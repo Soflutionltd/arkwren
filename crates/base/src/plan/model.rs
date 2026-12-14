@@ -127,7 +127,65 @@ pub enum TokenError {
     NotAuthentic,
 }
 
+impl Candidate {
+    /// A code that stays the same from one scan to the next for the same
+    /// rule and the same path (or tool). `id` changes with every scan, so
+    /// that each action gets its own receipt.
+    pub fn code(&self) -> String {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"item-v1\0");
+        hasher.update(self.rule.as_bytes());
+        hasher.update(&[0]);
+        hasher.update(
+            self.path
+                .as_deref()
+                .or(self.tool.as_deref())
+                .unwrap_or("")
+                .as_bytes(),
+        );
+        hasher.finalize().to_hex().as_str().to_string()
+    }
+}
+
 impl Plan {
+    /// What the plan shows, independent of the ids of this scan: the same
+    /// items, sizes, dates, contents and destinations give the same text.
+    /// A later scan with the same fingerprint found exactly what was shown.
+    pub fn fingerprint(&self) -> String {
+        let mut lines: Vec<String> = self
+            .candidates
+            .iter()
+            .map(|candidate| {
+                let modified = candidate
+                    .modified
+                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                    .map_or(0, |duration| duration.as_nanos());
+                let identity = candidate
+                    .identity
+                    .map(|identity| format!("{}:{}", identity.device, identity.index))
+                    .unwrap_or_default();
+                format!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    candidate.code(),
+                    disposal_name(candidate.disposal),
+                    candidate.bytes,
+                    modified,
+                    identity,
+                    u8::from(candidate.directory),
+                    candidate.risk,
+                    candidate.contents,
+                )
+            })
+            .collect();
+        lines.sort();
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"plan-v1\0");
+        for line in &lines {
+            hasher.update(line.as_bytes());
+        }
+        hasher.finalize().to_hex().as_str().to_string()
+    }
+
     pub(crate) fn new(
         created_at: SystemTime,
         expires_at: SystemTime,
