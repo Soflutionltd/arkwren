@@ -230,15 +230,19 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 | `--lang` lu avant l'aide | `36114a0` |
 | Tests de bout en bout dans un HOME simulé | `53f9be7` |
 | Documentation (`docs/cli.md`) | `9055c28` |
+| Relecture du vérificateur : liste avant confirmation, empreinte élargie, simulations hors journal, mentions, tests | 5 commits après `10e0d8c` |
 
 - clap 4.6.10, ctrlc 3.5.4, serde_json : MIT OR Apache-2.0, notés dans `THIRD_PARTY_NOTICES.md`.
 - L'identifiant d'un élément changeant à chaque analyse (un reçu par action), la ligne de commande s'appuie sur
   un code stable (règle + chemin) et sur une empreinte du plan (éléments, tailles, dates, identités, destination).
   `clean --plan` refuse si l'empreinte a changé depuis l'affichage.
-- Confirmation dans un terminal : taper les six premiers caractères de l'empreinte. Sans terminal :
+- Confirmation dans un terminal : la liste des éléments choisis s'affiche, puis il faut taper les six premiers
+  caractères de l'empreinte. Sans terminal :
   `--apply --plan <12 caractères> --yes`. Réponse vide, fermée ou autre : annulé, code 3.
-- Ctrl+C essayé à la main sur 3 000 fichiers dans un HOME simulé : code 130, trois éléments déplacés et notés,
-  2 997 intacts. Pas de test automatique (envoi d'un signal propre à chaque système).
+- Ctrl+C : test automatique sur macOS et Linux (3 000 fichiers, code 130, le reste intact). Sous Windows, envoyer
+  Ctrl+C à un programme enfant n'a pas d'équivalent simple : l'arrêt entre deux éléments y est couvert par les
+  tests de `base` seulement.
+- Une simulation n'écrit plus rien dans le journal (elle y laissait des lignes « kept »).
 - Limite connue : les règles des catégories app, browser, gaming et steam restent toujours gardées
   (« app-unknown ») tant que la détection des apps ouvertes n'existe pas (étape 4). La ligne de commande ne
   nettoie donc aujourd'hui que les caches système, GPU, développeur sans app à fermer, etc.
