@@ -79,7 +79,8 @@ d'ajouter une dépendance.
 
 - Rust pour tout le moteur, avec une fine couche Swift ou `objc2` sur macOS là où Apple l'impose.
 - Espace de travail Cargo avec cinq crates : `core`, `security`, `service`, `cli`, `app`.
-- Interface : Tauri 2, Svelte 5 (runes uniquement), TypeScript strict, Tailwind CSS 4, pnpm.
+- Interface : gpui (bibliothèque d'interface de Zed, Apache-2.0), 100 % Rust. Décision d'Antoine du 2026-12-14 :
+  aucune ligne de code écrite par nous dans un autre langage que Rust. Plan B si gpui bloque : iced (MIT).
 - Licence MIT, « Copyright (c) 2026 Soflution ».
 - Moteur de motifs : **YARA-X (BSD-3), copié dans le dépôt, non modifié**, avec sa licence et une vérification
   automatique des nouvelles versions.
@@ -107,7 +108,7 @@ arkwren/
     security/    YARA-X, ouverture des archives, index de hachages, persistance, quarantaine
     service/     service privilégié et planifié, protocole de communication
     cli/         ligne de commande
-    app/         Tauri 2 (src-tauri) et interface Svelte
+    app/         interface gpui (Rust)
   rules/
     schema/      JSON Schema
     darwin/  windows/  linux/  projects/
@@ -119,7 +120,7 @@ arkwren/
 ```
 
 Règles de dépendance : `security` dépend de `core` ; `service`, `cli` et `app` dépendent de `core` et `security` ;
-`core` ne dépend d'aucun autre. `app` ne contient que de l'affichage et des commandes Tauri étroites.
+`core` ne dépend d'aucun autre. `app` ne contient que de l'affichage et des appels étroits vers `base` et `security`.
 
 `docs/etude/` contient l'étude et reste **ignoré par git** : c'est un document interne qui critique des
 concurrents, il ne doit pas être publié.
@@ -502,8 +503,8 @@ Direction visuelle :
   illustrations.
 
 Technique :
-- Commandes Tauri étroites et typées, permissions Tauri minimales, politique de sécurité du contenu stricte, aucune
-  ressource distante. Types TypeScript générés depuis Rust.
+- Interface gpui en Rust : appels étroits et typés vers `base` et `security`, aucune ressource distante, aucune
+  vue web. Le squelette Tauri et Svelte est retiré au début de l'étape.
 - Premier lancement : simulation activée et expliquée. Sur macOS, guide pour l'accès complet au disque, avec un mode
   réduit si l'utilisateur refuse.
 - Français et anglais complets, aucun texte en dur. Clavier et lecteur d'écran utilisables partout.

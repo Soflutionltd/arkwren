@@ -572,6 +572,19 @@ achats, actions irréversibles.
   rien, extensions lues dans le dossier simulé. La mise en quarantaine réelle n'est pas testée par la ligne de
   commande (elle écrirait dans le vrai trousseau) ; elle l'est dans `base` avec une clé de test.
 
+## Décision : 100 % Rust (2026-12-14)
+
+- Antoine : « Je ne veux pas une ligne qui n'est pas du Rust ». Tout le code écrit par nous est en Rust.
+- Interface (étape 7) : gpui 0.3.0 (Apache-2.0, vérifié sur crates.io le 2026-12-14) au lieu de Tauri + Svelte ;
+  plan B iced 0.14 (MIT). Le squelette Tauri et Svelte (7 fichiers) sera retiré au début de l'étape 7, avec la
+  tâche « Frontend (Svelte) » de la vérification en ligne.
+- Le script shell de téléchargement des sources de règles est remplacé par `cargo xtask fetch-rule-sources`
+  (ureq 3.6.0, sha2, tar, flate2, zip ; outil de développement seulement, jamais dans le produit). Essai réel :
+  mêmes empreintes, même paquet principal (6 366 règles, même taille au octet près).
+- Restent hors Rust, parce que ce ne sont pas des programmes : règles YARA, règles de nettoyage JSON, réglages TOML,
+  documentation Markdown, fichiers YAML de GitHub. Dans des bibliothèques tierces : un peu de C (wasmtime, et
+  aws-lc pour le chiffrement du téléchargement dans `xtask`), les programmes graphiques de gpui.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
