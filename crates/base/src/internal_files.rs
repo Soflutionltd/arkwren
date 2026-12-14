@@ -117,7 +117,10 @@ fn temporary_sibling(path: &Path) -> std::path::PathBuf {
         .file_name()
         .map(|name| name.to_os_string())
         .unwrap_or_default();
-    name.push(format!(".{}.tmp", std::process::id()));
+    // Unique per call, not only per process: two threads may rewrite at once.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let call = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    name.push(format!(".{}.{call}.tmp", std::process::id()));
     path.with_file_name(name)
 }
 

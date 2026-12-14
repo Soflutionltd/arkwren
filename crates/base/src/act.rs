@@ -128,8 +128,9 @@ pub fn execute(
     selection: &[String],
     options: &ExecuteOptions<'_>,
 ) -> Result<Report, ExecuteError> {
+    let _lock = lock_journal(options.journal_path).map_err(ExecuteError::Journal)?;
     prepare_journal(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
-    reconcile_journal(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
+    reconcile_unlocked(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
     // The token covers the list as it was when the token was issued. A later
     // change of disposal, or any other change of that list, is refused here.
     if !plan.contents_match() {
@@ -171,7 +172,55 @@ pub fn execute(
     Ok(report)
 }
 
+/// Only one run reads and writes the journal at a time: two runs rewriting it
+/// together would drop each other's lines. The lock is released when the
+/// returned file is dropped, or by the system if the program ends.
+///
+/// A folder that cannot take the lock file because it is read-only cannot
+/// take a rewritten journal either: no line can be lost there, and a restore
+/// must still bring the file back. Only that case goes on without the lock.
+fn lock_journal(path: &Path) -> io::Result<Option<File>> {
+    let mut name = path
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_default();
+    name.push(".lock");
+    let lock_path = path.with_file_name(name);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let opened = fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .open(&lock_path);
+    let file = match opened {
+        Ok(file) => file,
+        Err(error) if read_only_folder(&error, &lock_path) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    file.lock()?;
+    Ok(Some(file))
+}
+
+fn read_only_folder(error: &io::Error, lock_path: &Path) -> bool {
+    if error.kind() == io::ErrorKind::ReadOnlyFilesystem {
+        return true;
+    }
+    let absent = matches!(
+        fs::symlink_metadata(lock_path),
+        Err(ref missing) if missing.kind() == io::ErrorKind::NotFound
+    );
+    error.kind() == io::ErrorKind::PermissionDenied
+        && absent
+        && lock_path
+            .parent()
+            .and_then(|folder| fs::metadata(folder).ok())
+            .is_some_and(|meta| meta.permissions().readonly())
+}
+
 pub fn erase_journal(path: &Path) -> io::Result<()> {
+    let _lock = lock_journal(path)?;
     internal_files::erase(path)?;
     internal_files::erase(&receipts_path(path))?;
     internal_files::erase_one(&key_path(path))
@@ -201,6 +250,7 @@ pub fn restore_acknowledged(
 /// Sign every line again with the key already on disk.
 /// Anyone who can read the key can do this. The seal detects a change.
 pub fn reseal_journal(path: &Path) -> io::Result<()> {
+    let _lock = lock_journal(path)?;
     let key = match read_key(path)? {
         KeyFile::Present(key) => key,
         KeyFile::Absent => {
@@ -226,7 +276,8 @@ fn finish_restore(
     shown: Option<(&str, &str)>,
     home: &str,
 ) -> Result<ReceiptEntry, RestoreError> {
-    reconcile_journal(journal_path, home).map_err(RestoreError::Io)?;
+    let _lock = lock_journal(journal_path).map_err(RestoreError::Io)?;
+    reconcile_unlocked(journal_path, home).map_err(RestoreError::Io)?;
     let Some(record) = latest_moved(journal_path, id)? else {
         return open_or_missing(journal_path, id);
     };
@@ -1239,6 +1290,11 @@ fn record_copy_hash(
 /// unknown stays open. `home` is the caller's home, used only to look in
 /// that home's trash.
 pub fn reconcile_journal(path: &Path, home: &str) -> io::Result<()> {
+    let _lock = lock_journal(path)?;
+    reconcile_unlocked(path, home)
+}
+
+fn reconcile_unlocked(path: &Path, home: &str) -> io::Result<()> {
     // An intention written just before a rotation sits in the older file.
     let older = internal_files::read_text(&internal_files::rotated_path(path))?;
     let text = internal_files::read_text(path)?;
@@ -1468,7 +1524,7 @@ fn disposal_label(disposal: Disposal) -> &'static str {
 }
 
 fn prepare_journal(path: &Path, home: &str) -> io::Result<()> {
-    reconcile_journal(path, home)?;
+    reconcile_unlocked(path, home)?;
     archive_receipts(path)?;
     purge_receipts(path)?;
     // An intention still open is copied into the new journal before the old
