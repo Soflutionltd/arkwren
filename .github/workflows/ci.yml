@@ -15,6 +15,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The YARA-X engine is large to build: without debug information the
+  # target folder fits on the runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
   PNPM_VERSION: "10.28.0"
   NODE_VERSION: "26.15.0"
   GITLEAKS_VERSION: "8.30.1"
