@@ -117,6 +117,46 @@ SOFTWARE.
 - getrandom 0.4.4, license MIT OR Apache-2.0. Random key for a confirmation
   token. The interface never receives that key.
 
+## YARA-X
+
+`vendor/yara-x`, `vendor/yara-x-macros` and `vendor/yara-x-parser`: YARA-X
+1.25.0, copied unchanged from crates.io and checked by their `.blake3`
+manifests. The malware scanning engine of `crates/security`, built with its
+default modules and without generated protobuf code. A weekly workflow
+reports newer versions without updating.
+
+```
+Copyright (c) 2024. The YARA-X Authors. All Rights Reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (
+INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+YARA-X brings its own dependencies from crates.io (among them wasmtime,
+Apache-2.0 WITH LLVM-exception), all checked by `cargo deny`.
+
 Other dependencies are downloaded from their registry and checked by
-`cargo deny`. Mac Sai and YARA-X notices will be added only when their code
-is actually reused.
+`cargo deny`. The Mac Sai notice will be added only when its code is
+actually reused.

@@ -405,6 +405,23 @@ achats, actions irréversibles.
 - Mesures de l'étape 4 (tableau de PROMPT.md) : à refaire sur une machine au calme, avec `dua` et `du` le même jour ;
   les chiffres de 4.2 ont été pris avec une charge de 65 à 155.
 
+## Étape 5, sous-étape 5.1 : moteur YARA-X (2026-12-14)
+
+- YARA-X 1.25.0 (BSD-3, publié le 2026-11-26 sur crates.io) copié **sans modification** dans `vendor/yara-x`,
+  `vendor/yara-x-macros`, `vendor/yara-x-parser`, avec manifestes d'empreintes blake3 (750, 8 et 307 fichiers)
+  vérifiés par `cargo xtask check-vendor`. Branché par `[patch.crates-io]`. Licence recopiée mot pour mot.
+- Modules par défaut de YARA-X (aucun n'accède au réseau, aucun ne demande de bibliothèque en C ; wasmtime compile
+  un petit fichier C d'aide, ce qui exige un compilateur C : la vérification croisée Linux depuis le Mac exclut donc
+  `security`, compilé nativement par la CI Ubuntu) ; avec un ensemble réduit, son code
+  produisait 5 avertissements, d'où ce choix.
+- `security::Engine` : règles compilées une fois, partagées ; un analyseur réutilisé par fil ; délai par fichier
+  (30 s par défaut) ; fichier trop gros, illisible, trop lent ou analyse interrompue : « non analysé », jamais sain.
+  Forme compilée exportable (pour livrer le paquet de règles déjà compilé, 5.2).
+- Première règle du projet (5.3) : `rules/security/arkwren.yar`, fichier de test EICAR. Le fichier EICAR est
+  assemblé pendant le test à partir de morceaux, jamais présent en entier dans le dépôt.
+- Surveillance hebdomadaire (`.github/workflows/yara-x-watch.yml`) : signale une nouvelle version, ne met rien à jour.
+- Compilation de YARA-X et wasmtime : environ 1 min 30 en plus sur cette machine.
+
 ## Idées notées pour plus tard
 
 - Antoine, 2026-12-14 : visuel d'un concurrent (pas en Rust) donné **pour les fonctions seulement**, pas comme modèle.

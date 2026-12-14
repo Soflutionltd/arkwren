@@ -9,6 +9,12 @@ rust-version.workspace = true
 
 [dependencies]
 base = { path = "../base" }
+yara-x = { version = "=1.25.0", default-features = false, features = [
+    "constant-folding",
+    "exact-atoms",
+    "fast-regexp",
+    "default-modules",
+] }
 
 [lints]
 workspace = true

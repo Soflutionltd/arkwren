@@ -10,7 +10,12 @@ members = [
     "xtask",
 ]
 # Unchanged third-party copies: built as dependencies, never linted or formatted as ours.
-exclude = ["vendor/dua-core"]
+exclude = [
+    "vendor/dua-core",
+    "vendor/yara-x",
+    "vendor/yara-x-macros",
+    "vendor/yara-x-parser",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,3 +27,9 @@ rust-version = "1.100.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# YARA-X is built from the unchanged copies in vendor/, checked by their manifests.
+[patch.crates-io]
+yara-x = { path = "vendor/yara-x" }
+yara-x-macros = { path = "vendor/yara-x-macros" }
+yara-x-parser = { path = "vendor/yara-x-parser" }

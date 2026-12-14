@@ -1,0 +1,28 @@
+name: YARA-X version watch
+
+# Weekly: says when a newer YARA-X is published. It changes nothing; an
+# update is a reviewed change of vendor/yara-x and its manifest.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the vendored version with crates.io
+        run: |
+          set -euo pipefail
+          vendored=$(sed -n 's/^version = "\(.*\)"$/\1/p' vendor/yara-x/Cargo.toml | head -n 1)
+          latest=$(curl --fail --silent --show-error --max-time 30 \
+            --user-agent "arkwren-ci (github.com/Soflutionltd)" \
+            https://crates.io/api/v1/crates/yara-x | jq -r '.crate.max_stable_version')
+          echo "vendored ${vendored}, latest ${latest}"
+          if [ "${vendored}" != "${latest}" ]; then
+            echo "::warning title=YARA-X update available::vendored ${vendored}, crates.io has ${latest}"
+          fi

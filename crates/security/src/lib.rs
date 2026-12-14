@@ -1,7 +1,16 @@
+//! Malware detection: the YARA-X engine and the rules it runs.
+
+mod engine;
+
+pub use engine::{Detection, Engine, NotScanned, RuleSource, ScanLimits, Verdict, scan_files};
+
 /// Product name, reached through this crate so the dependency on `base` is real.
 pub fn linked_product_name() -> &'static str {
     base::PRODUCT.name
 }
+
+/// This project's own rules, few and documented: see `rules/security`.
+pub const OWN_RULES: &str = include_str!("../../../rules/security/arkwren.yar");
 
 #[cfg(test)]
 mod tests {
