@@ -257,7 +257,10 @@ CI : le run `49214466114` (`92361a4`) a échoué sur Linux seul (la règle de ba
 
 ## Prochaine action
 
-Étape 3 : confirmer la CI sur les trois systèmes, puis présenter le bilan à Antoine. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
+Étape 3 : CI verte sur Ubuntu et macOS (run `49224517678`). Sous Windows, deux tests de bout en bout échouent deux
+fois de suite (runs `49222443217`, `49224517678`) : PowerShell, lancé pour protéger le fichier de clé du journal,
+dépasse 30 secondes quand le programme tourne avec l'environnement vidé des tests. Les tests de `base`, qui gardent
+l'environnement complet, passent. Arrêt après deux échecs, choix de la suite soumis à Antoine. Reportés : N5 (copie entre disques interrompue) et le filet des profils Chromium dérivés sous Linux, à l'étape 4.
 
 ## Vérifier
 
