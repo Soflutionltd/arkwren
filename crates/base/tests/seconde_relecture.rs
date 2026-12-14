@@ -154,6 +154,7 @@ fn options<'a>(
         permanent_confirmed: permanent,
         retention: Duration::from_secs(30 * 86_400),
         app_state: &closed,
+        quarantine: None,
     }
 }
 

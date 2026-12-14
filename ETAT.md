@@ -516,6 +516,20 @@ achats, actions irréversibles.
   Paquet Elastic (3 153 règles) : 2 fichiers avant exclusion de ses 2 règles, 0 sur les apps Apple.
 - Limite : un seul Mac, un seul jeu d'apps ; aucun taux de détection n'est annoncé (non mesuré).
 
+## Étape 5, sous-étape 5.8 : quarantaine chiffrée, partie 1 (2026-12-14)
+
+- Nouvelle façon de retirer un fichier : `Disposal::Quarantine`, dans la seule fonction qui déplace des fichiers.
+  Le fichier est lu (fichier seul, pas de dossier, pas de lien, 256 Mo au plus), relu pour vérifier qu'il n'a pas
+  changé, scellé (XChaCha20-Poly1305, nonce aléatoire, lié au numéro du reçu et au chemin d'origine) dans le
+  dossier de quarantaine, puis l'original est retiré par le même chemin que les copies vers un autre disque
+  (empreinte notée avant, reprise après coupure).
+- Sans clé : le fichier est gardé (`no-quarantine-key`). La restauration ordinaire refuse (`NeedsKey`) ;
+  `restore_quarantined` exige la même clé, le même reçu et le même chemin, n'écrase jamais rien (fichier neuf
+  à côté puis renommage sans remplacement), remet date et droits d'origine, puis efface la copie scellée.
+- Tests sur dossier personnel simulé : sans clé, mauvaise clé, bonne clé, fichier recréé à l'origine (rien
+  écrasé), copie scellée modifiée (refusée).
+- Reste (partie 2) : la clé dans le trousseau du système (macOS, Windows, Linux) et la commande qui s'en sert.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

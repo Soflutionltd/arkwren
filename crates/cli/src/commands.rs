@@ -273,6 +273,7 @@ fn disposal_name(disposal: Disposal) -> &'static str {
         Disposal::Vault => "vault",
         Disposal::Permanent => "permanent",
         Disposal::Native => "native",
+        Disposal::Quarantine => "quarantine",
     }
 }
 
@@ -499,6 +500,7 @@ fn run_selection(
         permanent_confirmed: confirmation.permanent,
         retention: Duration::from_secs(u64::from(loaded.settings.retention_days) * 86_400),
         app_state: &app_state,
+        quarantine: None,
     };
     let token = plan
         .issue_token(selection)
@@ -699,6 +701,7 @@ fn restore(context: &Context, args: &RestoreArgs) -> Result<Done, Failure> {
                 base::RestoreError::WouldOverwrite
                 | base::RestoreError::Altered
                 | base::RestoreError::Unsealed
+                | base::RestoreError::NeedsKey
                 | base::RestoreError::Refused => Failure::Refused(message),
             })
         }

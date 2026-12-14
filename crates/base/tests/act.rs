@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base::{
     Action, AppState, Disposal, EnvMap, Evidence, ExecuteError, ExecuteOptions, Match, OsKind,
     RestoreError, Rule, TokenError, execute, execute_until, history, host_os, reseal_journal,
-    restore, scan_rules, user_environment,
+    restore, restore_quarantined, scan_rules, user_environment,
 };
 
 struct Jail {
@@ -260,6 +260,7 @@ fn options<'a>(
         permanent_confirmed: permanent,
         retention: Duration::from_secs(30 * 24 * 60 * 60),
         app_state,
+        quarantine: None,
     }
 }
 
@@ -823,4 +824,133 @@ fn the_history_lists_results_and_a_stop_leaves_the_rest_untouched() {
         .map(|item| item.entry.result)
         .collect();
     assert_eq!(results, ["moved", "restored"]);
+}
+
+fn quarantine_options<'a>(
+    fixture: &'a Fixture,
+    folder: &'a Path,
+    key: &'a [u8; 32],
+) -> ExecuteOptions<'a> {
+    ExecuteOptions {
+        quarantine: Some(base::Quarantine { dir: folder, key }),
+        ..options(fixture, false, SystemTime::now(), false, &closed)
+    }
+}
+
+fn quarantined(fixture: &Fixture, folder: &Path, key: &[u8; 32]) -> (String, PathBuf) {
+    let mut plan = scan_plan(fixture);
+    let id = plan.candidates()[0].id.clone();
+    plan.set_disposal(&id, Disposal::Quarantine)
+        .expect("quarantine");
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &quarantine_options(fixture, folder, key),
+    )
+    .expect("apply");
+    assert_eq!(
+        report.entries[0].result, "moved",
+        "{:?}",
+        report.entries[0].reason
+    );
+    let sealed = PathBuf::from(report.entries[0].destination.clone().expect("sealed"));
+    (id, sealed)
+}
+
+#[test]
+fn quarantine_without_a_key_keeps_the_file() {
+    let sample = prepare("threat.bin");
+    let mut plan = scan_plan(&sample);
+    let id = plan.candidates()[0].id.clone();
+    plan.set_disposal(&id, Disposal::Quarantine)
+        .expect("quarantine");
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&sample, false, SystemTime::now(), false, &closed),
+    )
+    .expect("apply");
+    assert_eq!(report.entries[0].result, "kept");
+    assert_eq!(
+        report.entries[0].reason.as_deref(),
+        Some("no-quarantine-key")
+    );
+    assert!(sample.file.is_file());
+}
+
+#[test]
+fn quarantine_seals_the_file_and_only_its_key_brings_it_back() {
+    let sample = prepare("threat.bin");
+    let folder = sample.jail.place("quarantine").expect("place");
+    let key = [9u8; 32];
+    let modified_before = fs::metadata(&sample.file)
+        .expect("meta")
+        .modified()
+        .expect("mtime");
+    let (id, sealed) = quarantined(&sample, &folder, &key);
+    assert!(!sample.file.exists());
+    assert!(sealed.starts_with(&folder));
+    let bytes = fs::read(&sealed).expect("sealed bytes");
+    assert!(!bytes.windows(11).any(|window| window == b"cache-bytes"));
+    assert!(matches!(
+        restore(&sample.journal, &id, &sample.home),
+        Err(RestoreError::NeedsKey)
+    ));
+    assert!(matches!(
+        restore_quarantined(&sample.journal, &id, &sample.home, &[8u8; 32]),
+        Err(RestoreError::Altered)
+    ));
+    assert!(!sample.file.exists() && sealed.is_file());
+    let restored = restore_quarantined(&sample.journal, &id, &sample.home, &key).expect("restore");
+    assert_eq!(restored.result, "restored");
+    assert_eq!(fs::read(&sample.file).expect("bytes"), b"cache-bytes");
+    assert_eq!(
+        fs::metadata(&sample.file)
+            .expect("meta")
+            .modified()
+            .expect("mtime"),
+        modified_before
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&sample.file)
+                .expect("meta")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o640
+        );
+    }
+    assert!(
+        !sealed.exists(),
+        "the sealed copy goes once the file is back"
+    );
+}
+
+#[test]
+fn a_quarantine_restore_never_overwrites_and_refuses_an_altered_seal() {
+    let sample = prepare("threat.bin");
+    let folder = sample.jail.place("quarantine").expect("place");
+    let key = [9u8; 32];
+    let (id, sealed) = quarantined(&sample, &folder, &key);
+    fs::write(&sample.file, b"new file").expect("recreate");
+    assert!(matches!(
+        restore_quarantined(&sample.journal, &id, &sample.home, &key),
+        Err(RestoreError::WouldOverwrite)
+    ));
+    assert_eq!(fs::read(&sample.file).expect("bytes"), b"new file");
+    assert!(sealed.is_file());
+    fs::remove_file(&sample.file).expect("clear");
+    let mut bytes = fs::read(&sealed).expect("sealed");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    fs::write(&sealed, &bytes).expect("alter");
+    assert!(restore_quarantined(&sample.journal, &id, &sample.home, &key).is_err());
+    assert!(!sample.file.exists());
 }

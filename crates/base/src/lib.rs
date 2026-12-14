@@ -13,6 +13,7 @@ mod persistence;
 mod plan;
 mod processes;
 mod product;
+mod quarantine;
 mod rules;
 mod safety;
 mod settings;
@@ -20,9 +21,9 @@ mod startup;
 mod verdict_cache;
 
 pub use act::{
-    AppState, ExecuteError, ExecuteOptions, HistoryEntry, ReceiptEntry, Report, RestoreError,
-    erase_journal, execute, execute_until, history, reconcile_journal, reseal_journal, restore,
-    restore_acknowledged,
+    AppState, ExecuteError, ExecuteOptions, HistoryEntry, Quarantine, ReceiptEntry, Report,
+    RestoreError, erase_journal, execute, execute_until, history, reconcile_journal,
+    reseal_journal, restore, restore_acknowledged, restore_quarantined,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{

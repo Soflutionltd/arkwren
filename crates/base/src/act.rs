@@ -53,6 +53,25 @@ pub struct ExecuteOptions<'a> {
     pub permanent_confirmed: bool,
     pub retention: std::time::Duration,
     pub app_state: &'a dyn Fn(&str) -> AppState,
+    /// Where sealed threats go, and the key that seals them. Without it a
+    /// quarantine candidate is kept.
+    pub quarantine: Option<Quarantine<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Quarantine<'a> {
+    pub dir: &'a Path,
+    pub key: &'a [u8; 32],
+}
+
+impl std::fmt::Debug for Quarantine<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The key is never printed.
+        formatter
+            .debug_struct("Quarantine")
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug)]
@@ -113,6 +132,8 @@ pub enum RestoreError {
     Refused,
     /// An intention is still open and the file has not been found.
     Unconfirmed,
+    /// A quarantined file opens only with its key.
+    NeedsKey,
     Io(io::Error),
 }
 
@@ -126,6 +147,7 @@ impl std::fmt::Display for RestoreError {
             Self::Unsealed => write!(formatter, "the receipt key is missing"),
             Self::Refused => write!(formatter, "the original path is not allowed"),
             Self::Unconfirmed => write!(formatter, "the move is not confirmed"),
+            Self::NeedsKey => write!(formatter, "the quarantine key is needed"),
             Self::Io(error) => write!(formatter, "{error}"),
         }
     }
@@ -302,7 +324,18 @@ pub fn erase_journal(path: &Path) -> io::Result<()> {
 }
 
 pub fn restore(journal_path: &Path, id: &str, home: &str) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, None, home)
+    finish_restore(journal_path, id, None, home, None)
+}
+
+/// Restore an item, quarantined or not. A quarantined file opens only with
+/// the key that sealed it, and only for its own receipt and path.
+pub fn restore_quarantined(
+    journal_path: &Path,
+    id: &str,
+    home: &str,
+    key: &[u8; 32],
+) -> Result<ReceiptEntry, RestoreError> {
+    finish_restore(journal_path, id, None, home, Some(key))
 }
 
 /// Restore when the key file is gone. `origin` and `destination` must be the
@@ -319,7 +352,7 @@ pub fn restore_acknowledged(
     destination: &str,
     home: &str,
 ) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, Some((origin, destination)), home)
+    finish_restore(journal_path, id, Some((origin, destination)), home, None)
 }
 
 /// Sign every line again with the key already on disk.
@@ -350,6 +383,7 @@ fn finish_restore(
     id: &str,
     shown: Option<(&str, &str)>,
     home: &str,
+    quarantine_key: Option<&[u8; 32]>,
 ) -> Result<ReceiptEntry, RestoreError> {
     let _lock = lock_journal(journal_path).map_err(RestoreError::Io)?;
     reconcile_unlocked(journal_path, home).map_err(RestoreError::Io)?;
@@ -408,9 +442,18 @@ fn finish_restore(
     if !receipt_matches(&destination, &record).map_err(RestoreError::Io)? {
         return Err(RestoreError::NotIdentical);
     }
+    let quarantined = record.disposal == disposal_label(Disposal::Quarantine);
+    let quarantine_key = match (quarantined, quarantine_key) {
+        (true, None) => return Err(RestoreError::NeedsKey),
+        (true, Some(key)) => Some(key),
+        (false, _) => None,
+    };
     let expected = file_identity(&destination).map_err(RestoreError::Io)?;
     let created = recreate_parents(parent, home)?;
-    let moved = move_back(&destination, &original, parent, name, expected);
+    let moved = match quarantine_key {
+        Some(key) => unseal_back(&destination, &record, key, &original, parent, name),
+        None => move_back(&destination, &original, parent, name, expected),
+    };
     if moved.is_err() {
         // Only the folders made for this restore are taken away, deepest
         // first. `remove_dir` leaves a folder that something else filled.
@@ -448,7 +491,9 @@ fn finish_restore(
     {
         return Err(RestoreError::NotIdentical);
     }
-    if record.content.is_some() {
+    // A quarantine receipt holds the hash of the sealed copy: the original
+    // bytes were checked against the seal before the file came back.
+    if record.content.is_some() && !quarantined {
         let hash = content_hash(&original).map_err(RestoreError::Io)?;
         if hash.as_deref() != record.content.as_deref() {
             return Err(RestoreError::NotIdentical);
@@ -572,6 +617,14 @@ fn act_on(
             candidate,
             "kept",
             Some("native-separate".to_string()),
+            None,
+        ));
+    }
+    if candidate.disposal == Disposal::Quarantine && options.quarantine.is_none() {
+        return Ok(entry(
+            candidate,
+            "kept",
+            Some("no-quarantine-key".to_string()),
             None,
         ));
     }
@@ -935,6 +988,18 @@ fn place(
         return Place::Kept("no-destination".to_string());
     };
     let name = name.to_string();
+    if candidate.disposal == Disposal::Quarantine {
+        let Some(quarantine) = options.quarantine else {
+            return Place::Kept("no-quarantine-key".to_string());
+        };
+        return settle(
+            path,
+            candidate,
+            options,
+            snapshot,
+            seal_into(path, candidate, snapshot, quarantine, &name, expected),
+        );
+    }
     if candidate.disposal == Disposal::Vault {
         return settle(
             path,
@@ -1100,6 +1165,124 @@ fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) 
         }
         Err(error) => Place::Kept(format!("backup-failed: {error}")),
     }
+}
+
+/// Read the file, seal it with the quarantine key, and write the sealed copy
+/// beside nothing else in the quarantine folder. The source stays: the copy
+/// path then records the sealed copy's hash and only after that removes the
+/// source. Folders, links and files that changed while read are kept.
+fn seal_into(
+    path: &Path,
+    candidate: &Candidate,
+    snapshot: &Snapshot,
+    quarantine: Quarantine<'_>,
+    name: &str,
+    expected: FileIdentity,
+) -> Place {
+    if snapshot.directory {
+        return Place::Kept("quarantine-files-only".to_string());
+    }
+    if snapshot.length > crate::quarantine::QUARANTINE_LIMIT {
+        return Place::Kept("too-large-for-quarantine".to_string());
+    }
+    match refusal(path) {
+        Ok(None) => {}
+        Ok(Some(reason)) => return Place::Kept(reason.to_string()),
+        Err(_) => return Place::Kept("unreadable".to_string()),
+    }
+    if !still_in_place(path, expected) {
+        return Place::Kept("changed".to_string());
+    }
+    let Ok(plain) = fs::read(path) else {
+        return Place::Kept("unreadable".to_string());
+    };
+    // The bytes read are the bytes that were shown: same object, same size,
+    // same date after the read.
+    let unchanged = file_identity(path).is_ok_and(|identity| identity == expected)
+        && plain.len() as u64 == snapshot.length
+        && current_modified_ns(path).ok().flatten() == snapshot.modified_ns;
+    if !unchanged {
+        return Place::Kept("changed".to_string());
+    }
+    let original = candidate.path.clone().unwrap_or_default();
+    let Ok(sealed) = crate::quarantine::seal(quarantine.key, &candidate.id, &original, &plain)
+    else {
+        return Place::Kept("seal-failed".to_string());
+    };
+    if fs::create_dir_all(quarantine.dir).is_err() || limit_destination(quarantine.dir).is_err() {
+        return Place::Kept("backup-failed".to_string());
+    }
+    let destination = quarantine.dir.join(name);
+    let written = (|| {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&destination)?;
+        file.write_all(&sealed)?;
+        file.sync_all()
+    })();
+    if let Err(error) = written {
+        if error.kind() != io::ErrorKind::AlreadyExists {
+            let _ = delete_tree(&destination);
+            return Place::Kept(format!("backup-failed: {error}"));
+        }
+        return Place::Kept("destination-exists".to_string());
+    }
+    match content_hash(&destination) {
+        Ok(Some(hash)) => Place::Copied(destination, hash),
+        Ok(None) | Err(_) => {
+            let _ = delete_tree(&destination);
+            Place::Kept("backup-failed".to_string())
+        }
+    }
+}
+
+/// Open a sealed copy and put the original bytes back at the origin, through
+/// a new file beside it renamed without replacing anything. The sealed copy
+/// goes only once the file is back with the same bytes.
+fn unseal_back(
+    sealed_path: &Path,
+    record: &JournalLine,
+    key: &[u8; 32],
+    original: &Path,
+    parent: &Path,
+    name: &std::ffi::OsStr,
+) -> Result<(), RestoreError> {
+    let sealed = fs::read(sealed_path).map_err(RestoreError::Io)?;
+    let plain = crate::quarantine::unseal(key, &record.id, &record.path, &sealed)
+        .map_err(|_| RestoreError::Altered)?;
+    let temporary = partial_beside(parent);
+    let installed = (|| {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        file.write_all(&plain)?;
+        file.sync_all()?;
+        drop(file);
+        if blake3::hash(&fs::read(&temporary)?) != blake3::hash(&plain) {
+            return Err(io::Error::other("restored bytes differ"));
+        }
+        let identity = file_identity(&temporary)?;
+        move_tree(&temporary, parent, name, identity)
+    })();
+    match installed {
+        Ok(()) => {}
+        Err(error) => {
+            let _ = delete_tree(&temporary);
+            if error.kind() == io::ErrorKind::AlreadyExists
+                || fs::symlink_metadata(original).is_ok()
+            {
+                return Err(RestoreError::WouldOverwrite);
+            }
+            return Err(RestoreError::Io(error));
+        }
+    }
+    // The file is back. A sealed copy left behind is not a failed restore.
+    let _ = delete_tree(sealed_path);
+    Ok(())
 }
 
 fn copy_then_remove(path: &Path, destination: &Path) -> Place {
@@ -1285,6 +1468,7 @@ fn planned_destination(candidate: &Candidate, options: &ExecuteOptions<'_>) -> O
     let directory = match candidate.disposal {
         Disposal::Trash => options.trash_dir,
         Disposal::Vault => options.vault_dir,
+        Disposal::Quarantine => options.quarantine?.dir,
         Disposal::Permanent | Disposal::Native => return None,
     };
     let name = stored_relative_name(candidate)?;
@@ -1718,6 +1902,7 @@ fn disposal_label(disposal: Disposal) -> &'static str {
         Disposal::Vault => "vault",
         Disposal::Permanent => "permanent",
         Disposal::Native => "native",
+        Disposal::Quarantine => "quarantine",
     }
 }
 
@@ -1967,6 +2152,13 @@ fn append_entry(
     } else {
         None
     };
+    // A sealed copy says nothing about the original: its date, size and
+    // read-only flag come from what was noted before it was sealed.
+    let sealed =
+        entry.disposal == disposal_label(Disposal::Quarantine) && entry.destination.is_some();
+    let intention = sealed
+        .then(|| recorded_intention(options.journal_path, &entry.id))
+        .flatten();
     let line = JournalLine {
         at: unix_seconds(options.now),
         id: entry.id.clone(),
@@ -1982,8 +2174,14 @@ fn append_entry(
         // bits of its own, such as exFAT, must not replace that mode.
         mode: recorded_source_mode(options.journal_path, &entry.id)
             .or_else(|| described.and_then(|path| current_mode(path).ok().flatten())),
-        modified_ns: described.and_then(|path| current_modified_ns(path).ok().flatten()),
-        readonly: described.and_then(|path| current_readonly(path).ok().flatten()),
+        modified_ns: match &intention {
+            Some(noted) => noted.modified_ns,
+            None => described.and_then(|path| current_modified_ns(path).ok().flatten()),
+        },
+        readonly: match &intention {
+            Some(noted) => noted.readonly,
+            None => described.and_then(|path| current_readonly(path).ok().flatten()),
+        },
         identity_device: candidate.identity.map(|identity| identity.device),
         identity_index: original_index,
         length: meta.as_ref().map(std::fs::Metadata::len),
@@ -2917,8 +3115,13 @@ fn create_private(destination: &Path, exclusive: bool) -> io::Result<File> {
 }
 
 fn recorded_source_mode(journal: &Path, id: &str) -> Option<u32> {
+    recorded_intention(journal, id).and_then(|record| record.mode)
+}
+
+/// The last intention line written for `id`: what the original looked like.
+fn recorded_intention(journal: &Path, id: &str) -> Option<JournalLine> {
     let text = internal_files::read_text(journal).ok()?;
-    let mut mode = None;
+    let mut found = None;
     for line in text.lines() {
         if line.is_empty() {
             continue;
@@ -2927,10 +3130,10 @@ fn recorded_source_mode(journal: &Path, id: &str) -> Option<u32> {
             continue;
         };
         if record.id == id && record.result == "intended" {
-            mode = record.mode;
+            found = Some(record);
         }
     }
-    mode
+    found
 }
 
 /// The copy must still carry every permission bit of the original. Bits the

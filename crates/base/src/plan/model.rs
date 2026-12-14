@@ -12,6 +12,9 @@ pub enum Disposal {
     Vault,
     Permanent,
     Native,
+    /// Sealed with a key into the quarantine folder, for a detected threat.
+    /// Files only; restored only with the same key.
+    Quarantine,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -442,7 +445,7 @@ fn grant_code(grant: Grant) -> u8 {
 fn relative_destination(candidate: &Candidate) -> Option<String> {
     match candidate.disposal {
         Disposal::Permanent | Disposal::Native => None,
-        Disposal::Trash | Disposal::Vault => {
+        Disposal::Trash | Disposal::Vault | Disposal::Quarantine => {
             let stem = candidate
                 .path
                 .as_deref()
@@ -450,7 +453,12 @@ fn relative_destination(candidate: &Candidate) -> Option<String> {
                 .and_then(|name| name.to_str())
                 .filter(|name| plain_component(name))
                 .unwrap_or("item");
-            Some(format!("{}-{stem}", candidate.id))
+            let suffix = if candidate.disposal == Disposal::Quarantine {
+                ".quarantined"
+            } else {
+                ""
+            };
+            Some(format!("{}-{stem}{suffix}", candidate.id))
         }
     }
 }
@@ -469,6 +477,7 @@ fn disposal_name(disposal: Disposal) -> &'static str {
         Disposal::Vault => "vault",
         Disposal::Permanent => "permanent",
         Disposal::Native => "native",
+        Disposal::Quarantine => "quarantine",
     }
 }
 

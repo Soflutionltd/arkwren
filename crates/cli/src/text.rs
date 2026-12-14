@@ -710,6 +710,12 @@ impl Lang {
             (Self::Fr, RestoreError::NotIdentical) => {
                 "Le fichier revenu ne correspond pas au reçu."
             }
+            (Self::En, RestoreError::NeedsKey) => {
+                "This item is in quarantine. It opens only with the quarantine key."
+            }
+            (Self::Fr, RestoreError::NeedsKey) => {
+                "Cet élément est en quarantaine. Il ne s'ouvre qu'avec la clé de quarantaine."
+            }
             (Self::En, RestoreError::Altered) => "The receipt was altered. Nothing was restored.",
             (Self::Fr, RestoreError::Altered) => "Le reçu a été modifié. Rien n'a été restauré.",
             (Self::En, RestoreError::Unsealed) => {
