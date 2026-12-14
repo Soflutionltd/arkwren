@@ -428,6 +428,18 @@ fn exercise(rule: &Rule) {
         &options(&home, &trash, &vault, &journal, true, now),
     )
     .unwrap_or_else(|error| panic!("{} simulate: {error}", rule.id));
+    if matches!(rule.category.as_str(), "app" | "browser") && rule.requires_closed.is_empty() {
+        // Until the rule names the programs to close, nothing it selects moves.
+        assert_eq!(preview.entries[0].result, "kept", "{}", rule.id);
+        assert_eq!(
+            preview.entries[0].reason.as_deref(),
+            Some("app-unknown"),
+            "{}",
+            rule.id
+        );
+        assert!(matched.exists(), "{}", rule.id);
+        return;
+    }
     assert_eq!(preview.entries[0].result, "simulated", "{}", rule.id);
     assert!(matched.exists(), "{}", rule.id);
     let proof_path = planted.proof.clone().expect("proof");

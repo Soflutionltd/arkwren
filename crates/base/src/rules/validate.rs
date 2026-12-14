@@ -85,6 +85,16 @@ fn validate_one(rule: &Rule, failures: &mut Vec<RuleFailure>) {
             "a candidate rule must not carry an invented reference",
         ));
     }
+    if rule.evidence.status == "verified"
+        && crate::rules::needs_closed_apps(&rule.category)
+        && !matches!(rule.action, Action::Hold | Action::Native { .. })
+        && rule.requires_closed.is_empty()
+    {
+        failures.push(failure(
+            rule,
+            "a verified app or browser rule must name the apps to close",
+        ));
+    }
     if rule.evidence.rationale.trim().is_empty() {
         failures.push(failure(rule, "rationale is empty"));
     }
@@ -308,6 +318,21 @@ mod tests {
                 .iter()
                 .any(|failure| failure.detail.contains("already used"))
         );
+    }
+
+    #[test]
+    fn a_verified_app_rule_names_the_apps_to_close() {
+        let mut rule = sample("linux.app.one", "${XDG_CACHE_HOME}/one");
+        rule.evidence.status = "verified".to_string();
+        rule.evidence.references = vec!["https://example.org/doc".to_string()];
+        let error = validate_rules(std::slice::from_ref(&rule)).expect_err("no app");
+        assert!(
+            error
+                .iter()
+                .any(|failure| failure.detail.contains("apps to close"))
+        );
+        rule.requires_closed = vec!["One".to_string()];
+        assert!(validate_rules(&[rule]).is_ok());
     }
 
     #[test]

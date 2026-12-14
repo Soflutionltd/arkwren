@@ -36,6 +36,8 @@ pub struct Candidate {
     /// Root that proposed this path. Execution replays the path checks against it.
     pub scope: Option<String>,
     pub requires_closed: Vec<String>,
+    /// Category of the rule that proposed it, such as `app` or `system`.
+    pub category: String,
     pub directory: bool,
     /// File name inside the trash directory or the vault. The directory itself
     /// is chosen at execution. Permanent deletion and a native tool have none.
@@ -259,7 +261,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             None => String::new(),
         };
         let line = format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             candidate.id,
             candidate.rule,
             candidate.risk,
@@ -271,6 +273,7 @@ fn digest_of(candidates: &[Candidate]) -> [u8; 32] {
             modified,
             candidate.scope.as_deref().unwrap_or(""),
             candidate.requires_closed.join(","),
+            candidate.category,
             u8::from(candidate.directory),
             candidate.destination_name.as_deref().unwrap_or(""),
             candidate.links,

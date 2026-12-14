@@ -131,7 +131,7 @@ fn rule(id: &str, root: &str, kind: Match, action: Action) -> Rule {
         id: id.to_string(),
         revision: 1,
         platform: platform().to_string(),
-        category: "app".to_string(),
+        category: "system".to_string(),
         risk: if native {
             "recoverable".to_string()
         } else {

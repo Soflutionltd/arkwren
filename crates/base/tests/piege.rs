@@ -141,7 +141,7 @@ fn rule(id: &str, root: &str, action: Action) -> Rule {
         id: id.to_string(),
         revision: 1,
         platform: platform().to_string(),
-        category: "app".to_string(),
+        category: "system".to_string(),
         risk: if native {
             "recoverable".to_string()
         } else {
@@ -2486,4 +2486,21 @@ fn p12_la_suppression_definitive_garde_un_dossier_avec_un_lien() {
     assert_eq!(report.entries[0].result, "kept", "{:?}", report.entries[0]);
     assert_eq!(report.entries[0].reason.as_deref(), Some("symlink"));
     assert!(project.join("Build/X.framework/Versions/A/X").is_file());
+}
+
+#[test]
+fn p20_une_regle_d_app_sans_app_a_fermer_garde_ses_fichiers() {
+    let fixture = prepare("a.txt");
+    let (env, template, _) = cache_layout(&fixture.home);
+    let mut app_rule = rule("host.app.act", template, Action::Trash);
+    app_rule.category = "app".to_string();
+    let exclusions = fixture.jail.place("no-exclusions").unwrap();
+    let mut plan = scan_rules(&[app_rule], &env, &exclusions, SystemTime::now()).unwrap();
+    let id = plan.candidates()[0].id.clone();
+    let token = plan.issue_token(std::slice::from_ref(&id)).unwrap();
+    let options = options(&fixture, false, SystemTime::now(), &closed);
+    let report = execute(&mut plan, &token, std::slice::from_ref(&id), &options).unwrap();
+    assert_eq!(report.entries[0].result, "kept");
+    assert_eq!(report.entries[0].reason.as_deref(), Some("app-unknown"));
+    assert!(fixture.file.is_file());
 }

@@ -448,6 +448,16 @@ fn act_on(
     let Some(path_text) = candidate.path.as_deref() else {
         return Ok(entry(candidate, "kept", Some("no-path".to_string()), None));
     };
+    // Nobody can tell whether the program that owns these files is running.
+    if crate::rules::needs_closed_apps(&candidate.category) && candidate.requires_closed.is_empty()
+    {
+        return Ok(entry(
+            candidate,
+            "kept",
+            Some("app-unknown".to_string()),
+            None,
+        ));
+    }
     for app in &candidate.requires_closed {
         match (options.app_state)(app) {
             AppState::Closed => {}
