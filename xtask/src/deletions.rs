@@ -6,15 +6,16 @@ const ALLOWED: &[&str] = &[
     "crates/base/src/internal_files.rs",
 ];
 
-/// `xtask` and build scripts never ship: they write generated files only.
-const SKIP_DIRECTORIES: &[&str] = &[
+/// Paths, from the workspace root, that never ship: `xtask` and build scripts
+/// write generated files only, `dist` and `gen` are generated. A crate's own
+/// `tests` folder (next to its `Cargo.toml`) is skipped as well; a `tests`,
+/// `gen` or `dist` folder anywhere else is read.
+const SKIP_PATHS: &[&str] = &[
     ".git",
     "target",
-    "node_modules",
-    "dist",
-    "gen",
-    "tests",
     "xtask",
+    "crates/app/dist",
+    "crates/app/src-tauri/gen",
 ];
 const SKIP_FILES: &[&str] = &["build.rs"];
 
@@ -87,7 +88,9 @@ fn walk(root: &Path, dir: &Path, needles: &[Needle], hits: &mut Vec<String>) -> 
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if path.is_dir() {
-            if SKIP_DIRECTORIES.contains(&name.as_ref()) {
+            let relative = relative_to(root, &path);
+            let crate_tests = name == "tests" && dir.join("Cargo.toml").is_file();
+            if SKIP_PATHS.contains(&relative.as_str()) || name == "node_modules" || crate_tests {
                 continue;
             }
             walk(root, &path, needles, hits)?;
@@ -110,20 +113,23 @@ pub fn scan_text(relative: &str, source: &str, needles: &[Needle]) -> Vec<String
     if ALLOWED.contains(&relative) {
         return Vec::new();
     }
-    let code: String = source
-        .lines()
-        .map(|line| match line.find("//") {
-            Some(position) => &line[..position],
-            None => line,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let code = crate::unsafes::strip_comments(source);
     let mut lines = std::collections::BTreeSet::new();
     for (index, line) in code.lines().enumerate() {
         let literals = string_literals(line);
+        // Spaces do not separate a call from its arguments: `truncate( true)`.
+        let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        if renames_fs(line) {
+            lines.insert(index + 1);
+        }
         for needle in needles {
             let found = match needle {
-                Needle::Token(name) => contains_token(line, name, false),
+                Needle::Token(name) if name.chars().all(is_ident) => {
+                    contains_token(line, name, false)
+                }
+                Needle::Token(name) => {
+                    contains_token(line, name, false) || contains_token(&compact, name, false)
+                }
                 Needle::Prefix(name) => contains_token(line, name, true),
                 Needle::Command(name) => literals
                     .iter()
@@ -182,6 +188,19 @@ fn fs_item_lines(code: &str, forbidden: &[&str]) -> Vec<usize> {
         }
     }
     lines
+}
+
+/// `use std::fs as f;` or `use std::fs::{self as f}` would hide every later
+/// call behind another name.
+fn renames_fs(line: &str) -> bool {
+    let words: Vec<&str> = line
+        .split(|c: char| !is_ident(c))
+        .filter(|word| !word.is_empty())
+        .collect();
+    words
+        .windows(2)
+        .any(|pair| matches!(pair[0], "fs" | "self") && pair[1] == "as")
+        && words.contains(&"fs")
 }
 
 fn string_literals(line: &str) -> Vec<&str> {
@@ -324,9 +343,59 @@ mod tests {
     }
 
     #[test]
+    fn detects_the_bypasses_found_by_the_final_review() {
+        assert!(flagged("use std::fs as f;\nfn bad() { f::rename(p, q)?; }"));
+        assert!(flagged("use std::fs::{self as f};"));
+        assert!(flagged(
+            "fn bad() { OpenOptions::new().write(true).open(p)?.write_all(b\"0\")?; }"
+        ));
+        assert!(flagged(
+            "fn bad() { OpenOptions::new().write(true).truncate( true).open(p)?; }"
+        ));
+        assert!(flagged(
+            "fn bad() { Command::new(\"/usr/bin/find\").args([d, \"-delete\"]); }"
+        ));
+        assert!(flagged(
+            "fn bad() { Command::new(\"/bin/cp\").args([a, b]); }"
+        ));
+        assert!(flagged(
+            "fn bad() { let _ = (\"http://x\", std::fs::remove_file(p)); }"
+        ));
+        assert!(!flagged(
+            "fn keep() { let url = \"http://x\"; } // fs::remove_file"
+        ));
+    }
+
+    #[test]
+    fn reads_a_tests_folder_outside_a_crate_root() {
+        let root = std::env::temp_dir().join(format!("arkwren-deletions-{}", std::process::id()));
+        let crate_root = root.join("crates/demo");
+        let inner = crate_root.join("src/tests");
+        fs::create_dir_all(&inner).expect("folders");
+        fs::create_dir_all(crate_root.join("tests")).expect("crate tests");
+        fs::create_dir_all(root.join("xtask")).expect("xtask");
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("deletion-needles.txt"),
+            root.join("xtask/deletion-needles.txt"),
+        )
+        .expect("needles");
+        fs::write(crate_root.join("Cargo.toml"), "[package]\n").expect("manifest");
+        let call = "pub fn h(p: &std::path::Path) { let _ = std::fs::remove_dir_all(p); }\n";
+        fs::write(inner.join("mod.rs"), call).expect("shipped tests module");
+        fs::write(crate_root.join("tests/it.rs"), call).expect("integration test");
+        let report = scan_workspace(&root).expect_err("the shipped module is read");
+        fs::remove_dir_all(&root).expect("cleanup");
+        assert!(report.contains("src/tests/mod.rs"), "{report}");
+        assert!(!report.contains("tests/it.rs"), "{report}");
+    }
+
+    #[test]
     fn ignores_harmless_fs_items() {
         assert!(!flagged("use std::fs::{self, File, OpenOptions};"));
         assert!(!flagged("use std::os::unix::fs::PermissionsExt;"));
+        assert!(!flagged(
+            "use std::fs;\nfn keep(s: &Self) -> &Self { s as &Self }"
+        ));
         assert!(!flagged("fn keep() { fs::read_to_string(path)?; }"));
         assert!(!flagged("#[serde(rename = \"$schema\")]"));
     }

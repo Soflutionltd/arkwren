@@ -87,6 +87,16 @@ fn walk(
 }
 
 fn strip_non_code(source: &str) -> String {
+    strip(source, false)
+}
+
+/// Comments removed, string and character literals kept as written, so a
+/// `//` inside a string does not hide the code after it.
+pub(crate) fn strip_comments(source: &str) -> String {
+    strip(source, true)
+}
+
+fn strip(source: &str, keep_literals: bool) -> String {
     let characters: Vec<char> = source.chars().collect();
     let mut output = String::new();
     let mut index = 0;
@@ -114,13 +124,14 @@ fn strip_non_code(source: &str) -> String {
             output.push(' ');
             continue;
         }
-        if let Some(end) = skip_character(&characters, index) {
-            output.push(' ');
-            index = end;
-            continue;
-        }
-        if let Some(end) = skip_string(&characters, index) {
-            output.push(' ');
+        if let Some(end) =
+            skip_character(&characters, index).or_else(|| skip_string(&characters, index))
+        {
+            if keep_literals {
+                output.extend(&characters[index..end.min(characters.len())]);
+            } else {
+                output.push(' ');
+            }
             index = end;
             continue;
         }

@@ -27,6 +27,7 @@ trash::
 File::create
 set_len
 truncate(true)
+write(true)
 
 fs:rename
 fs:write
@@ -57,3 +58,24 @@ cmd:zsh
 cmd:cmd
 cmd:powershell
 cmd:pwsh
+cmd:find
+cmd:cp
+cmd:dd
+cmd:rsync
+cmd:ditto
+cmd:install
+cmd:xcopy
+cmd:copy
+cmd:tee
+cmd:truncate
+cmd:tar
+cmd:unzip
+cmd:xargs
+cmd:env
+cmd:sudo
+cmd:doas
+cmd:perl
+cmd:python
+cmd:python3
+cmd:ruby
+cmd:node
