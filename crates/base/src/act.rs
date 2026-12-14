@@ -2336,7 +2336,7 @@ fn move_tree(
     new_name: &std::ffi::OsStr,
     expected: FileIdentity,
 ) -> io::Result<()> {
-    use rustix::fs::{AtFlags, Mode, OFlags, RenameFlags, fstat, openat, renameat_with, statat};
+    use rustix::fs::{AtFlags, Mode, OFlags, fstat, openat, statat};
     let parent = source
         .parent()
         .ok_or_else(|| io::Error::other("file has no parent"))?;
@@ -2373,10 +2373,23 @@ fn move_tree(
         Err(error) if io::Error::from(error).kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
+    rename_no_replace(&source_dir, source_name, &destination_dir, new_name)
+}
+
+/// The check above can be outrun by a file created in between. The rename
+/// itself refuses an existing name, on macOS as on Linux.
+#[cfg(unix)]
+fn rename_no_replace(
+    source_dir: &rustix::fd::OwnedFd,
+    source_name: &std::ffi::OsStr,
+    destination_dir: &rustix::fd::OwnedFd,
+    new_name: &std::ffi::OsStr,
+) -> io::Result<()> {
+    use rustix::fs::{RenameFlags, renameat_with};
     renameat_with(
-        &source_dir,
+        source_dir,
         source_name,
-        &destination_dir,
+        destination_dir,
         new_name,
         RenameFlags::NOREPLACE,
     )?;
@@ -3074,6 +3087,44 @@ mod tests {
             super::pick_by_identity([missing.clone(), older.clone(), ours.clone()], expected);
         assert_eq!(picked, Some(ours));
         assert_eq!(super::pick_by_identity([missing, older], expected), None);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_rename_never_replaces_an_existing_name() {
+        let directory = std::env::temp_dir().join(format!(
+            "arkwren-noreplace-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir(&directory).expect("dir");
+        std::fs::write(directory.join("moving"), b"moving").expect("moving");
+        std::fs::write(directory.join("there"), b"there").expect("there");
+        let canonical = std::fs::canonicalize(&directory).expect("canonical");
+        let source = super::open_dir_nofollow(&canonical).expect("source dir");
+        let destination = super::open_dir_nofollow(&canonical).expect("destination dir");
+        let refused = super::rename_no_replace(
+            &source,
+            std::ffi::OsStr::new("moving"),
+            &destination,
+            std::ffi::OsStr::new("there"),
+        );
+        assert_eq!(
+            refused.expect_err("an existing name").kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            std::fs::read(directory.join("there")).expect("there"),
+            b"there"
+        );
+        assert_eq!(
+            std::fs::read(directory.join("moving")).expect("moving"),
+            b"moving"
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 
