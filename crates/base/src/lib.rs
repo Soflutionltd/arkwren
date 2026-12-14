@@ -4,6 +4,7 @@ mod plan;
 mod product;
 mod rules;
 mod safety;
+mod settings;
 
 pub use act::{
     AppState, ExecuteError, ExecuteOptions, ReceiptEntry, Report, RestoreError, erase_journal,
@@ -25,4 +26,8 @@ pub use safety::{
     mono_redist_hit, nested_mount_blocks, orphan_candidate, parse, presence_from_probe,
     read_exclusions, require_bool, review_path, rule_root_template, user_environment,
     windows_cloud_attributes,
+};
+pub use settings::{
+    DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,
+    Settings, SettingsError, load_settings, places, process_environment, save_settings,
 };
