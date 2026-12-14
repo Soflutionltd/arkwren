@@ -1,3 +1,4 @@
+mod apps_to_close;
 mod deletions;
 mod import_kudu;
 mod unsafes;
@@ -40,6 +41,23 @@ fn main() {
                 eprintln!("import failed: {reason}");
                 std::process::exit(1);
             }
+            match apps_to_close::apply(&root, &root.join("rules")) {
+                Ok(count) => println!("apps to close written into {count} rules"),
+                Err(reason) => {
+                    eprintln!("apps to close failed: {reason}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("apply-apps-to-close") => {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            match apps_to_close::apply(&root, &root.join("rules")) {
+                Ok(count) => println!("apps to close written into {count} rules"),
+                Err(reason) => {
+                    eprintln!("apps to close failed: {reason}");
+                    std::process::exit(1);
+                }
+            }
         }
         Some("check-rules") => {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -50,7 +68,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|import-kudu>"
+                "usage: cargo xtask <check-product|check-deletions|check-unsafe|check-rules|import-kudu|apply-apps-to-close>"
             );
             std::process::exit(2);
         }
@@ -70,6 +88,7 @@ fn check_rules(root: &Path) -> Result<(), String> {
             .join("\n"));
     }
     check_schema(root)?;
+    apps_to_close::check(root, &rules)?;
     for locale in ["locales/en.json", "locales/fr.json"] {
         let path = root.join(locale);
         let text = fs::read_to_string(&path)
