@@ -565,3 +565,177 @@ fn profils_des_navigateurs_derives_sous_linux_proteges() {
     }
     assert!(accepted.is_empty(), "profils acceptes: {accepted:#?}");
 }
+
+#[cfg(target_os = "macos")]
+fn mounted_disk(jail: &Jail, tag: &str) -> Mounted {
+    let image = jail.root.join(format!("{tag}.dmg"));
+    let mount = jail.root.join(format!("{tag}-disque"));
+    fs::create_dir(&mount).expect("mount dir");
+    let name = format!("ark{tag}{}", std::process::id());
+    hdiutil(&[
+        "create",
+        "-size",
+        "16m",
+        "-fs",
+        "APFS",
+        "-volname",
+        &name,
+        "-nospotlight",
+        image.to_str().expect("utf-8"),
+    ]);
+    hdiutil(&[
+        "attach",
+        "-nobrowse",
+        "-noverify",
+        "-noautoopen",
+        "-mountpoint",
+        mount.to_str().expect("utf-8"),
+        image.to_str().expect("utf-8"),
+    ]);
+    Mounted { mount }
+}
+
+#[cfg(target_os = "macos")]
+fn set_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("mode");
+}
+
+/// N5. A folder copied to a vault on another disk, whose delete is cut
+/// halfway (here a subfolder that refuses the delete). The origin is free at
+/// once, so a restore works, and the next run finishes the leftover while the
+/// vault copy is intact.
+#[cfg(target_os = "macos")]
+#[test]
+fn n5_un_effacement_coupe_entre_disques_est_termine_ensuite() {
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let cache = place(&jail.root, relative);
+    let item = cache.join("dossier");
+    write_aged(&item.join("a.txt"), b"premier", 10);
+    write_aged(&item.join("verrou").join("b.txt"), b"second", 10);
+    let disk = mounted_disk(&jail, "n5");
+    let vault = disk.mount.join("vault");
+    let trash = jail.root.join("trash");
+    let journal = jail.root.join("journal.jsonl");
+    let none = jail.root.join("no-exclusions");
+    let mut plan = scan_rules(
+        &[rule(template, children())],
+        &env,
+        &none,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    let id = plan
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.path.as_deref() == item.to_str())
+        .expect("folder candidate")
+        .id
+        .clone();
+    plan.set_disposal(&id, Disposal::Vault).expect("vault");
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    // The copy is taken, then the delete stops on the locked subfolder.
+    set_mode(&item.join("verrou"), 0o555);
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&home, &trash, &vault, &journal, false, false),
+    )
+    .expect("execute");
+    assert_eq!(report.entries[0].result, "moved", "{report:?}");
+    assert!(!item.exists(), "half a folder is left at the origin");
+    let leftover = cache.join(format!(".arkwren-leaving-{id}"));
+    assert!(leftover.exists(), "the cut leaves no marked leftover");
+    // The next run, once the lock is gone, finishes the leftover.
+    set_mode(&leftover.join("verrou"), 0o755);
+    write_aged(&cache.join("autre.txt"), b"autre", 10);
+    let mut later = scan_rules(
+        &[rule(template, children())],
+        &env,
+        &none,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    let other = later
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.path.as_deref() == cache.join("autre.txt").to_str())
+        .expect("other candidate")
+        .id
+        .clone();
+    let token = later
+        .issue_token(std::slice::from_ref(&other))
+        .expect("token");
+    execute(
+        &mut later,
+        &token,
+        std::slice::from_ref(&other),
+        &options(&home, &trash, &vault, &journal, false, false),
+    )
+    .expect("second run");
+    assert!(!leftover.exists(), "the leftover is still there");
+    let restored = restore(&journal, &id, &home);
+    assert!(restored.is_ok(), "{restored:?}");
+    assert_eq!(
+        fs::read(item.join("verrou").join("b.txt")).expect("b"),
+        b"second"
+    );
+    drop(disk);
+}
+
+/// N5. When the source cannot leave its place (its folder refuses the
+/// rename), the copy is taken back and the source stays whole.
+#[cfg(target_os = "macos")]
+#[test]
+fn n5_une_source_qui_ne_peut_pas_partir_reste_entiere() {
+    let jail = Jail::create().expect("jail");
+    let home = home_text(&jail);
+    let (env, template, relative) = cache_layout(&home);
+    let cache = place(&jail.root, relative);
+    let item = cache.join("dossier");
+    write_aged(&item.join("a.txt"), b"premier", 10);
+    let disk = mounted_disk(&jail, "n5b");
+    let vault = disk.mount.join("vault");
+    let trash = jail.root.join("trash");
+    let journal = jail.root.join("journal.jsonl");
+    let none = jail.root.join("no-exclusions");
+    let mut plan = scan_rules(
+        &[rule(template, children())],
+        &env,
+        &none,
+        SystemTime::now(),
+    )
+    .expect("scan");
+    let id = plan
+        .candidates()
+        .iter()
+        .find(|candidate| candidate.path.as_deref() == item.to_str())
+        .expect("folder candidate")
+        .id
+        .clone();
+    plan.set_disposal(&id, Disposal::Vault).expect("vault");
+    let token = plan.issue_token(std::slice::from_ref(&id)).expect("token");
+    set_mode(&cache, 0o555);
+    let report = execute(
+        &mut plan,
+        &token,
+        std::slice::from_ref(&id),
+        &options(&home, &trash, &vault, &journal, false, false),
+    )
+    .expect("execute");
+    set_mode(&cache, 0o755);
+    println!("{report:?}");
+    assert_eq!(report.entries[0].result, "kept", "{report:?}");
+    assert_eq!(fs::read(item.join("a.txt")).expect("a"), b"premier");
+    let left: Vec<_> = fs::read_dir(&vault)
+        .map(|entries| entries.filter_map(Result::ok).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    assert!(
+        left.iter().all(|path| !path.join("a.txt").exists()),
+        "{left:?}"
+    );
+    drop(disk);
+}

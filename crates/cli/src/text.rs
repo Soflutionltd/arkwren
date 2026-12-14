@@ -265,6 +265,8 @@ impl Lang {
             (Self::Fr, "changed") => "il a changé depuis l'aperçu",
             (Self::En, "backup-failed") => "the copy could not be made",
             (Self::Fr, "backup-failed") => "la copie n'a pas pu être faite",
+            (Self::En, "source-busy") => "it is in use; its copy was taken back",
+            (Self::Fr, "source-busy") => "il est en cours d'utilisation ; sa copie a été retirée",
             (Self::En, "unreadable") => "it cannot be read",
             (Self::Fr, "unreadable") => "il ne peut pas être lu",
             (Self::En, "destination-exists") => "the destination already holds that name",

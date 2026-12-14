@@ -154,6 +154,9 @@ pub fn execute_until(
     let _lock = lock_journal(options.journal_path).map_err(ExecuteError::Journal)?;
     prepare_journal(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
     reconcile_unlocked(options.journal_path, options.home).map_err(ExecuteError::Journal)?;
+    if !options.simulate {
+        finish_leftovers(options.journal_path).map_err(ExecuteError::Journal)?;
+    }
     // The token covers the list as it was when the token was issued. A later
     // change of disposal, or any other change of that list, is refused here.
     if !plan.contents_match() {
@@ -951,13 +954,68 @@ fn commit_copy(
         let _ = delete_tree(destination);
         return Place::Kept("backup-failed".to_string());
     }
-    if delete_tree(path).is_err() {
-        return Place::Abort(
-            "source-remains".to_string(),
-            Some(destination.to_path_buf()),
+    // The source first leaves its place in one rename on its own disk, so a
+    // cut during the delete never leaves half a folder at the origin: the
+    // origin is free for a restore, and the next run finishes the leftover.
+    let (Some(expected), Some(parent)) = (candidate.identity, path.parent()) else {
+        let _ = delete_tree(destination);
+        return Place::Kept("changed".to_string());
+    };
+    let leaving = leaving_name(&candidate.id);
+    if move_tree(path, parent, leaving.as_ref(), expected).is_err() {
+        let _ = delete_tree(destination);
+        return Place::Kept("source-busy".to_string());
+    }
+    // A delete cut here is finished by `finish_leftovers` on the next run.
+    let _ = delete_tree(&parent.join(&leaving));
+    Place::Moved(destination.to_path_buf(), Some(hash.to_string()))
+}
+
+const LEAVING_PREFIX: &str = ".arkwren-leaving-";
+
+fn leaving_name(id: &str) -> String {
+    format!("{LEAVING_PREFIX}{id}")
+}
+
+/// Finish deleting what a cut left of a source copied to another disk. Only
+/// the leftover named after a receipt is touched, and only while the copy
+/// that receipt names still has the recorded content: the item was already
+/// approved and its full copy is safe.
+fn finish_leftovers(journal: &Path) -> io::Result<()> {
+    let mut lines = Vec::new();
+    for path in [
+        internal_files::rotated_path(journal),
+        journal.to_path_buf(),
+        receipts_path(journal),
+    ] {
+        lines.extend(
+            internal_files::read_text(&path)?
+                .lines()
+                .filter_map(|line| serde_json::from_str::<JournalLine>(line).ok()),
         );
     }
-    Place::Moved(destination.to_path_buf(), Some(hash.to_string()))
+    for line in lines.iter().filter(|line| line.result == "moved") {
+        let (Some(destination), Some(content), Some(parent)) = (
+            line.destination.as_deref(),
+            line.content.as_deref(),
+            Path::new(&line.path).parent(),
+        ) else {
+            continue;
+        };
+        let leftover = parent.join(leaving_name(&line.id));
+        let Ok(meta) = fs::symlink_metadata(&leftover) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        // An unreadable copy or a failed delete keeps the leftover: the
+        // next run looks again.
+        if matches!(content_hash(Path::new(destination)), Ok(Some(hash)) if hash == content) {
+            let _ = delete_tree(&leftover);
+        }
+    }
+    Ok(())
 }
 
 fn move_into(path: &Path, directory: &Path, name: &str, expected: FileIdentity) -> Place {
