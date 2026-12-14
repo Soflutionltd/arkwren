@@ -110,6 +110,10 @@ fn unpack_zip(bytes: &[u8], target: &Path) -> Result<(), String> {
 pub fn fetch(list: &Path, target: &Path) -> Result<Vec<String>, String> {
     let text = fs::read_to_string(list).map_err(|error| format!("{}: {error}", list.display()))?;
     let sources: Sources = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    // TLS in pure Rust (RustCrypto), no C. The pinned SHA-256 still decides
+    // whether a pinned download is used.
+    rustls::crypto::CryptoProvider::install_default(rustls_rustcrypto::provider())
+        .map_err(|_| "a TLS provider was already installed".to_string())?;
     let unpacked = target.join("unpacked");
     let mut lines = Vec::new();
     for source in &sources.sources {
