@@ -838,3 +838,13 @@ fn uninstall_simulates_by_default_and_completions_name_every_command() {
     }
     jail.close().expect("close");
 }
+
+#[test]
+fn without_the_service_the_program_says_what_is_missing() {
+    let jail = Jail::create().expect("jail");
+    let (code, value) = jail.json(&["service", "status"]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["service"]["running"], false, "{value}");
+    assert_eq!(value["lastScan"], serde_json::Value::Null);
+    jail.close().expect("close");
+}

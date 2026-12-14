@@ -113,6 +113,10 @@ impl Lang {
                 "List or show the cleaning rules.",
                 "Liste ou montre les règles de nettoyage.",
             ),
+            service: self.pick(
+                "The background service: is it there, and its last scheduled scan.",
+                "Le service en arrière-plan : est-il là, et son dernier scan planifié.",
+            ),
             uninstall: self.pick(
                 "Remove the tool's own settings and caches; the journal is kept.",
                 "Retirer les réglages et caches de l'outil ; le journal est gardé.",
@@ -879,6 +883,7 @@ pub struct HelpTexts {
     pub status: &'static str,
     pub maintenance: &'static str,
     pub uninstall: &'static str,
+    pub service: &'static str,
     pub completions: &'static str,
     pub config: &'static str,
     pub json: &'static str,

@@ -70,6 +70,8 @@ jobs:
 
       - name: cargo test
         run: cargo test --workspace --no-fail-fast
+      - name: Service in development mode
+        run: cargo test -p service --features dev
 
       - name: cargo xtask check-product
         run: cargo xtask check-product

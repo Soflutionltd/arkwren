@@ -3524,6 +3524,34 @@ pub fn run_quick_maintenance(
     run_tool(program, args, std::time::Duration::from_secs(900)).map_err(MaintenanceError::Failed)
 }
 
+/// The maintenance commands that need administrator rights. Only the
+/// background service starts them.
+fn admin_command(task: &str) -> Result<(&'static str, &'static [&'static str]), MaintenanceError> {
+    match (task, host_os()) {
+        ("dns-flush", OsKind::Macos) => Ok(("/usr/bin/dscacheutil", &["-flushcache"])),
+        _ => Err(MaintenanceError::NotOffered),
+    }
+}
+
+/// The program and arguments an administrator task runs, for the preview.
+pub fn admin_maintenance_command(task: &str) -> Result<String, MaintenanceError> {
+    let (program, args) = admin_command(task)?;
+    Ok(std::iter::once(program)
+        .chain(args.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+/// Runs a task that needs administrator rights. With `simulate`, only says
+/// what would run. Without the rights, the system's own refusal comes back.
+pub fn run_admin_maintenance(task: &str, simulate: bool) -> Result<String, MaintenanceError> {
+    let (program, args) = admin_command(task)?;
+    if simulate {
+        return admin_maintenance_command(task);
+    }
+    run_tool(program, args, std::time::Duration::from_secs(60)).map_err(MaintenanceError::Failed)
+}
+
 /// Where each app keeps the database a compaction may rewrite, under the
 /// home folder; Mail keeps it in a folder named after its format version,
 /// and the highest one is the one in use.

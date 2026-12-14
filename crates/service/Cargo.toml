@@ -13,6 +13,15 @@ security = { path = "../security" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "=0.32.0", default-features = false, features = ["socket"] }
+security-framework = { version = "=3.7.0", default-features = false }
+core-foundation = "=0.10.1"
+
+[[bin]]
+name = "arkwren-service"
+path = "src/main.rs"
+
 [dev-dependencies]
 serde_json = "=1.0.157"
 

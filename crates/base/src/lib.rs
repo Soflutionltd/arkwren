@@ -22,6 +22,7 @@ mod product;
 mod quarantine;
 mod rules;
 mod safety;
+mod service_files;
 mod settings;
 mod startup;
 mod uninstall;
@@ -31,10 +32,11 @@ mod verdict_cache;
 pub use act::{
     AppState, CompactReport, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
     MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, SettingError, SettingRecord,
-    SettingStore, ThinError, ThinReport, change_setting, compact_database, compactable_database,
-    erase_journal, execute, execute_until, history, maintenance_command, reconcile_journal,
-    reseal_journal, restore, restore_acknowledged, restore_quarantined, run_quick_maintenance,
-    setting_changes, thin_app, undo_setting,
+    SettingStore, ThinError, ThinReport, admin_maintenance_command, change_setting,
+    compact_database, compactable_database, erase_journal, execute, execute_until, history,
+    maintenance_command, reconcile_journal, reseal_journal, restore, restore_acknowledged,
+    restore_quarantined, run_admin_maintenance, run_quick_maintenance, setting_changes, thin_app,
+    undo_setting,
 };
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
@@ -96,6 +98,10 @@ pub use safety::{
     mono_redist_hit, nested_mount_blocks, orphan_candidate, parse, presence_from_probe,
     read_exclusions, require_bool, review_chosen_path, review_path, review_with,
     rule_root_template, user_environment, windows_cloud_attributes,
+};
+pub use service_files::{
+    ScheduledReport, load_scheduled_report, prepare_socket_place, save_scheduled_report,
+    set_socket_access,
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,

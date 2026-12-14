@@ -923,6 +923,7 @@ dependencies = [
  "ctrlc",
  "security",
  "serde_json",
+ "service",
 ]
 
 [[package]]
@@ -3584,6 +3585,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -5166,7 +5168,10 @@ name = "service"
 version = "0.1.0"
 dependencies = [
  "base",
+ "core-foundation",
+ "nix 0.32.0",
  "security",
+ "security-framework",
  "serde",
  "serde_json",
 ]

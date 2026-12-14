@@ -221,3 +221,31 @@ pub(crate) fn remove_if_empty(folder: &Path) -> io::Result<()> {
         Err(error) => Err(error),
     }
 }
+
+/// Makes the folder a local socket will live in, and removes a socket left
+/// there by a previous run. Anything at `path` that is not a socket is left
+/// and reported.
+#[cfg(unix)]
+pub(crate) fn prepare_socket_place(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::FileTypeExt;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_socket() => fs::remove_file(path),
+        Ok(_) => Err(io::Error::other(format!(
+            "{} exists and is not a socket",
+            path.display()
+        ))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Lets only the owner, or everyone, connect to a socket.
+#[cfg(unix)]
+pub(crate) fn set_socket_access(path: &Path, everyone: bool) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if everyone { 0o666 } else { 0o600 };
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+}

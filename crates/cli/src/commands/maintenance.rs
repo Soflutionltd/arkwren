@@ -142,10 +142,10 @@ pub(super) fn maintenance(
     let Some(item) = base::maintenance_task(context.os, task) else {
         return Err(maintenance_error(lang, base::MaintenanceError::NotOffered));
     };
-    if item.needs_admin {
-        return Err(maintenance_error(lang, base::MaintenanceError::NeedsAdmin));
-    }
     let loaded = load(context)?;
+    if item.needs_admin {
+        return through_service(context, &loaded.places, item.id, *apply, *yes, json);
+    }
     let home = Path::new(&loaded.home);
     match item.id {
         "preferences-check" => {
@@ -382,4 +382,72 @@ pub(super) fn maintenance(
         json: json!({ "task": item.id, "simulated": false, "output": output }),
         text,
     })
+}
+
+/// A task that needs administrator rights: the background service runs it,
+/// from its own closed list. Without the service, the task is unavailable
+/// and the reason is given.
+fn through_service(
+    context: &Context,
+    places: &base::Places,
+    task: &str,
+    apply: bool,
+    yes: bool,
+    json: bool,
+) -> Result<Done, Failure> {
+    use super::service_link::{Link, absent, ask};
+    let lang = context.lang;
+    let command =
+        base::admin_maintenance_command(task).map_err(|error| maintenance_error(lang, error))?;
+    let preview = match lang {
+        Lang::En => format!("{task}: the background service runs {command}"),
+        Lang::Fr => format!("{task} : le service en arrière-plan lance {command}"),
+    };
+    if apply && !yes {
+        if !std::io::stdin().is_terminal() {
+            return Err(Failure::Refused(match lang {
+                Lang::En => "Without a terminal, add --yes to confirm.".to_string(),
+                Lang::Fr => "Sans terminal, ajoutez --yes pour confirmer.".to_string(),
+            }));
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        preview.hash(&mut hasher);
+        let code = format!("{:016x}", hasher.finish());
+        if !super::confirmed(
+            lang,
+            std::slice::from_ref(&preview),
+            &code[..super::CONFIRM_CODE],
+            json,
+        ) {
+            return Err(Failure::Refused(lang.cancelled().to_string()));
+        }
+    }
+    let request = json!({"type": "task", "task": task, "simulate": !apply});
+    match ask(places, &request) {
+        Ok(response) => {
+            let output = response["output"].as_str().unwrap_or_default().to_string();
+            let mut text = vec![about(lang, task).to_string(), preview];
+            text.push(match (lang, apply) {
+                (Lang::En, false) => {
+                    "Simulation: nothing was changed. Add --apply to run it.".to_string()
+                }
+                (Lang::Fr, false) => {
+                    "Simulation : rien n'a été modifié. Ajoutez --apply pour la lancer.".to_string()
+                }
+                (Lang::En, true) => format!("{task} done."),
+                (Lang::Fr, true) => format!("{task} fait."),
+            });
+            Ok(Done {
+                code: OK,
+                json: json!({ "task": task, "simulated": !apply, "output": output, "service": true }),
+                text,
+            })
+        }
+        Err(Link::Absent) => Err(Failure::Refused(absent(lang))),
+        Err(Link::Refused(reason)) => Err(Failure::Refused(match lang {
+            Lang::En => format!("The service refused: {reason}. Nothing was changed."),
+            Lang::Fr => format!("Le service a refusé : {reason}. Rien n'a été modifié."),
+        })),
+        Err(Link::Failed(message)) => Err(Failure::Error(message)),
+    }
 }

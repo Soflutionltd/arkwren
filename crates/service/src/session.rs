@@ -29,8 +29,8 @@ pub struct Service {
     pub places: Places,
     pub settings: Settings,
     pub policy: Policy,
-    /// The last scheduled scan: when, how many items, how many bytes.
-    pub last_report: Option<(SystemTime, u64, u64)>,
+    /// The administrator tasks it may run, by id. Any other is refused.
+    pub tasks: Vec<String>,
 }
 
 pub struct Session<'a> {
@@ -108,12 +108,34 @@ impl<'a> Session<'a> {
                 items,
                 simulate,
             } => self.execute(&plan, &token, &items, simulate, now),
-            Request::Report => {
-                let (at, items, bytes) = match self.service.last_report {
-                    Some((at, items, bytes)) => (Some(seconds(at)), items, bytes),
-                    None => (None, 0, 0),
-                };
-                Response::Report { at, items, bytes }
+            Request::Report => match base::load_scheduled_report(&self.service.places) {
+                Ok(Some(report)) => Response::Report {
+                    at: Some(seconds(report.at)),
+                    items: report.items,
+                    bytes: report.bytes,
+                },
+                Ok(None) => Response::Report {
+                    at: None,
+                    items: 0,
+                    bytes: 0,
+                },
+                Err(error) => refused(Refusal::Failed, &error),
+            },
+            Request::Task { task, simulate } => {
+                if !self.service.tasks.contains(&task) {
+                    refused(Refusal::OutOfScope, "a task this service does not run")
+                } else {
+                    match base::run_admin_maintenance(&task, simulate) {
+                        Ok(output) => Response::TaskDone {
+                            simulated: simulate,
+                            output,
+                        },
+                        Err(base::MaintenanceError::NotOffered) => {
+                            refused(Refusal::OutOfScope, "not a task of this system")
+                        }
+                        Err(error) => refused(Refusal::Failed, &format!("{error:?}")),
+                    }
+                }
             }
         };
         reply(envelope.id, response)

@@ -138,7 +138,7 @@ fn service(home: &Home) -> (Service, PathBuf) {
                 team: TEAM.to_string(),
                 identifiers: vec![APP.to_string()],
             },
-            last_report: None,
+            tasks: vec!["dns-flush".to_string()],
         },
         found,
     )
@@ -422,4 +422,182 @@ fn too_many_requests_in_a_short_time_are_refused() {
         serde_json::to_vec(&json!({"v": 1, "id": 2, "request": {"type": "report"}})).expect("json");
     let reply = serde_json::to_value(session.handle(&report, later)).expect("reply");
     assert_eq!(reply["response"]["at"], Value::Null);
+}
+
+/// A real local socket: the identity comes from the kernel and the system,
+/// not from the test.
+#[cfg(target_os = "macos")]
+mod on_a_socket {
+    use super::*;
+    use service::{listen, peer_identity, serve_next};
+    use std::os::unix::net::UnixStream;
+
+    fn socket(name: &str) -> PathBuf {
+        // A socket path is limited to about a hundred bytes.
+        std::env::temp_dir().join(format!("ark-{name}-{}.sock", std::process::id()))
+    }
+
+    fn exchange(stream: &mut UnixStream, request: &Value) -> Value {
+        let frame =
+            serde_json::to_vec(&json!({"v": 1, "id": 1, "request": request})).expect("json");
+        write_frame(stream, &frame).expect("send");
+        serde_json::from_slice(&read_frame(stream).expect("reply")).expect("json")
+    }
+
+    #[test]
+    fn a_client_not_signed_by_the_team_is_refused_by_the_system_check() {
+        let home = Home::create();
+        let (mut service, _) = service(&home);
+        service.policy = Policy::Signed {
+            team: service::APPLE_TEAM.to_string(),
+            identifiers: vec![base::PRODUCT.identifier.to_string()],
+        };
+        let path = socket("signed");
+        let listener = listen(&path, false).expect("listen");
+        std::thread::scope(|scope| {
+            let serving = scope.spawn(|| serve_next(&listener, &service));
+            let mut client = UnixStream::connect(&path).expect("connect");
+            let reply: Value =
+                serde_json::from_slice(&read_frame(&mut client).expect("refusal")).expect("json");
+            assert_eq!(reason(&reply), "unauthorized", "{reply}");
+            serving.join().expect("thread").expect("serve");
+        });
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_kernel_names_the_user_and_this_test_program_has_no_team_signature() {
+        let path = socket("identity");
+        let listener = listen(&path, false).expect("listen");
+        let policy = Policy::Signed {
+            team: service::APPLE_TEAM.to_string(),
+            identifiers: vec![base::PRODUCT.identifier.to_string()],
+        };
+        let _client = UnixStream::connect(&path).expect("connect");
+        let (accepted, _) = listener.accept().expect("accept");
+        let peer = peer_identity(&accepted, &policy);
+        use std::os::unix::fs::MetadataExt;
+        let me = fs::metadata(&path).expect("socket").uid();
+        assert_eq!(peer.uid, Some(me));
+        assert_eq!(peer.signer, None);
+        assert!(!peer.remote);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_stale_socket_is_replaced_and_another_file_is_left() {
+        let path = socket("stale");
+        drop(listen(&path, false).expect("first"));
+        assert!(
+            listen(&path, false).is_ok(),
+            "a socket left behind is replaced"
+        );
+        let _ = fs::remove_file(&path);
+        fs::write(&path, b"not a socket").expect("file");
+        assert!(listen(&path, false).is_err());
+        assert_eq!(fs::read(&path).expect("kept"), b"not a socket");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[cfg(feature = "dev")]
+    #[test]
+    fn the_development_service_answers_its_own_user_and_only_simulates_here() {
+        use std::os::unix::fs::MetadataExt;
+        let home = Home::create();
+        let (mut service, _) = service(&home);
+        let path = socket("dev");
+        let listener = listen(&path, false).expect("listen");
+        service.policy = Policy::SameUser {
+            uid: fs::metadata(&path).expect("socket").uid(),
+        };
+        std::thread::scope(|scope| {
+            let serving = scope.spawn(|| serve_next(&listener, &service));
+            let mut client = UnixStream::connect(&path).expect("connect");
+            let welcome = exchange(&mut client, &json!({"type": "hello"}));
+            assert_eq!(welcome["response"]["dev"], true, "{welcome}");
+            let task = exchange(
+                &mut client,
+                &json!({"type": "task", "task": "dns-flush", "simulate": true}),
+            );
+            assert_eq!(
+                task["response"]["output"], "/usr/bin/dscacheutil -flushcache",
+                "{task}"
+            );
+            let other = exchange(
+                &mut client,
+                &json!({"type": "task", "task": "verify-disk", "simulate": true}),
+            );
+            assert_eq!(reason(&other), "out-of-scope");
+            drop(client);
+            serving.join().expect("thread").expect("serve");
+        });
+        let _ = fs::remove_file(&path);
+    }
+
+    #[cfg(not(feature = "dev"))]
+    #[test]
+    fn exchange_is_only_used_by_the_development_test() {
+        let _: fn(&mut UnixStream, &Value) -> Value = exchange;
+    }
+}
+
+#[test]
+fn a_task_outside_the_closed_list_is_refused_and_a_listed_one_is_only_described() {
+    let home = Home::create();
+    let (service, _) = service(&home);
+    let mut session = Session::open(&service, &signed(TEAM, APP)).expect("session");
+    for task in ["verify-disk", "quicklook-cache", "/bin/rm", ""] {
+        let reply = ask(
+            &mut session,
+            1,
+            &json!({"type": "task", "task": task, "simulate": true}),
+        );
+        assert_eq!(reason(&reply), "out-of-scope", "{task}");
+    }
+    let reply = ask(
+        &mut session,
+        2,
+        &json!({"type": "task", "task": "dns-flush", "simulate": true}),
+    );
+    if cfg!(target_os = "macos") {
+        assert_eq!(
+            reply["response"]["output"],
+            "/usr/bin/dscacheutil -flushcache"
+        );
+    } else {
+        assert_eq!(reason(&reply), "out-of-scope", "{reply}");
+    }
+    let with_arguments = serde_json::to_vec(&json!({"v": 1, "id": 3, "request":
+        {"type": "task", "task": "dns-flush", "simulate": true, "args": ["-x"]}}))
+    .expect("json");
+    let reply =
+        serde_json::to_value(session.handle(&with_arguments, SystemTime::now())).expect("reply");
+    assert_eq!(reason(&reply), "malformed");
+}
+
+#[test]
+fn the_scheduled_scan_saves_a_report_and_removes_nothing() {
+    let home = Home::create();
+    let (service, found) = service(&home);
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_arkwren-service"));
+    command.arg("scan").env_clear().env("HOME", &home.root);
+    if cfg!(windows) {
+        command
+            .env("USERPROFILE", &home.root)
+            .env("LOCALAPPDATA", home.root.join("AppData").join("Local"))
+            .env("APPDATA", home.root.join("AppData").join("Roaming"));
+    }
+    let output = command.output().expect("run");
+    assert!(output.status.success(), "{output:?}");
+    let report = base::load_scheduled_report(&service.places)
+        .expect("readable")
+        .expect("saved");
+    assert!(report.at <= SystemTime::now());
+    assert!(found.is_file(), "a scheduled scan never acts");
+
+    let unknown = std::process::Command::new(env!("CARGO_BIN_EXE_arkwren-service"))
+        .arg("delete")
+        .output()
+        .expect("run");
+    assert!(!unknown.status.success());
 }

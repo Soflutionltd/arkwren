@@ -22,6 +22,7 @@ use crate::text::Lang;
 mod intel;
 mod maintenance;
 mod security;
+mod service_link;
 mod status;
 mod uninstall;
 
@@ -100,6 +101,7 @@ pub fn command_name(command: &Request) -> &'static str {
         Request::Status(_) => "status",
         Request::Maintenance { .. } => "maintenance",
         Request::Uninstall { .. } => "uninstall",
+        Request::Service { .. } => "service",
         Request::Completions { .. } => "completions",
         Request::Config { .. } => "config",
     }
@@ -123,6 +125,7 @@ pub fn run(command: &Request, context: &Context, json: bool) -> u8 {
         Request::Security { action } => security::security(context, action, json),
         Request::Status(args) => status::status(context, args, json),
         Request::Maintenance { action } => maintenance::maintenance(context, action, json),
+        Request::Service { .. } => service_link::status(context),
         Request::Uninstall { apply, yes } => uninstall::uninstall(context, *apply, *yes, json),
         Request::Completions { shell } => completions(context, *shell),
         Request::Config { action } => config(context, action),

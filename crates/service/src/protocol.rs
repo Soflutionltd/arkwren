@@ -45,6 +45,11 @@ pub enum Request {
     },
     /// The result of the last scheduled scan.
     Report,
+    /// Runs one task of the service's own closed list.
+    Task {
+        task: String,
+        simulate: bool,
+    },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -111,6 +116,11 @@ pub enum Response {
         at: Option<u64>,
         items: u64,
         bytes: u64,
+    },
+    TaskDone {
+        simulated: bool,
+        /// What would run (simulation) or what the program printed.
+        output: String,
     },
     Refused {
         reason: Refusal,

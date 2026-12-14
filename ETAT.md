@@ -714,6 +714,33 @@ achats, actions irréversibles.
 - Choix fait seul : la liste des règles du service est son périmètre entier (pas de liste noire). Quelles règles
   y entrent se décide en 6.2, avec les opérations qui demandent vraiment des droits élevés.
 
+## Étape 6, sous-étape 6.2, partie Mac (2026-12-14)
+
+- Programme `arkwren-service` : `serve` (écoute) et `scan` (scan planifié qui signale, sauve
+  `scheduled-report.json`, ne change rien).
+- Écoute sur socket Unix (`transport.rs`) : socket ancien remplacé, autre fichier laissé, client muet 30 s écarté.
+- Identité du client sur macOS (`macos.rs`) : utilisateur et jeton d'audit donnés par le noyau (crate `nix`),
+  signature vérifiée par le système sur le programme que le jeton désigne (crate `security-framework`), exigence
+  « chaîne Apple, équipe TB8CC687M3, identifiant com.soflution.arkwren ». Jamais le numéro de processus.
+  Aucun `unsafe` ajouté : les deux crates offrent des fonctions sûres.
+- Testé sur un vrai socket : le programme de test, non signé par l'équipe, est refusé par le contrôle du
+  système ; l'utilisateur lu auprès du noyau est le bon. Bout en bout essayé à la main en mode développement
+  dans un dossier personnel simulé (service absent puis présent).
+- Ligne de commande : `service status`, et `maintenance run dns-flush` sur macOS passe par le service. Service
+  absent : mode réduit expliqué, code 3.
+- Choix faits seul :
+  1. Aucune règle de nettoyage ne demande les droits administrateur aujourd'hui : la liste de règles du service
+     publié est vide, et il lance une liste fermée de tâches (`dns-flush` seulement).
+  2. Vidage DNS sur macOS : `dscacheutil -flushcache` seul (manuel d'Apple). Le signal HUP à mDNSResponder,
+     souvent cité, n'est pas dans son manuel : non utilisé.
+  3. Le scan planifié tourne au nom de la personne (il lit son dossier personnel), pas dans le daemon root.
+- **Non fait** : l'inscription auprès de macOS (`SMAppService`) demande un paquet d'application signé : elle se
+  fera avec l'interface (étape 7) et la signature (étape 8). Windows (canal nommé, service système, signature)
+  et Linux (`SO_PEERCRED`, polkit, systemd) : non écrits, en attente de la vérification en ligne ; sur ces
+  systèmes `serve` refuse tout client (Linux) ou refuse de démarrer (Windows).
+- **Jamais testé, à ne pas supposer** : un client réellement signé par l'équipe accepté par le service publié ;
+  le service lancé en root par launchd ; le vidage DNS réel (seule la simulation a tourné).
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
