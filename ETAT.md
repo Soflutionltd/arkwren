@@ -496,6 +496,13 @@ achats, actions irréversibles.
   Windows : clés Run, services et abonnements WMI (lecture du registre à ajouter dans `platform`). Commande
   `arkwren security` à brancher avec le scan.
 
+## Étape 5, sous-étape 5.7 : comportement (2026-12-14)
+
+- `security::assess` : indices pondérés par élément de démarrage (signature cassée 3, bibliothèques injectées 3,
+  non signé 2, dossier temporaire ou Téléchargements 2, ad hoc 1, chemin caché 1, programme absent 1, nouveau 1).
+  Signalé à partir de 3, avec toutes ses raisons, le plus fort en premier. Ne déplace, ne désactive et ne met
+  jamais rien en quarantaine. Les extensions de navigateur aux permissions excessives s'ajouteront avec la 5.9.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

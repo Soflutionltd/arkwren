@@ -1,11 +1,13 @@
 //! Malware detection: the YARA-X engine and the rules it runs.
 
 mod archives;
+mod behaviour;
 mod cache;
 mod engine;
 mod pack;
 
 pub use archives::{ArchiveLimits, Inside, Kind, Unread, kind_of, scan_archive};
+pub use behaviour::{Clue, REPORT_FROM, Suspicion, assess};
 pub use cache::{Checked, KnownGood, scan_with_cache, sha256_of};
 
 pub use engine::{Detection, Engine, NotScanned, RuleSource, ScanLimits, Verdict, scan_files};
