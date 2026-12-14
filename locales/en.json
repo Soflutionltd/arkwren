@@ -1866,5 +1866,9 @@
   "win32.system.9": {
     "description": "Imported, not verified. Nothing is preselected.",
     "name": "Internet Cache"
+  },
+  "darwin.app.mail-downloads": {
+    "name": "Mail attachments opened",
+    "description": "Copies of attachments opened from Mail, untouched for 30 days. The attachments stay in their messages."
   }
 }

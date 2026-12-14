@@ -76,7 +76,13 @@ mod tests {
             assert!(!rule.preselected, "{}", rule.id);
             assert_eq!(rule.evidence.status, "candidate");
             assert!(rule.evidence.references.is_empty(), "{}", rule.id);
-            assert_eq!(rule.origin, "kudu");
+            // Imported from Kudu at a pinned commit, or written for this
+            // project with nothing to pin.
+            match rule.origin.as_str() {
+                "kudu" => assert!(rule.origin_commit.is_some(), "{}", rule.id),
+                "arkwren" => assert!(rule.origin_commit.is_none(), "{}", rule.id),
+                other => panic!("{}: unknown origin {other}", rule.id),
+            }
         }
     }
 }

@@ -1866,5 +1866,9 @@
   "win32.system.9": {
     "description": "Importée, non vérifiée. Rien n'est présélectionné.",
     "name": "Internet Cache"
+  },
+  "darwin.app.mail-downloads": {
+    "name": "Pièces jointes ouvertes dans Mail",
+    "description": "Copies des pièces jointes ouvertes depuis Mail, inchangées depuis 30 jours. Les pièces jointes restent dans leurs messages."
   }
 }

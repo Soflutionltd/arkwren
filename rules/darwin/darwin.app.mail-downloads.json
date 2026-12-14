@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "schemaVersion": 1,
+  "id": "darwin.app.mail-downloads",
+  "revision": 1,
+  "platform": "darwin",
+  "category": "app",
+  "risk": "recoverable",
+  "preselected": false,
+  "restorable": true,
+  "roots": [
+    "${LIBRARY}/Containers/com.apple.mail/Data/Library/Mail Downloads"
+  ],
+  "match": {
+    "kind": "children",
+    "minAgeDays": 30
+  },
+  "action": {
+    "kind": "trash"
+  },
+  "evidence": {
+    "status": "candidate",
+    "rationale": "Copies Mail saves when an attachment is opened from a message; the attachment stays in the message. A copy edited in place here would be lost, so it is never preselected and only copies untouched for 30 days are listed",
+    "references": []
+  },
+  "origin": "arkwren",
+  "requiresClosed": [
+    "Mail"
+  ]
+}

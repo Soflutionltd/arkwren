@@ -1509,6 +1509,22 @@
       "rules": [
         "win32.gaming.xbox"
       ]
+    },
+    {
+      "app": "Apple Mail",
+      "processes": {
+        "darwin": [
+          "Mail"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://apple.stackexchange.com/questions/475802/mail-app-keeps-quitting-on-its-own-with-no-crash-report-how-do-i-figure-out-why"
+        ]
+      },
+      "rules": [
+        "darwin.app.mail-downloads"
+      ]
     }
   ]
 }
