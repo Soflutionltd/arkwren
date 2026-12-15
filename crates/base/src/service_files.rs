@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::internal_files;
 use crate::settings::Places;
-use crate::{EnvMap, bundled_rules, scan_rules};
+use crate::{EnvMap, bundled_rules, scan_rules_until};
 
 /// What a scheduled scan found. It never acts on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,8 +46,12 @@ pub fn analyse_and_report(
     places: &Places,
     now: SystemTime,
 ) -> Result<ScheduledReport, String> {
+    analyse_until(env,places,now,&||false)
+}
+
+pub fn analyse_until(env: &EnvMap, places: &Places, now: SystemTime, cancelled:&dyn Fn()->bool) -> Result<ScheduledReport, String> {
     let rules = bundled_rules()?;
-    let plan = scan_rules(&rules, env, &places.exclusions_file, now)
+    let plan = scan_rules_until(&rules, env, &places.exclusions_file, now,cancelled)
         .map_err(|error| format!("{error:?}"))?;
     let report = ScheduledReport {
         at: now,
@@ -60,6 +64,7 @@ pub fn analyse_and_report(
         threats: None,
         scanned: 0,
     };
+    if cancelled(){return Err("analysis cancelled".into());}
     save_scheduled_report(places, &report)?;
     Ok(report)
 }

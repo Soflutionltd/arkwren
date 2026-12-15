@@ -1,4 +1,4 @@
-//! The settings screen: how often the scan runs on its own.
+//! Persistent desktop and scheduled scan settings.
 
 use std::path::PathBuf;
 
@@ -15,7 +15,11 @@ pub struct Settings {
     /// could not be read.
     places: Option<(PathBuf, PathBuf)>,
     schedule: Schedule,
-    changing: bool,
+    pub(crate) changing: bool,
+    #[cfg(target_os="macos")]
+    pub(crate) desktop:base::desktop::Preferences,
+    #[cfg(target_os="macos")]
+    pub(crate) notice:Option<&'static str>,
     failure: Option<String>,
 }
 
@@ -31,6 +35,10 @@ impl Settings {
                 .as_ref()
                 .map_or(Schedule::Off, |session| session.schedule),
             changing: false,
+            #[cfg(target_os="macos")]
+            desktop:session.as_ref().map(|s|s.settings.desktop).unwrap_or_default(),
+            #[cfg(target_os="macos")]
+            notice:None,
             failure: session.as_ref().err().cloned(),
         }
     }
@@ -135,7 +143,7 @@ impl Render for Settings {
                     .child(say("schedule-failure", lang.schedule_failed(failure))),
             );
         }
-        div()
+        let column=div()
             .flex()
             .flex_col()
             .gap_5()
@@ -149,6 +157,54 @@ impl Render for Settings {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(say("settings-title", lang.settings())),
             )
-            .child(card)
+            ;
+        #[cfg(target_os="macos")]
+        let column=column.child(self.desktop_settings(colors,cx));
+        column.child(card)
+    }
+}
+
+#[cfg(target_os="macos")]
+impl Settings {
+    fn set_desktop(&mut self, next:base::desktop::Preferences, cx:&mut Context<Self>){
+        let Some((file,_))=self.places.clone() else {return};
+        if self.changing{return}
+        self.changing=true;
+        cx.notify();
+        cx.spawn(async move|this,cx|{
+            let result=cx.background_executor().spawn(async move{base::desktop::save(&file,next)}).await;
+            let _=this.update(cx,|view,cx|{
+                view.changing=false;
+                if result.is_ok(){view.desktop=next;view.notice=None;}else{view.notice=Some(view.look.lang.desktop_error())}
+                cx.notify();
+            });
+        }).detach();
+    }
+
+    fn toggle(&self,label:&'static str,on:bool,next:base::desktop::Preferences,colors:crate::theme::Palette,cx:&mut Context<Self>)->impl IntoElement{
+        let button=div().id(label).role(Role::CheckBox).aria_label(label)
+            .aria_toggled(if on {gpui::Toggled::True}else{gpui::Toggled::False})
+            .flex().items_center().justify_between().text_size(px(13.)).gap_4().py_1()
+            .child(say("preference",label))
+            .child(div().w(px(38.)).h(px(22.)).flex().items_center().px(px(3.)).rounded_full()
+                .when(on,|d|d.justify_end()).bg(if on{colors.accent}else{colors.faint})
+                .child(div().size(px(16.)).rounded_full().bg(colors.window)));
+        if self.changing||self.places.is_none(){button.opacity(0.65)}
+        else{button.focusable().tab_stop(true).cursor_pointer().on_click(cx.listener(move|view,_,_,cx|view.set_desktop(next,cx)))}
+    }
+    fn desktop_settings(&self,colors:crate::theme::Palette,cx:&mut Context<Self>)->gpui::Div {
+        use base::desktop::Preferences;
+        let l=self.look.lang;
+        let p=self.desktop;
+        let mut card=div().flex().flex_col().gap_2().p_5().rounded_lg().bg(colors.card)
+            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(15.)).child(say("desktop-title",l.desktop_title())))
+            .child(self.toggle(l.stay_menu(),p.stay_in_menu,Preferences{stay_in_menu:!p.stay_in_menu,..p},colors,cx));
+        if p.stay_in_menu{
+            card=card.child(div().text_size(px(12.)).text_color(colors.quiet).child(say("stay-hint",l.stay_hint())))
+                .child(self.toggle(l.hide_dock(),p.hide_dock,Preferences{hide_dock:!p.hide_dock,..p},colors,cx));
+        }
+        card=card.child(self.toggle(l.menu_stats(),p.show_stats,Preferences{show_stats:!p.show_stats,..p},colors,cx));
+        if let Some(error)=self.notice{card=card.child(div().text_size(px(13.)).text_color(colors.bad).child(say("menu-error",error)))}
+        card
     }
 }

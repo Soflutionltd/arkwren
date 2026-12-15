@@ -24,6 +24,7 @@ pub struct Cleaning {
     look: Look,
     session: Option<CleanSession>,
     step: Step,
+    pub(crate) stop:Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Held between the analysis and the run; the run acts on it alone.
     plan: Option<base::Plan>,
     rows: Vec<CleanRow>,
@@ -45,6 +46,7 @@ impl Cleaning {
                     home: session.home.to_str()?.to_string(),
                 })
             }),
+            stop:None,
             step: match session {
                 Ok(_) => Step::Empty,
                 Err(error) => Step::Failed(error.clone()),
@@ -56,6 +58,9 @@ impl Cleaning {
         }
     }
 
+    pub(crate) fn busy(&self)->bool { matches!(self.step,Step::Busy) }
+    #[cfg(target_os="macos")]
+    pub(crate) fn pending(&self)->bool{ self.busy()||self.previewed.is_some()||self.rows.iter().any(|r|r.selected) }
     fn selection(&self) -> Vec<String> {
         self.rows
             .iter()
@@ -72,6 +77,8 @@ impl Cleaning {
             return;
         }
         self.step = Step::Busy;
+        let stop=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.stop=Some(stop.clone());
         self.plan = None;
         self.rows.clear();
         self.previewed = None;
@@ -80,10 +87,11 @@ impl Cleaning {
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
-                .spawn(async move { model::cleaning_scan(&session.env, &session.places, language) })
+                .spawn(async move { model::cleaning_scan(&session.env, &session.places, language,&stop) })
                 .await;
             // The window may be gone by the time the analysis ends.
             let _ = this.update(cx, |cleaning, cx| {
+                if cleaning.stop.take().is_some_and(|s|s.load(std::sync::atomic::Ordering::Acquire)){ cleaning.step=Step::Empty;cx.notify();return; }
                 match found {
                     Ok((plan, rows)) => {
                         cleaning.plan = Some(plan);

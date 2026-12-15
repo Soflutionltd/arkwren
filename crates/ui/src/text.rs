@@ -1,6 +1,7 @@
 //! Every sentence the interface shows, in English and French.
 
 mod applications;
+mod desktop;
 mod security;
 
 use base::HealthReason;

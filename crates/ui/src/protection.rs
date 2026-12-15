@@ -62,7 +62,20 @@ pub struct Security {
     notice: Option<&'static str>,
 }
 
+pub(crate) struct StopRequest;
+impl gpui::EventEmitter<StopRequest> for Security {}
 impl Security {
+    pub(crate) fn scanning(&self)->bool { self.running.is_some() }
+    pub(crate) fn busy(&self)->bool { self.busy }
+    pub(crate) fn stop(&self){ if let Some(job)=&self.running {job.stop.store(true,Ordering::Release);} }
+    #[cfg(target_os="macos")]
+    pub(crate) fn pending(&self)->bool {self.busy || self.confirmation.is_some() || !self.selected.is_empty() || self.scan.as_ref().is_some_and(|s|!s.flagged.is_empty())}
+    #[cfg(target_os="macos")]
+    pub(crate) fn quick(&mut self,cx:&mut Context<Self>) {
+        if self.pending() || self.session.is_err(){return}
+        self.open(Tab::Scan,cx);
+        self.start(None,cx);
+    }
     pub fn new(
         look: Look,
         session: &Result<model::Session, String>,
@@ -426,12 +439,7 @@ impl Security {
                 .child(div().flex_1().child(say("scanning", lang.analysing())))
                 .child(
                     Self::button(colors, "stop", lang.stop_scan(), false).on_click(cx.listener(
-                        |view, _, _, cx| {
-                            if let Some(job) = &view.running {
-                                job.stop.store(true, Ordering::Relaxed);
-                            }
-                            cx.notify();
-                        },
+                        |_, _, _, cx| cx.emit(StopRequest),
                     )),
                 ),
         );

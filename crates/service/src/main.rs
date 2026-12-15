@@ -3,6 +3,7 @@
 //! find for the person running it, saves that report, and changes nothing.
 
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::process::ExitCode;
 use std::time::SystemTime;
 
@@ -33,7 +34,7 @@ fn setup() -> Result<Setup, String> {
 }
 
 /// Every file under `folder`, without following links.
-fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+fn files_under(folder: &std::path::Path,stop:&AtomicBool) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(next) = pending.pop() {
@@ -42,6 +43,7 @@ fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
             continue;
         };
         for entry in entries.flatten() {
+            if stop.load(Ordering::Acquire) { return Vec::new(); }
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => pending.push(entry.path()),
                 Ok(kind) if kind.is_file() => files.push(entry.path()),
@@ -59,16 +61,39 @@ fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
 /// skipped and the report says so.
 fn scan() -> Result<(), String> {
     let setup = setup()?;
-    let mut report = base::analyse_and_report(&setup.env, &setup.places, SystemTime::now())?;
+    let Some(_gate) = base::desktop::acquire(&setup.places).map_err(|e|e.to_string())? else { return Ok(()) };
+    let paused = ||base::desktop::paused(&setup.places);
+    if paused().map_err(|e|e.to_string())? { return Ok(()) }
+    let stop = AtomicBool::new(false);
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope|{
+        scope.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                if !matches!(paused(),Ok(false)) {
+                    stop.store(true,Ordering::Release);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+        });
+        let result=run_scan(&setup,&stop);
+        done.store(true,Ordering::Release);
+        if stop.load(Ordering::Acquire) {Ok(())}else{result}
+    })
+}
+
+fn run_scan(setup:&Setup,stop:&AtomicBool)->Result<(),String>{
+    let mut report = base::analyse_until(&setup.env, &setup.places, SystemTime::now(), &||stop.load(Ordering::Acquire))?;
     if let Some((_, engine)) =
         security::load_pack(&setup.places.rule_packs, &security::PACK_PUBLIC_KEY)?
     {
         let home = std::path::Path::new(&setup.home);
-        let mut files = files_under(&home.join("Downloads"));
-        files.extend(files_under(&home.join("Desktop")));
-        let never = std::sync::atomic::AtomicBool::new(false);
+        let mut files = files_under(&home.join("Downloads"),stop);
+        files.extend(files_under(&home.join("Desktop"),stop));
+        if stop.load(Ordering::Acquire) { return Ok(()) }
         let results =
-            security::scan_files(&engine, &files, security::ScanLimits::default(), &never);
+            security::scan_files(&engine, &files, security::ScanLimits::default(), stop);
+        if stop.load(Ordering::Acquire) { return Ok(()) }
         let threats = results
             .iter()
             .filter(|(_, verdict)| matches!(verdict, security::Verdict::Detected(_)))

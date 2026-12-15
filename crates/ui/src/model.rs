@@ -116,8 +116,8 @@ pub fn last_analysis(places: &Places) -> Result<Option<ScheduledReport>, String>
 
 /// Asks the engine for an analysis: it counts, saves the result as the
 /// last analysis, and removes nothing.
-pub fn analyse(env: &EnvMap, places: &Places) -> Result<ScheduledReport, String> {
-    base::analyse_and_report(env, places, SystemTime::now())
+pub fn analyse(env: &EnvMap, places: &Places, stop:&std::sync::atomic::AtomicBool) -> Result<ScheduledReport, String> {
+    base::analyse_until(env,places,SystemTime::now(),&||stop.load(std::sync::atomic::Ordering::Acquire))
 }
 
 /// One line of the cleaning screen: everything one rule found.
@@ -142,10 +142,11 @@ pub fn cleaning_scan(
     env: &EnvMap,
     places: &Places,
     language: &str,
+    stop:&std::sync::atomic::AtomicBool,
 ) -> Result<(base::Plan, Vec<CleanRow>), String> {
     let rules = base::bundled_rules()?;
     let labels = base::rule_labels(language)?;
-    let plan = base::scan_rules(&rules, env, &places.exclusions_file, SystemTime::now())
+    let plan = base::scan_rules_until(&rules, env, &places.exclusions_file, SystemTime::now(),&||stop.load(std::sync::atomic::Ordering::Acquire))
         .map_err(|error| format!("{error:?}"))?;
     let mut rows: Vec<CleanRow> = Vec::new();
     for candidate in plan.candidates() {

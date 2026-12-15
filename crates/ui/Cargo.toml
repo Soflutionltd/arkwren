@@ -17,5 +17,10 @@ security = { path = "../security" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+platform = { path = "../platform" }
+tray-icon = { version = "=0.27.0", default-features = false }
+resvg = { version = "=0.49.0", default-features = false }
+
 [lints]
 workspace = true

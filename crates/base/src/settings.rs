@@ -199,6 +199,8 @@ pub struct Settings {
     /// Absent from a settings file written before it existed: off.
     #[serde(default)]
     pub scan_schedule: Schedule,
+    #[serde(default)]
+    pub desktop: crate::desktop::Preferences,
 }
 
 pub const SETTINGS_VERSION: u32 = 1;
@@ -213,6 +215,7 @@ impl Default for Settings {
             system_trash: true,
             retention_days: 30,
             scan_schedule: Schedule::Off,
+            desktop: crate::desktop::Preferences::default(),
         }
     }
 }
