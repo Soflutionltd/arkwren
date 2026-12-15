@@ -24,7 +24,7 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 
 ## Ce qui reste à faire, dans cet ordre
 
-1. Faire valider l'écran **Sécurité** avant de passer au suivant.
+1. Faire valider l'écran **Sécurité** et son alerte personnalisée en clair et en sombre.
 2. Écran **Applications** : apps installées avec leur taille, désinstallation avec restes, après aperçu.
 3. Écran **Fichiers** : gros fichiers, doublons (le moteur le fait), même schéma aperçu puis confirmation.
 4. Écran **Performance** : tâches d'entretien proposées par le moteur (`run_admin_maintenance`, entretien utilisateur).

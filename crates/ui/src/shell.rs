@@ -54,12 +54,19 @@ impl Shell {
         let look = Look { lang, dark };
         cx.observe_window_appearance(window, |_, _, cx| cx.notify())
             .detach();
+        let security = cx.new(|cx| Security::new(look, &session, cx));
+        cx.observe(&security, |shell, _, cx| {
+            if shell.screen == Screen::Security {
+                cx.notify();
+            }
+        })
+        .detach();
         Self {
             look,
             screen: Screen::Home,
             home: cx.new(|cx| Home::new(look, &session, cx)),
             cleaning: cx.new(|_| Cleaning::new(look, &session)),
-            security: cx.new(|cx| Security::new(look, &session, cx)),
+            security,
             settings: cx.new(|_| Settings::new(look, &session)),
         }
     }
@@ -173,31 +180,34 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.look.colors(window);
-        div()
+        let root = div()
             .id("window")
             .role(Role::Application)
             .aria_label(base::PRODUCT.name)
             .flex()
             .size_full()
             .bg(colors.window)
-            .text_color(colors.text)
-            .child(self.sidebar(colors, cx))
-            .child(
-                div()
-                    .id("screen")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .overflow_y_scroll()
-                    .pt(px(44.))
-                    .px(px(32.))
-                    .pb(px(28.))
-                    .child(match self.screen {
-                        Screen::Home => self.home.clone().into_any_element(),
-                        Screen::Cleaning => self.cleaning.clone().into_any_element(),
-                        Screen::Security => self.security.clone().into_any_element(),
-                        Screen::Settings => self.settings.clone().into_any_element(),
-                    }),
-            )
+            .text_color(colors.text);
+        // Keep sidebar buttons out of the keyboard and accessibility trees during a decision.
+        if self.screen == Screen::Security && self.security.read(cx).showing_dialog() {
+            return root.child(self.security.clone());
+        }
+        root.child(self.sidebar(colors, cx)).child(
+            div()
+                .id("screen")
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .overflow_y_scroll()
+                .pt(px(44.))
+                .px(px(32.))
+                .pb(px(28.))
+                .child(match self.screen {
+                    Screen::Home => self.home.clone().into_any_element(),
+                    Screen::Cleaning => self.cleaning.clone().into_any_element(),
+                    Screen::Security => self.security.clone().into_any_element(),
+                    Screen::Settings => self.settings.clone().into_any_element(),
+                }),
+        )
     }
 }

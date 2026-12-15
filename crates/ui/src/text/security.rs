@@ -10,6 +10,24 @@ macro_rules! labels {
 
 impl Lang {
     labels! {
+        protection_label: "Antivirus", "Antivirus";
+        close_alert: "Close", "Fermer";
+        use_dark: "Use dark appearance", "Passer en mode sombre";
+        use_light: "Use light appearance", "Passer en mode clair";
+        alert_one: "One suspicious file found", "Un fichier suspect détecté";
+        alert_many: "Suspicious files found", "Fichiers suspects détectés";
+        alert_hint: "A rule matched this file. It hasn’t been moved.", "Une règle a signalé ce fichier. Il n’a pas été déplacé.";
+        review_many: "Review files", "Examiner les fichiers";
+        review_single: "Show preview", "Voir l’aperçu";
+        see_scan: "See results", "Voir les résultats";
+        finish_alert: "Done", "Terminer";
+        sealed_one: "File quarantined", "Fichier mis en quarantaine";
+        sealed_many: "Files quarantined", "Fichiers mis en quarantaine";
+        sealed_single_hint: "You can restore this encrypted file from Quarantine.", "Vous pouvez restaurer ce fichier chiffré depuis la quarantaine.";
+        seal_single_hint: "Arkwren will move this file into encrypted quarantine. You can restore it later.", "Arkwren isolera ce fichier dans un espace chiffré. Vous pourrez le restaurer depuis la quarantaine.";
+        sealed_hint: "The encrypted files can be restored from Quarantine.", "Vous pouvez restaurer les fichiers chiffrés depuis la quarantaine.";
+        check_outcome: "Check the results", "Vérifiez les résultats";
+        partial_hint: "Check the status of each file before trying again.", "Consultez le résultat de chaque fichier avant de réessayer.";
         scan_tab: "Malware scan", "Analyse antimalware";
         held_tab: "Quarantine", "Quarantaine";
         startup_tab: "Startup", "Démarrage";
@@ -28,7 +46,7 @@ impl Lang {
         inaccessible: "Not eligible for quarantine. The file is protected, excluded, too large or has changed.", "Quarantaine indisponible. Le fichier est protégé, exclu, trop volumineux ou a changé.";
         cancel_action: "Cancel", "Annuler";
         seal: "Move to quarantine", "Mettre en quarantaine";
-        confirm_seal: "Review your selection", "Vérifiez votre sélection";
+        confirm_seal: "Confirm quarantine", "Confirmer la mise en quarantaine";
         seal_hint: "The originals below will move to encrypted quarantine. You can restore them with this account’s key.", "Les originaux ci-dessous seront placés en quarantaine chiffrée. Vous pourrez les restaurer avec la clé de ce compte.";
         held_empty: "No files in quarantine.", "Aucun fichier en quarantaine.";
         held_hint: "Isolated files are encrypted. Restore a file only if you trust it.", "Les fichiers isolés sont chiffrés. Ne restaurez un fichier que si vous lui faites confiance.";

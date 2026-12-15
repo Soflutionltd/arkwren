@@ -1,4 +1,6 @@
 //! Security is a view over the same local engines as the command line.
+mod dialog;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{
@@ -28,6 +30,8 @@ enum Tab {
 }
 
 enum Confirmation {
+    Flagged,
+    Finished,
     Seal(Preview),
     Restore(ReceiptEntry),
 }
@@ -53,6 +57,7 @@ pub struct Security {
     confirmation: Option<Confirmation>,
     cancel: FocusHandle,
     focus_cancel: bool,
+    dialog_dark: Option<bool>,
     error: Option<Error>,
     notice: Option<&'static str>,
 }
@@ -81,6 +86,7 @@ impl Security {
             confirmation: None,
             cancel: cx.focus_handle().tab_stop(true),
             focus_cancel: false,
+            dialog_dark: None,
             error: None,
             notice: None,
         }
@@ -211,7 +217,13 @@ impl Security {
                     }
                 })
             },
-            |view, scan| view.scan = Some(scan),
+            |view, scan| {
+                if !scan.flagged.is_empty() {
+                    view.confirmation = Some(Confirmation::Flagged);
+                    view.focus_cancel = true;
+                }
+                view.scan = Some(scan);
+            },
         );
     }
 
@@ -250,6 +262,8 @@ impl Security {
                     move |s| s.quarantine(scan, preview, &base::SystemKeychain),
                     |view, report| {
                         view.outcome = report.entries;
+                        view.confirmation = Some(Confirmation::Finished);
+                        view.focus_cancel = true;
                     },
                 );
             }
@@ -270,7 +284,7 @@ impl Security {
                     },
                 );
             }
-            None => {}
+            Some(Confirmation::Flagged | Confirmation::Finished) | None => {}
         }
     }
 
@@ -648,7 +662,7 @@ impl Security {
         for index in self.range(rows.len()) {
             let entry = &rows[index];
             let mut detail = format!("{} · {}", lang.size(entry.bytes), entry.rule);
-            if !restore && self.confirmation.is_none() {
+            if !restore && matches!(self.confirmation, None | Some(Confirmation::Finished)) {
                 let result = match entry.result.as_str() {
                     "moved" => lang.moved_to_vault().to_owned(),
                     "aborted" => lang.check_move().to_owned(),
@@ -699,52 +713,6 @@ impl Security {
             panel = panel.child(row);
         }
         panel
-    }
-
-    fn confirmation(&self, action: &Confirmation, colors: Palette, cx: &mut Context<Self>) -> Div {
-        let lang = self.look.lang;
-        let (heading, hint, rows, accept) = match action {
-            Confirmation::Seal(preview) => (
-                lang.confirm_seal(),
-                lang.seal_hint(),
-                preview.entries(),
-                lang.seal(),
-            ),
-            Confirmation::Restore(entry) => (
-                lang.confirm_restore(),
-                lang.restore_hint(),
-                std::slice::from_ref(entry),
-                lang.restore_file(),
-            ),
-        };
-        let total = lang.size(rows.iter().map(|entry| entry.bytes).sum());
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(17.))
-                    .child(say("review-title", heading)),
-            )
-            .child(say("review-hint", hint))
-            .child(say("review-size", lang.chosen(&total, rows.len())))
-            .child(self.receipts(rows, false, colors, cx))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        Self::button(colors, "cancel-security", lang.cancel_action(), false)
-                            .track_focus(&self.cancel)
-                            .on_click(cx.listener(|view, _, _, cx| view.cancel(cx))),
-                    )
-                    .child(
-                        Self::button(colors, "confirm-security", accept, true)
-                            .on_click(cx.listener(|view, _, _, cx| view.confirm(cx))),
-                    ),
-            )
     }
 
     fn startup(&self, colors: Palette, cx: &mut Context<Self>) -> Div {
@@ -822,7 +790,7 @@ impl Render for Security {
         let colors = self.look.colors(window);
         let lang = self.look.lang;
         let title = lang.sections()[5];
-        let mut screen = div()
+        let screen = div()
             .flex()
             .flex_col()
             .gap_4()
@@ -835,29 +803,29 @@ impl Render for Security {
                     _ => return,
                 }
                 cx.stop_propagation();
-            }))
-            .child(
-                div()
-                    .id("security-heading")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .aria_label(title)
-                    .text_size(px(22.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(say("security-title", title)),
-            );
-        if self.session.is_err() {
-            return screen.child(say("security-settings", lang.settings_error()));
-        }
-        if self.busy {
-            return screen.child(self.progress(colors, cx));
-        }
+            }));
         if let Some(action) = &self.confirmation {
             if self.focus_cancel {
                 self.cancel.focus(window, cx);
                 self.focus_cancel = false;
             }
-            return screen.child(self.confirmation(action, colors, cx));
+            return screen.size_full().child(self.dialog(action, window, cx));
+        }
+        let mut screen = screen.child(
+            div()
+                .id("security-heading")
+                .role(Role::Heading)
+                .aria_level(1)
+                .aria_label(title)
+                .text_size(px(22.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(say("security-title", title)),
+        );
+        if self.session.is_err() {
+            return screen.child(say("security-settings", lang.settings_error()));
+        }
+        if self.busy {
+            return screen.child(self.progress(colors, cx));
         }
         screen = screen.child(self.tabs(colors, cx));
         if let Some(message) = self.notice {

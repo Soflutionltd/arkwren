@@ -819,6 +819,18 @@ achats, actions irréversibles.
 - Formatage, trois contrôles Clippy, cinq contrôles `xtask`, Svelte et TypeScript passent. `cargo deny`
   passe avec 61 alertes de versions multiples et 2 licences autorisées inutilisées. Aucun ajout externe.
 
+### Alerte Arkwren (2026-12-15), À VALIDER PAR ANTOINE
+
+- La fin d'une analyse manuelle avec détection affiche un dialogue dans la fenêtre de Sécurité.
+  Le bandeau reprend l'oiseau dans le bouclier, le nom du produit et un bouton clair ou sombre.
+  Aucun changement des alertes de macOS ni du service de fond.
+- Pour un fichier éligible, « Voir l’aperçu » lance la simulation du moteur. Pour plusieurs alertes,
+  « Examiner les fichiers » renvoie à la sélection manuelle. Fermer le dialogue ne déplace rien.
+  La confirmation et la restauration donnent le focus à Annuler. Le succès exige des reçus de déplacement.
+- Essai macOS dans un dossier temporaire avec une règle de test, un fichier inoffensif et une clé en
+  mémoire. Vérifications en français des deux apparences, d'Échap, d'Entrée sur Annuler, de la mise en
+  quarantaine et de la restauration à l'identique. Textes français et anglais relus.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
