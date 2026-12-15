@@ -1,6 +1,6 @@
 # Prompt de reprise du projet Arkwren
 
-Tu reprends le projet Arkwren, dans ce dossier (dépôt privé GitHub `Soflutionltd/arkwren`, branche `wip/squelette`).
+Tu reprends le projet Arkwren, dans ce dossier (dépôt GitHub `Soflutionltd/arkwren`, branche `wip/squelette`).
 C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface en gpui 0.3.0.
 
 ## À lire d'abord, dans cet ordre
@@ -21,8 +21,8 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 - Sur Mac, la barre de menus garde l'app active à la fermeture de la fenêtre. « Quitter » suspend
   les analyses planifiées jusqu'à la prochaine ouverture. L'arrêt d'une analyse demande confirmation.
 - La préparation des mises à jour signées depuis GitHub est décrite dans `docs/mises-a-jour.md`.
-  Le dépôt reste privé et le canal de diffusion n'est pas activé. Lire `LICENSE` et `CONTRIBUTING.md`
-  avant toute contribution. Examiner séparément les anciens commits MIT avant toute ouverture.
+  Le canal de diffusion n'est pas activé. Lire `LICENSE` et `CONTRIBUTING.md` avant toute contribution.
+  La consultation publique du code ne vaut pas autorisation de publier une version de l'application.
 - L'écran **Sécurité** permet l'analyse rapide ou ciblée, l'examen des
   règles qui signalent chaque fichier, la quarantaine chiffrée après aperçu et confirmation, la restauration
   et la consultation des éléments de démarrage. Voir les essais et limites dans `ETAT.md`, étape 7.4.

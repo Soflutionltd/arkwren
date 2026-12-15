@@ -1,4 +1,4 @@
-Licence de consultation et de contribution Arkwren, version 1.0
+Licence de consultation et de contribution Arkwren, version 1.1
 
 Copyright (c) 2026 Soflution. Tous droits réservés sauf autorisation ci-dessous.
 
@@ -10,27 +10,38 @@ Les composants de tiers conservent leurs licences respectives. Voir
 THIRD_PARTY_NOTICES.md et les avis inclus dans ces composants. La présente
 licence ne retire aucun droit déjà accordé pour une version antérieure.
 
-2. Consultation et contributions
+2. Lecture, inspiration et contributions
 
-Soflution vous accorde gratuitement le droit non exclusif de consulter le code,
-d'en conserver une copie locale, de le compiler et de l'exécuter à des fins
-d'évaluation et d'audit non commerciaux ou de préparation d'une contribution.
+Vous pouvez lire et étudier le code d'Arkwren. Vous pouvez vous inspirer des
+idées et principes que vous y découvrez et écrire votre propre solution de
+manière indépendante, sans reprendre le code ou les ressources d'Arkwren.
+
+Soflution vous accorde gratuitement le droit non exclusif de conserver une
+copie de travail, de la compiler et de l'exécuter uniquement pour l'étude,
+l'évaluation ou l'audit non commerciaux, ou pour contribuer au projet officiel.
 
 Vous pouvez modifier cette copie uniquement pour préparer, tester et proposer
 une contribution au dépôt officiel Soflutionltd/arkwren. Vous pouvez utiliser
-une branche, une copie de travail sur GitHub et une demande d'intégration
-dans la mesure nécessaire à cette contribution. Conservez les avis de droits
-d'auteur, cette licence et les mentions des tiers.
+une branche ou un fork à cette fin et y proposer vos changements par demande
+d'intégration. Conservez les avis de droits d'auteur, cette licence et les
+mentions des tiers.
 
 3. Restrictions
 
-En dehors de ces autorisations, des droits accordés par les conditions de la
-plateforme et des exceptions prévues par la loi applicable, une autorisation
-écrite préalable de Soflution est nécessaire pour modifier le logiciel, publier
-ou redistribuer le code ou les exécutables, exploiter une version dérivée,
-vendre le logiciel, le concéder à un tiers ou l'intégrer à un produit ou
-service commercial. Aucun droit sur les marques ou logos n'est accordé pour
-la promotion d'un autre produit.
+Sous réserve des droits prévus aux sections 1 et 2, des droits accordés par
+les conditions de la plateforme et des exceptions prévues par la loi applicable,
+les actes suivants sont interdits sans autorisation écrite préalable de Soflution.
+
+- Reprendre tout ou partie du code ou des ressources d'Arkwren dans un autre
+  projet, même gratuit, privé ou non commercial. Cette interdiction couvre
+  aussi l'adaptation d'extraits et leur traduction dans un autre langage.
+- Copier, modifier, publier, redistribuer ou concéder sous licence le code,
+  les ressources, les exécutables ou une version dérivée d'Arkwren.
+- Exploiter commercialement tout ou partie d'Arkwren, notamment en le vendant,
+  en l'intégrant à une offre commerciale ou en le proposant comme service payant.
+
+Aucun droit sur les marques ou logos n'est accordé pour la promotion d'un
+autre produit.
 
 4. Contributions proposées
 

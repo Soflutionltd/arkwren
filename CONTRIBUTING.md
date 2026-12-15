@@ -1,9 +1,15 @@
 # Contribuer à Arkwren
 
 Avant de commencer, lisez la [licence de consultation et de contribution](LICENSE).
-Le code peut être étudié et testé. Vous pouvez le modifier pour proposer un
-changement au projet officiel. Pour une autre utilisation ou une exploitation
-commerciale, demandez une autorisation écrite à Soflution.
+Vous pouvez lire le code et vous inspirer des idées pour écrire votre propre
+solution de manière indépendante. La licence réserve les modifications aux
+contributions à Arkwren. Elle interdit de reprendre le code ou les ressources
+dans un autre projet, même gratuit, et d'en faire une exploitation commerciale
+sans autorisation écrite de Soflution, sous réserve des exceptions prévues.
+
+Par exemple, vous pouvez étudier la façon dont Arkwren présente une analyse
+et concevoir votre propre écran. Copier un composant d'Arkwren dans une autre
+app, même en changeant les noms des fonctions, reste interdit.
 
 ## Proposer une correction
 
@@ -33,4 +39,4 @@ Cochez la case du modèle de demande d'intégration si cette déclaration est
 exacte. Si le modèle ne s'affiche pas, recopiez la déclaration dans la demande.
 
 > Je confirme pouvoir proposer cette contribution, avoir signalé les éléments
-> de tiers et accepter pour mon travail la section 4 de la licence Arkwren 1.0.
+> de tiers et accepter pour mon travail la section 4 de la licence Arkwren 1.1.

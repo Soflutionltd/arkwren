@@ -6,12 +6,11 @@ L'application ne contacte aucun serveur par défaut. Le réglage de télécharge
 automatique est facultatif. En l'absence de clé publique de version ou d'identifiant
 d'équipe Apple, les réglages l'indiquent et aucune requête n'est envoyée.
 
-La source prévue est le dépôt `Soflutionltd/arkwren` lui-même. Tant qu'il reste privé,
-un utilisateur anonyme ne peut pas obtenir les versions. Aucun jeton GitHub n'est
-embarqué. Ne pas ouvrir le dépôt, signer, notariser ou diffuser sans accord distinct.
-Avant toute ouverture, examiner l'historique, y compris les anciens commits MIT,
-les données privées et les obligations envers les tiers. Une licence dans la dernière
-révision ne retire pas les droits déjà accordés sur les anciennes copies.
+La source prévue est le dépôt `Soflutionltd/arkwren` lui-même. Aucun jeton GitHub
+n'est embarqué. Le canal de mise à jour nécessite une version signée accessible
+sans authentification. La consultation publique du dépôt n'active pas ce canal.
+La signature, la notarisation et la diffusion de l'application nécessitent un
+accord distinct.
 
 ## Contrat de version
 

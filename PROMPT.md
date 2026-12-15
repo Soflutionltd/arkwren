@@ -330,7 +330,7 @@ Ajouter une règle sans cas de test fait échouer la CI.
 - `cargo deny` (licences, failles, sources) et détection de secrets.
 - GitHub Actions sur macOS, Windows et Linux : format, clippy, tests, `cargo deny`, interface. Actions épinglées par
   empreinte de commit, droits minimaux, aucun secret.
-- Dépôt **privé** `Soflutionltd/arkwren`, après accord d'Antoine.
+- Dépôt `Soflutionltd/arkwren` destiné à la consultation publique sous la licence Arkwren.
 
 **Fini quand** : la CI est verte sur les 3 systèmes et un avertissement volontaire la fait échouer (essai montré,
 puis retiré).

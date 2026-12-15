@@ -3,11 +3,14 @@
 Nom provisoire. Logiciel de bureau qui nettoie une machine sans rien supprimer
 définitivement par défaut, et qui scanne les malwares à la demande.
 
-Soflution propose son code sous la [licence de consultation et de contribution](LICENSE).
-Les modifications sont réservées aux [contributions au projet officiel](CONTRIBUTING.md).
-La redistribution et l'exploitation commerciale nécessitent une autorisation, sous
-réserve des exceptions prévues par la licence. Les [composants tiers](THIRD_PARTY_NOTICES.md)
-gardent leurs propres licences.
+## Lire et contribuer
+
+Vous pouvez étudier le code, vous inspirer de ses idées et [contribuer à Arkwren](CONTRIBUTING.md).
+Les modifications sont réservées aux contributions au projet officiel. Reprendre du
+code ou des ressources dans un autre projet, même gratuit, redistribuer Arkwren ou
+l'exploiter commercialement est interdit sans autorisation écrite de Soflution,
+sous réserve des exceptions de la [licence Arkwren 1.1](LICENSE).
+Les [composants tiers](THIRD_PARTY_NOTICES.md) conservent leurs propres licences.
 
 ## Crates
 

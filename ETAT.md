@@ -1,15 +1,15 @@
 # État
 
 L'étape 7.6 attend la validation d'Antoine sur Mac. Voir les sections 7.5 et 7.6 pour
-Applications, les réglages et la barre de menus. Le dépôt reste privé et le canal
-de mises à jour n'est pas activé. Terminer les lots de noms d'apps avant l'étape 8.
+Applications, les réglages et la barre de menus. Antoine demande un dépôt public sous licence
+Arkwren 1.1. Le canal de mises à jour reste désactivé. Terminer les lots de noms d'apps avant l'étape 8.
 
 ## Décisions
 
 - Nom de code : Arkwren, en interne seulement.
 - Systèmes : macOS 15+ (arm64, x86_64), Windows 11 (x86_64), Linux systemd deb/rpm (x86_64).
 - Crate métier : `base` (évite le conflit `core` / Tauri). `PROMPT.md` dit encore `core` pour le même périmètre.
-- Dépôt privé : https://github.com/Soflutionltd/arkwren, branche `wip/squelette`.
+- Dépôt officiel [Soflutionltd/arkwren](https://github.com/Soflutionltd/arkwren), branche `wip/squelette`.
 
 ## Sous-étapes (commits)
 
@@ -874,10 +874,11 @@ achats, actions irréversibles.
 - Une partie de l'étape 8 a été avancée à la demande d'Antoine. Voir `docs/mises-a-jour.md` pour
   le format du manifeste, les contrôles d'intégrité et les prérequis. Accès réseau désactivé
   par défaut. Aucun jeton GitHub embarqué. Aucun paquet officiel signé ou diffusé.
-- Le dépôt doit rester privé jusqu'à un accord distinct. Antoine a demandé une licence de
-  consultation et des contributions limitées au projet officiel. Voir `LICENSE` et
-  `CONTRIBUTING.md`. Les anciens commits MIT restent dans l'historique. Faire vérifier le texte
-  et les conditions d'ouverture du dépôt avant toute publication.
+- Antoine a ensuite demandé un dépôt public. La licence 1.1 permet de lire le code et de
+  s'inspirer des idées. Elle réserve les modifications aux contributions au projet officiel
+  et interdit la reprise de code dans un autre projet ainsi que l'exploitation commerciale
+  sans autorisation. Voir `LICENSE` et `CONTRIBUTING.md`. Les droits déjà accordés sur des
+  versions antérieures sont préservés.
 - Les huit composants Cargo renvoient à la même licence. Le modèle de demande d'intégration
   reprend la déclaration du guide de contribution, sans acceptation précochée.
 - Sur un profil de test temporaire en français, les préférences ont persisté après réouverture.
