@@ -59,3 +59,62 @@ pub fn swap_packs(folder: &Path) -> Result<(), String> {
     write(&current, &before)?;
     write(&previous, &now)
 }
+
+/// Serialize the read/verify/write sequence across desktop instances.
+pub fn lock_packs(folder: &Path) -> std::io::Result<Option<std::fs::File>> {
+    internal_files::try_lock_in(folder, "rules.lock")
+}
+
+fn slot_path(folder: &Path, slot: usize) -> PathBuf {
+    folder.join(format!("rules-{slot}.pack"))
+}
+
+pub fn read_rule_slot(
+    folder: &Path,
+    slot: usize,
+    limit: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::{Error, ErrorKind, Read};
+    let path = slot_path(folder, slot);
+    let meta = match path.symlink_metadata() {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if !meta.is_file() || meta.len() > limit as u64 {
+        return Err(Error::other("invalid rule slot"));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err(Error::other("oversized rule slot"));
+    }
+    Ok(Some(bytes))
+}
+
+pub fn write_rule_slot(folder: &Path, slot: usize, bytes: &[u8]) -> std::io::Result<()> {
+    internal_files::rewrite_bytes_atomically(&slot_path(folder, slot), bytes)
+}
+
+/// Preserve the last accepted version even when the cached bytes are lost.
+pub fn rule_floor(folder: &Path) -> std::io::Result<u64> {
+    let path = folder.join("accepted-version");
+    match std::fs::File::open(path) {
+        Ok(mut f) => {
+            use std::io::Read;
+            let mut value = [0; 8];
+            f.read_exact(&mut value)?;
+            Ok(u64::from_le_bytes(value))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(e) => Err(e),
+    }
+}
+pub fn record_rule_floor(folder: &Path, version: u64) -> std::io::Result<()> {
+    internal_files::rewrite_bytes_atomically(
+        &folder.join("accepted-version"),
+        &version.to_le_bytes(),
+    )
+}

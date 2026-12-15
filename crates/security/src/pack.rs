@@ -451,12 +451,22 @@ pub fn load_pack(
     }
 }
 
-/// Mac bundles built with a pinned digest accept only this exact resource.
-/// The development signing key alone is not a trust anchor. Never fall back
-/// to a user-writable pack if the bundled file is absent or invalid.
+/// A network channel never trusts a writable pack signed by the development key.
+/// The bundle remains pinned and is never modified by a download.
 pub fn desktop_pack(folder: &std::path::Path) -> Result<Option<(PackManifest, Engine)>, String> {
+    let baseline = bundled_pack()?;
+    if let Some(key) = crate::updates::public_key() {
+        return crate::updates::active(folder, &key, baseline);
+    }
+    if baseline.is_some() || option_env!("ARKWREN_RULES_PUBLIC_KEY").is_some() {
+        return Ok(baseline);
+    }
+    load_pack(folder, &PACK_PUBLIC_KEY)
+}
+
+pub(crate) fn bundled_pack() -> Result<Option<(PackManifest, Engine)>, String> {
     let Some(pin) = option_env!("ARKWREN_PACK_SHA256") else {
-        return load_pack(folder, &PACK_PUBLIC_KEY);
+        return Ok(None);
     };
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let resources = exe

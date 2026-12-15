@@ -12,6 +12,7 @@ pub struct Preferences {
     pub hide_dock: bool,
     pub show_stats: bool,
     pub auto_update: bool,
+    pub auto_rules: bool,
     pub silent_restart: bool,
 }
 impl Default for Preferences {
@@ -21,6 +22,7 @@ impl Default for Preferences {
             hide_dock: true,
             show_stats: true,
             auto_update: false,
+            auto_rules: false,
             silent_restart: true,
         }
     }
@@ -104,7 +106,8 @@ mod tests {
         let file = &places.settings_file;
         internal_files::rewrite_atomically(file,r#"{"version":1,"language":"auto","disposal":"trash","systemTrash":true,"retentionDays":30,"scanSchedule":"weekly"}"#).expect("old");
         let mut prefs = load_settings(file).expect("old settings").desktop;
-        assert!(prefs.stay_in_menu && !prefs.auto_update);
+        assert!(prefs.stay_in_menu && !prefs.auto_update && !prefs.auto_rules);
+        prefs.auto_rules = true;
         prefs.hide_dock = false;
         save(file, prefs).expect("save");
         let guard = acquire(&places).expect("gate").expect("free");

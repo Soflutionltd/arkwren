@@ -256,14 +256,18 @@ pub(crate) fn create_test_dir(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn try_lock_schedule(places: &crate::Places) -> io::Result<Option<File>> {
+    try_lock_in(&places.data_dir, "scheduled-scan.lock")
+}
+
+pub(crate) fn try_lock_in(folder: &Path, name: &str) -> io::Result<Option<File>> {
     use std::fs::TryLockError;
-    fs::create_dir_all(&places.data_dir)?;
+    fs::create_dir_all(folder)?;
     let file = File::options()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(places.data_dir.join("scheduled-scan.lock"))?;
+        .open(folder.join(name))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(TryLockError::WouldBlock) => Ok(None),

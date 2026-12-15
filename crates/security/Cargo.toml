@@ -8,6 +8,8 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls-rustcrypto = "=0.1.0-pre.0"
 base = { path = "../base" }
 ed25519-dalek = "=3.0.0"
 flate2 = "=1.1.11"

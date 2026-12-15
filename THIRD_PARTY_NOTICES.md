@@ -224,3 +224,8 @@ source files, authors where supplied, and licenses are listed in
 and Detection Rule License 1.1 texts. Entries marked CC-BY-4.0 are distributed
 under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 The community and Elastic packs are not included.
+
+## Téléchargement facultatif des règles
+
+- ureq 3.6.0 (MIT ou Apache-2.0), client HTTPS.
+- rustls-rustcrypto 0.1.0-pre.0 (MIT ou Apache-2.0), fournisseur cryptographique de rustls 0.23.48 (Apache-2.0, ISC ou MIT).

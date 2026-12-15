@@ -78,7 +78,10 @@ pub use maintenance::{
     homebrew_preview, maintenance_task, maintenance_tasks, simulators_preview, spotlight_status,
     time_machine_status, unavailable_simulators, unreadable_preferences, verify_disk,
 };
-pub use pack_store::{StoredPacks, store_pack, stored_packs, swap_packs};
+pub use pack_store::{
+    StoredPacks, lock_packs, read_rule_slot, record_rule_floor, rule_floor, store_pack,
+    stored_packs, swap_packs, write_rule_slot,
+};
 pub use permissions::{AppPermission, Decision, Unreadable, app_permissions};
 pub use persistence::{
     PersistenceItem, Reach, Signing, load_seen, persistence_items, save_seen, signing_of,
@@ -91,8 +94,8 @@ pub use privacy::{
     PRIVACY_CHOICES, PrivacyChoice, PrivacySetting, privacy_choice, privacy_settings,
 };
 pub use processes::{EndRefusal, ProcessInfo, end_process, list_processes};
-pub use product::PRODUCT;
 pub use product::ProductIdentity;
+pub use product::{PRODUCT, RELEASE_REPOSITORY};
 pub use quarantine::{KeyStore, QUARANTINE_LIMIT, SystemKeychain, quarantine_key};
 pub use rules::{
     Action, Evidence, Match, Rule, RuleFailure, RuleLabel, bundled_rules, load_rules,
