@@ -11,7 +11,7 @@ pub fn scan_workspace(root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     if inside != 3 {
         errors.push(format!(
-            "crates/platform must contain exactly three {keyword} blocks, found {inside}"
+            "crates/platform/src/windows.rs must contain exactly three {keyword} blocks, found {inside}"
         ));
     }
     errors.extend(outside);
@@ -77,8 +77,14 @@ fn walk(
         let text = fs::read_to_string(&path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         let count = count_keyword(&strip_non_code(&text), keyword);
-        if relative.starts_with("crates/platform/") {
+        if relative == "crates/platform/src/windows.rs" {
             *inside += count;
+        } else if relative == "crates/platform/src/termination.rs" {
+            if count != 1 {
+                outside.push(format!(
+                    "{relative}: expected exactly one audited {keyword} block, found {count}"
+                ));
+            }
         } else if count > 0 {
             outside.push(format!(
                 "{relative}: {keyword} is only allowed in crates/platform"

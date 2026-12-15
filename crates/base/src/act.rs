@@ -3752,6 +3752,15 @@ pub fn apply_scan_schedule(
         });
     }
     let mut commands = Vec::new();
+    let home_text = home.to_str().ok_or("invalid home")?;
+    let loc = crate::places(
+        host_os(),
+        &crate::EnvMap::from_pairs(&[("HOME", home_text)]),
+    )
+    .map_err(|e| e.to_string())?;
+    let _schedule_gate = crate::desktop::acquire(&loc)
+        .map_err(|e| e.to_string())?
+        .ok_or("schedule busy")?;
     // `print` succeeds only for a loaded agent: one that is not loaded has
     // nothing to stop.
     if run_tool(LAUNCHCTL, &["print", &target], limit).is_ok() {
@@ -4441,6 +4450,41 @@ pub fn undo_setting(
         undone: true,
         ..record
     })
+}
+
+/// Keep the previous application in the private staging folder. A failed
+/// exec returns to this process, so restore the original names atomically.
+#[cfg(target_os = "macos")]
+impl crate::updates::Ready {
+    pub fn install(mut self) -> Result<(), crate::updates::Error> {
+        use std::os::unix::process::CommandExt;
+        self.recheck()?;
+        let binary = self.installed.join("Contents/MacOS/arkwren-app");
+        let result = replace_application(&self.staged, &self.installed, || {
+            std::process::Command::new(binary)
+                .arg("--background-update")
+                .exec()
+        });
+        if matches!(result, Err(crate::updates::Error::Recovery)) {
+            self.preserve = true;
+        }
+        result
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn replace_application(
+    staged: &std::path::Path,
+    installed: &std::path::Path,
+    relaunch: impl FnOnce() -> std::io::Error,
+) -> Result<(), crate::updates::Error> {
+    use crate::updates::Error;
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    let exchange = || renameat_with(CWD, staged, CWD, installed, RenameFlags::EXCHANGE);
+    exchange().map_err(|_| Error::Installation)?;
+    let _launch_error = relaunch();
+    exchange().map_err(|_| Error::Recovery)?;
+    Err(Error::Restart)
 }
 
 #[cfg(test)]

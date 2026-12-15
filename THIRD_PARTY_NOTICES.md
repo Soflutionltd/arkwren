@@ -197,3 +197,18 @@ Apache-2.0 WITH LLVM-exception), all checked by `cargo deny`.
 Other dependencies are downloaded from their registry and checked by
 `cargo deny`. The Mac Sai notice will be added only when its code is
 actually reused.
+
+## macOS desktop integration and updates
+
+- tray-icon 0.27.0 and muda 0.22.2, MIT, Tauri Programme within The Commons
+  Conservancy. Native status item and menu events.
+- resvg 0.49.0, MIT, resvg authors. Rendering the project's own menu icon.
+- objc2 0.6.5, objc2-foundation 0.3.2 and objc2-core-services 0.3.2,
+  MIT, objc2 contributors. AppKit termination requests and Apple events.
+- semver 1.0.28, MIT, semver contributors. Release ordering.
+- ed25519-dalek 3.0.0, BSD-3-Clause, dalek cryptography contributors.
+  Application manifest verification.
+- flate2 1.1.11 and tar 0.4.46, MIT, Rust project contributors.
+  Bounded extraction of verified application files.
+- rustix 1.1.6, MIT, rustix contributors. Atomic application exchange.
+- blake3 1.8.9, CC0-1.0, BLAKE3 authors. Application archive digest.

@@ -37,6 +37,8 @@ const PROGRAMS: &[&str] = &[
     "/usr/local/bin/brew",
     "/usr/sbin/diskutil",
     DEFENDER,
+    #[cfg(target_os = "macos")]
+    "/usr/bin/curl",
 ];
 #[cfg(test)]
 const PROGRAMS: &[&str] = &[
@@ -53,6 +55,8 @@ const PROGRAMS: &[&str] = &[
     DEFENDER,
     "/bin/cat",
     "/bin/sleep",
+    #[cfg(target_os = "macos")]
+    "/usr/bin/curl",
 ];
 
 /// Programs that can also change things are held to their reading use:
@@ -61,6 +65,8 @@ const PROGRAMS: &[&str] = &[
 fn read_only_use(program: &str, args: &[&str]) -> bool {
     let first = args.first().copied();
     match program {
+        #[cfg(target_os = "macos")]
+        "/usr/bin/curl" => crate::updates::download_arguments(args),
         "/usr/bin/sqlite3" => first == Some("-readonly"),
         "/usr/bin/mdutil" => first == Some("-s"),
         "/usr/sbin/diskutil" => first == Some("verifyVolume"),

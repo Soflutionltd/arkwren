@@ -1,6 +1,7 @@
 //! Every sentence the interface shows, in English and French.
 
 mod applications;
+mod desktop;
 mod security;
 
 use base::HealthReason;
@@ -201,6 +202,14 @@ impl Lang {
     }
 
     pub fn schedule_failed(self, reason: &str) -> String {
+        if reason == "schedule busy" {
+            return self
+                .pick(
+                    "Wait until the current scan ends before changing its schedule.",
+                    "Attendez la fin de l’analyse en cours pour modifier sa fréquence.",
+                )
+                .into();
+        }
         match self {
             Self::En => format!("The schedule was not changed: {reason}"),
             Self::Fr => format!("Le rythme n'a pas été modifié : {reason}"),

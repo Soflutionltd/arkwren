@@ -1,5 +1,8 @@
 //! The window: the sidebar on the left, the chosen screen on the right.
 
+mod decision;
+#[cfg(target_os = "macos")]
+pub(crate) mod menu;
 use gpui::{
     Context, Entity, FontWeight, IntoElement, Render, Role, Window, div, prelude::*, px, svg,
 };
@@ -34,6 +37,13 @@ enum Screen {
 
 pub struct Shell {
     look: Look,
+    question: Option<bool>,
+    waiting: bool,
+    multiple: bool,
+    focus_keep: bool,
+    keep: gpui::FocusHandle,
+    #[cfg(target_os = "macos")]
+    pub(crate) bar: menu::Bar,
     screen: Screen,
     home: Entity<Home>,
     cleaning: Entity<Cleaning>,
@@ -71,14 +81,38 @@ impl Shell {
             }
         })
         .detach();
+        cx.subscribe(
+            &security,
+            |shell, _, _: &crate::protection::StopRequest, cx| {
+                if shell.security.read(cx).scanning() {
+                    shell.ask(false, cx)
+                }
+            },
+        )
+        .detach();
+        let settings = cx.new(|_| Settings::new(look, &session));
+        #[cfg(target_os = "macos")]
+        let bar = menu::Bar::new(
+            lang,
+            session.as_ref().ok().map(|s| s.places.clone()),
+            &settings,
+            cx,
+        );
         Self {
+            question: None,
+            waiting: false,
+            multiple: false,
+            focus_keep: false,
+            keep: cx.focus_handle().tab_stop(true),
+            #[cfg(target_os = "macos")]
+            bar,
             look,
             screen: Screen::Home,
             home: cx.new(|cx| Home::new(look, &session, cx)),
             cleaning: cx.new(|_| Cleaning::new(look, &session)),
             applications,
             security,
-            settings: cx.new(|_| Settings::new(look, &session)),
+            settings,
         }
     }
 
@@ -203,6 +237,9 @@ impl Render for Shell {
             .size_full()
             .bg(colors.window)
             .text_color(colors.text);
+        if self.question.is_some() || self.waiting {
+            return root.child(self.decision(window, colors, cx));
+        }
         // Keep sidebar buttons out of the keyboard and accessibility trees during a decision.
         if self.screen == Screen::Applications && self.applications.read(cx).confirming() {
             return root.child(self.applications.clone());

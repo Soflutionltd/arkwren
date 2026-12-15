@@ -3,6 +3,7 @@ pub mod applications;
 mod apps;
 mod command;
 mod defender;
+pub mod desktop;
 mod disk;
 mod disk_index;
 mod duplicates;
@@ -28,6 +29,8 @@ mod settings;
 mod startup;
 mod uninstall;
 mod universal;
+#[cfg(target_os = "macos")]
+pub mod updates;
 mod verdict_cache;
 
 pub use act::{
@@ -80,7 +83,7 @@ pub use persistence::{
 };
 pub use plan::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, PLAN_TTL, Plan, ScanError,
-    TokenError, file_identity, scan_rules,
+    TokenError, file_identity, scan_rules, scan_rules_until,
 };
 pub use privacy::{
     PRIVACY_CHOICES, PrivacyChoice, PrivacySetting, privacy_choice, privacy_settings,
@@ -102,8 +105,8 @@ pub use safety::{
     rule_root_template, user_environment, windows_cloud_attributes,
 };
 pub use service_files::{
-    ScheduledReport, analyse_and_report, load_scheduled_report, prepare_socket_place,
-    save_scheduled_report, set_socket_access,
+    ScheduledReport, analyse_and_report, analyse_until, build_report, load_scheduled_report,
+    prepare_socket_place, save_scheduled_report, set_socket_access,
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,

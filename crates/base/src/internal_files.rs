@@ -249,3 +249,78 @@ pub(crate) fn set_socket_access(path: &Path, everyone: bool) -> io::Result<()> {
     let mode = if everyone { 0o666 } else { 0o600 };
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
+
+#[cfg(test)]
+pub(crate) fn create_test_dir(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
+}
+
+pub(crate) fn try_lock_schedule(places: &crate::Places) -> io::Result<Option<File>> {
+    use std::fs::TryLockError;
+    fs::create_dir_all(&places.data_dir)?;
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(places.data_dir.join("scheduled-scan.lock"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+/// Reserve a fresh private directory before unpacking a verified release.
+#[cfg(target_os = "macos")]
+pub(crate) fn update_scratch(places: &crate::Places) -> io::Result<std::path::PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let root = places.data_dir.join("updates");
+    fs::create_dir_all(&root)?;
+    let mut nonce = [0u8; 16];
+    getrandom::fill(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
+    let scratch = root.join(blake3::hash(&nonce).to_hex().as_str());
+    fs::DirBuilder::new().mode(0o700).create(&scratch)?;
+    Ok(scratch)
+}
+
+/// Signed archives contain only regular files directly under Contents/.
+/// Reject links, links embedded in metadata, duplicates and extended headers.
+#[cfg(target_os = "macos")]
+pub(crate) fn extract_update(bytes: &[u8], root: &Path) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::path::Component;
+
+    const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
+    let stream = flate2::read::GzDecoder::new(bytes).take(MAX_UNPACKED + 8 * 1024 * 1024);
+    let mut archive = tar::Archive::new(stream);
+    let mut remaining = MAX_UNPACKED;
+    for (index, entry) in archive.entries()?.raw(true).enumerate() {
+        let mut entry = entry?;
+        let path = entry.path()?.into_owned();
+        if index >= 10000
+            || !entry.header().entry_type().is_file()
+            || !path.starts_with("Contents")
+            || !path
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
+            || entry.size() > remaining
+        {
+            return Err(io::Error::other("invalid entry"));
+        }
+        remaining -= entry.size();
+        let executable = entry.header().mode()? & 0o111 != 0;
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+        let mut file = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(if executable { 0o755 } else { 0o644 })
+            .open(path)?;
+        if io::copy(&mut entry, &mut file)? != entry.size() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        file.sync_all()?;
+    }
+    Ok(())
+}

@@ -72,6 +72,14 @@ impl Applications {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn busy(&self) -> bool {
+        matches!(self.stage, Stage::Busy)
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn pending(&self) -> bool {
+        self.busy() || self.confirming() || self.removed.is_some() || !self.selected.is_empty()
+    }
     pub fn confirming(&self) -> bool {
         matches!(self.stage, Stage::Confirm(_))
     }

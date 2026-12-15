@@ -13,6 +13,9 @@ pub struct ProductIdentity {
     pub data_dir_name: &'static str,
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) const RELEASE_REPOSITORY: &str = "Soflutionltd/arkwren";
+
 pub const PRODUCT: ProductIdentity = ProductIdentity {
     name: "Arkwren",
     identifier: "com.soflution.arkwren",

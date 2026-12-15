@@ -24,12 +24,14 @@ pub struct Cleaning {
     look: Look,
     session: Option<CleanSession>,
     step: Step,
+    pub(crate) stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Held between the analysis and the run; the run acts on it alone.
     plan: Option<base::Plan>,
     rows: Vec<CleanRow>,
     /// The selection the last preview showed. The real run is offered only
     /// while the selection on screen is still this one.
     previewed: Option<Vec<String>>,
+    edited: bool,
     outcome: Option<CleanOutcome>,
 }
 
@@ -45,6 +47,7 @@ impl Cleaning {
                     home: session.home.to_str()?.to_string(),
                 })
             }),
+            stop: None,
             step: match session {
                 Ok(_) => Step::Empty,
                 Err(error) => Step::Failed(error.clone()),
@@ -52,10 +55,21 @@ impl Cleaning {
             plan: None,
             rows: Vec::new(),
             previewed: None,
+            edited: false,
             outcome: None,
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn busy(&self) -> bool {
+        matches!(self.step, Step::Busy)
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn pending(&self) -> bool {
+        self.busy()
+            || self.previewed.is_some()
+            || (self.edited && self.rows.iter().any(|r| r.selected))
+    }
     fn selection(&self) -> Vec<String> {
         self.rows
             .iter()
@@ -72,18 +86,32 @@ impl Cleaning {
             return;
         }
         self.step = Step::Busy;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.stop = Some(stop.clone());
         self.plan = None;
         self.rows.clear();
+        self.edited = false;
         self.previewed = None;
         cx.notify();
         let language = self.look.lang.code();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
-                .spawn(async move { model::cleaning_scan(&session.env, &session.places, language) })
+                .spawn(async move {
+                    model::cleaning_scan(&session.env, &session.places, language, &stop)
+                })
                 .await;
             // The window may be gone by the time the analysis ends.
             let _ = this.update(cx, |cleaning, cx| {
+                if cleaning
+                    .stop
+                    .take()
+                    .is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire))
+                {
+                    cleaning.step = Step::Empty;
+                    cx.notify();
+                    return;
+                }
                 match found {
                     Ok((plan, rows)) => {
                         cleaning.plan = Some(plan);
@@ -103,6 +131,8 @@ impl Cleaning {
             && !row.blocked
         {
             row.selected = !row.selected;
+            self.edited = true;
+            self.previewed = None;
             self.outcome = None;
             cx.notify();
         }

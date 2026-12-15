@@ -1,10 +1,11 @@
 //! The only crate in this workspace that may contain unsafe code.
 //!
 //! Every other crate opts into `unsafe_code = "forbid"`. This one does not.
-//! `xtask check-unsafe` fails the build if a fourth unsafe block appears, or
-//! if one appears anywhere else. The three blocks are the rename, the
-//! Windows stream and ACL read, and the access list that leaves only the
-//! current user.
+//! The audit checks Windows and macOS separately. On macOS we register
+//! one missing AppKit delegate method before GPUI creates the application.
+
+#[cfg(target_os = "macos")]
+pub mod termination;
 
 #[cfg(windows)]
 mod windows;

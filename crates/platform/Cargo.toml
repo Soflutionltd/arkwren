@@ -11,6 +11,12 @@ rust-version.workspace = true
 # It is the only crate allowed to contain unsafe code. Do not add
 # `[lints] workspace = true` here, and do not write `#[allow(...)]`.
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+    "NSAppleEventDescriptor", "NSAppleEventManager", "objc2-core-services", "std",
+] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.101.0", features = [
     "Wdk_Foundation",

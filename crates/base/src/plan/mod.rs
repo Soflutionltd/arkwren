@@ -9,4 +9,4 @@ pub(crate) use scan::{Survey, new_plan_key, path_allowed, survey_directory};
 pub use model::{
     Candidate, Disposal, DisposalError, DuplicateGuard, FileIdentity, Plan, TokenError,
 };
-pub use scan::{PLAN_TTL, ScanError, scan_rules};
+pub use scan::{PLAN_TTL, ScanError, scan_rules, scan_rules_until};

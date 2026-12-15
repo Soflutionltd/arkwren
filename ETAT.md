@@ -1,6 +1,8 @@
 # État
 
-Étape en cours : 4, sous-étape 4.1 (parcours disque) faite, en attente de validation ; lot 4.0 fait sauf les lots suivants de noms d'apps (à finir avant l'étape 8). L'étape 3 (ligne de commande) est validée par Antoine le 2026-12-14 (CI `49230641260` verte sur les trois systèmes). Plan accordé par Antoine le 2026-12-14 (« Oui, clap »). L'étape 2 est validée par Antoine le 2026-12-14.
+L'étape 7.6 attend la validation d'Antoine sur Mac. Voir les sections 7.5 et 7.6 pour
+Applications, les réglages et la barre de menus. Le dépôt reste privé et le canal
+de mises à jour n'est pas activé. Terminer les lots de noms d'apps avant l'étape 8.
 
 ## Décisions
 
@@ -856,6 +858,50 @@ achats, actions irréversibles.
   TypeScript passent. `cargo deny` passe avec les 61 alertes de versions multiples et les deux
   licences autorisées inutilisées déjà signalées à l'étape 7.4. Aucune dépendance ajoutée.
 
+## Étape 7, sous-étape 7.6, présence sur Mac et mises à jour (2026-12-15), À VALIDER
+
+- Antoine souhaite conserver l'app dans la barre de menus quand la fenêtre est fermée ou depuis
+  la commande Quitter du Dock. « Quitter » dans le menu du bouclier suspend aussi le scan planifié
+  jusqu'à la prochaine ouverture. La fréquence choisie est conservée. L'agent vérifie le marqueur
+  de pause à chaque réveil. Un verrou exclut le changement de fréquence pendant un scan.
+- Réglages de présence, affichage dans le Dock, statistiques, téléchargement des versions signées
+  et redémarrage quand la fenêtre est masquée. Les analyses en cours demandent confirmation avant
+  arrêt. Les déplacements et restaurations doivent finir. Le rapport planifié n'est enregistré
+  qu'à la fin des deux phases de l'analyse.
+- L'intégration macOS ajoute la méthode manquante du délégué GPUI avant le lancement. Le contrôle
+  des blocs de code natif vérifie séparément les trois blocs Windows et le bloc macOS. Les nouvelles
+  bibliothèques et leurs licences sont recensées dans `THIRD_PARTY_NOTICES.md`.
+- Une partie de l'étape 8 a été avancée à la demande d'Antoine. Voir `docs/mises-a-jour.md` pour
+  le format du manifeste, les contrôles d'intégrité et les prérequis. Accès réseau désactivé
+  par défaut. Aucun jeton GitHub embarqué. Aucun paquet officiel signé ou diffusé.
+- Le dépôt doit rester privé jusqu'à un accord distinct. Antoine a demandé une licence de
+  consultation et des contributions limitées au projet officiel. Voir `LICENSE` et
+  `CONTRIBUTING.md`. Les anciens commits MIT restent dans l'historique. Faire vérifier le texte
+  et les conditions d'ouverture du dépôt avant toute publication.
+- Les huit composants Cargo renvoient à la même licence. Le modèle de demande d'intégration
+  reprend la déclaration du guide de contribution, sans acceptation précochée.
+- Sur un profil de test temporaire en français, les préférences ont persisté après réouverture.
+  Avec la présence désactivée, le bouton rouge et la commande « Fermer la fenêtre » ont demandé
+  confirmation face à un verrou d'analyse simulé. Entrée a laissé l'analyse continuer. Après
+  confirmation, l'app a quitté et posé la pause. La réouverture a levé la pause. Avec la présence
+  activée, la fermeture a laissé l'app en cours d'exécution. En Sécurité, l'arrêt et l'annulation
+  ont aussi été essayés pendant une vraie analyse de fichiers fictifs.
+- Service lancé directement sur ce profil, sans installer d'agent système. L'arrêt n'a pas laissé
+  de rapport partiel. Une nouvelle invocation en pause n'a pas analysé de fichier. Après réouverture
+  de l'app, le service a produit un rapport portant sur 3 120 fichiers de test.
+- Le mode de relance en arrière-plan a été lancé séparément sans fenêtre visible. La vérification
+  de signature, le refus d'une version antérieure et le retour arrière sur échec de relance ont
+  été testés avec des données fictives. Le trajet complet d'une version officielle reste à valider.
+  Le clic droit sur l'icône, la commande Quitter du Dock et le raccourci ⌘W restent à vérifier
+  directement sur le Mac. Les libellés français et anglais ont été relus.
+- Après le refus initial du contrôle des écritures, la création du verrou et l'extraction ont
+  rejoint `internal_files.rs`. Le contrôle est resté inchangé. Sur Mac, les 346 tests du projet
+  et 14 tests du service en mode développement passent, sans échec ni test ignoré. Formatage,
+  trois contrôles Clippy dont le moteur pour Linux, cinq contrôles `xtask`, Svelte et TypeScript
+  passent. `cargo deny` passe avec les mêmes 61 avertissements de versions multiples et deux
+  autorisations de licence inutilisées qu'en 7.5. GitHub Actions n'a lancé aucun test sur le
+  commit de licence `c16e2b3` (état `startup_failure`).
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
@@ -878,7 +924,7 @@ achats, actions irréversibles.
 
 ## Prochaine action
 
-Après validation de l’écran Applications, poursuivre par Fichiers (gros fichiers et doublons).
+Après validation des écrans Applications et Réglages et du menu Mac, poursuivre par Fichiers.
 
 ## Repères antérieurs de la CI
 

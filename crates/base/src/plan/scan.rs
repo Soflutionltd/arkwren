@@ -18,6 +18,7 @@ pub const PLAN_TTL: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug)]
 pub enum ScanError {
+    Cancelled,
     Exclusions(String),
     Random(String),
 }
@@ -26,6 +27,7 @@ impl std::fmt::Display for ScanError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Exclusions(detail) => write!(formatter, "{detail}"),
+            Self::Cancelled => write!(formatter, "analysis cancelled"),
             Self::Random(detail) => write!(formatter, "cannot mint a plan key: {detail}"),
         }
     }
@@ -45,6 +47,17 @@ pub fn scan_rules(
     exclusions_file: &Path,
     now: SystemTime,
 ) -> Result<Plan, ScanError> {
+    scan_rules_until(rules, env, exclusions_file, now, &|| false)
+}
+
+/// Stop at a rule boundary and never return a partial plan.
+pub fn scan_rules_until(
+    rules: &[Rule],
+    env: &EnvMap,
+    exclusions_file: &Path,
+    now: SystemTime,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Plan, ScanError> {
     let os = host_os();
     let platform = platform_name(os);
     let exclusions = read_exclusions(exclusions_file)
@@ -55,6 +68,9 @@ pub fn scan_rules(
     let mut roots = Vec::new();
     let mut candidates = Vec::new();
     for (rule_index, rule) in rules.iter().enumerate() {
+        if cancelled() {
+            return Err(ScanError::Cancelled);
+        }
         if rule.platform != platform || rule.evidence.status == "deprecated" {
             continue;
         }
@@ -83,10 +99,16 @@ pub fn scan_rules(
         now,
     };
     for root in &roots {
+        if cancelled() {
+            return Err(ScanError::Cancelled);
+        }
         let rule = &rules[root.rule_index];
         if matches!(rule.action, Action::Trash) {
             collect_files(rule, &root.path, &ctx, &mut candidates);
         }
+    }
+    if cancelled() {
+        return Err(ScanError::Cancelled);
     }
     let key = new_plan_key()?;
     Ok(Plan::new(now, now + PLAN_TTL, candidates, key))
