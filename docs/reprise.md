@@ -21,7 +21,8 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 - Sur Mac, la barre de menus garde l'app active à la fermeture de la fenêtre. « Quitter » suspend
   les analyses planifiées jusqu'à la prochaine ouverture. L'arrêt d'une analyse demande confirmation.
 - La préparation des mises à jour signées depuis GitHub est décrite dans `docs/mises-a-jour.md`.
-  Le canal de diffusion n'est pas activé. Lire `LICENSE` et `CONTRIBUTING.md` avant toute contribution.
+  Le canal de diffusion n'est pas activé. Arkwren utilise PolyForm Strict 1.0.0 avec exception de contribution.
+  Lire `LICENSE`, `LICENSE-ADDITIONAL-PERMISSIONS.md`, `CONTRIBUTING.md` et `CLA.md` avant de contribuer.
   La consultation publique du code ne vaut pas autorisation de publier une version de l'application.
 - L'écran **Sécurité** permet l'analyse rapide ou ciblée, l'examen des
   règles qui signalent chaque fichier, la quarantaine chiffrée après aperçu et confirmation, la restauration

@@ -1,15 +1,16 @@
 # Contribuer à Arkwren
 
-Avant de commencer, lisez la [licence de consultation et de contribution](LICENSE).
-Vous pouvez lire le code et vous inspirer des idées pour écrire votre propre
-solution de manière indépendante. La licence réserve les modifications aux
-contributions à Arkwren. Elle interdit de reprendre le code ou les ressources
-dans un autre projet, même gratuit, et d'en faire une exploitation commerciale
-sans autorisation écrite de Soflution, sous réserve des exceptions prévues.
+**PolyForm Strict 1.0.0 avec exception de contribution**
 
-Par exemple, vous pouvez étudier la façon dont Arkwren présente une analyse
-et concevoir votre propre écran. Copier un composant d'Arkwren dans une autre
-app, même en changeant les noms des fonctions, reste interdit.
+Vous pouvez lire le code, vous inspirer des idées et proposer des améliorations
+au projet officiel. Pour signaler un problème ou discuter d’une idée, vous
+n’avez pas besoin de signer un accord.
+
+La [licence PolyForm Strict 1.0.0](LICENSE) s’accompagne d’une
+[exception de contribution](LICENSE-ADDITIONAL-PERMISSIONS.md). Elle vous
+autorise à modifier et à tester le projet pour proposer vos changements à
+Arkwren. Elle ne permet pas de réutiliser le code dans une autre application,
+de redistribuer une version indépendante ou de commercialiser Arkwren.
 
 ## Proposer une correction
 
@@ -30,13 +31,11 @@ app, même en changeant les noms des fonctions, reste interdit.
 
 ## Droits sur votre contribution
 
-Vous conservez les droits sur votre travail. La section 4 de la licence
-précise les droits accordés à Soflution, notamment pour l'intégration et la
-distribution commerciale. Vérifiez aussi l'accord de votre employeur si votre
-contribution dépend de ses droits.
+Vous conservez les droits sur votre apport. L’[accord de contribution (CLA)](CLA.md)
+autorise Soflution à l’intégrer, à le distribuer et à le commercialiser dans
+Arkwren et ses évolutions. Vérifiez que vous pouvez accorder ces droits.
 
-Cochez la case du modèle de demande d'intégration si cette déclaration est
-exacte. Si le modèle ne s'affiche pas, recopiez la déclaration dans la demande.
+Si la déclaration suivante est exacte, cochez la case dans votre demande
+d’intégration ou recopiez la déclaration si le modèle ne s’affiche pas.
 
-> Je confirme pouvoir proposer cette contribution, avoir signalé les éléments
-> de tiers et accepter pour mon travail la section 4 de la licence Arkwren 1.1.
+> Je confirme avoir le droit de proposer cette contribution, avoir signalé les éléments de tiers et accepter l’accord de contribution (CLA) de Soflution pour cet apport à Arkwren.

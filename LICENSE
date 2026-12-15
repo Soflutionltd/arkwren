@@ -1,61 +1,104 @@
-Licence de consultation et de contribution Arkwren, version 1.1
+# PolyForm Strict License 1.0.0
 
-Copyright (c) 2026 Soflution. Tous droits réservés sauf autorisation ci-dessous.
+<https://polyformproject.org/licenses/strict/1.0.0>
 
-1. Champ d'application
+## Acceptance
 
-Cette licence couvre le code source et les ressources d'Arkwren que Soflution
-est habilitée à proposer sous cette licence, dans les versions qui la contiennent.
-Les composants de tiers conservent leurs licences respectives. Voir
-THIRD_PARTY_NOTICES.md et les avis inclus dans ces composants. La présente
-licence ne retire aucun droit déjà accordé pour une version antérieure.
+In order to get any license under these terms, you must agree
+to them as both strict obligations and conditions to all
+your licenses.
 
-2. Lecture, inspiration et contributions
+## Copyright License
 
-Vous pouvez lire et étudier le code d'Arkwren. Vous pouvez vous inspirer des
-idées et principes que vous y découvrez et écrire votre propre solution de
-manière indépendante, sans reprendre le code ou les ressources d'Arkwren.
+The licensor grants you a copyright license for the software
+to do everything you might do with the software that would
+otherwise infringe the licensor's copyright in it for any
+permitted purpose, other than distributing the software or
+making changes or new works based on the software.
 
-Soflution vous accorde gratuitement le droit non exclusif de conserver une
-copie de travail, de la compiler et de l'exécuter uniquement pour l'étude,
-l'évaluation ou l'audit non commerciaux, ou pour contribuer au projet officiel.
+## Patent License
 
-Vous pouvez modifier cette copie uniquement pour préparer, tester et proposer
-une contribution au dépôt officiel Soflutionltd/arkwren. Vous pouvez utiliser
-une branche ou un fork à cette fin et y proposer vos changements par demande
-d'intégration. Conservez les avis de droits d'auteur, cette licence et les
-mentions des tiers.
+The licensor grants you a patent license for the software that
+covers patent claims the licensor can license, or becomes able
+to license, that you would infringe by using the software.
 
-3. Restrictions
+## Noncommercial Purposes
 
-Sous réserve des droits prévus aux sections 1 et 2, des droits accordés par
-les conditions de la plateforme et des exceptions prévues par la loi applicable,
-les actes suivants sont interdits sans autorisation écrite préalable de Soflution.
+Any noncommercial purpose is a permitted purpose.
 
-- Reprendre tout ou partie du code ou des ressources d'Arkwren dans un autre
-  projet, même gratuit, privé ou non commercial. Cette interdiction couvre
-  aussi l'adaptation d'extraits et leur traduction dans un autre langage.
-- Copier, modifier, publier, redistribuer ou concéder sous licence le code,
-  les ressources, les exécutables ou une version dérivée d'Arkwren.
-- Exploiter commercialement tout ou partie d'Arkwren, notamment en le vendant,
-  en l'intégrant à une offre commerciale ou en le proposant comme service payant.
+## Personal Uses
 
-Aucun droit sur les marques ou logos n'est accordé pour la promotion d'un
-autre produit.
+Personal use for research, experiment, and testing for
+the benefit of public knowledge, personal study, private
+entertainment, hobby projects, amateur pursuits, or religious
+observance, without any anticipated commercial application,
+is use for a permitted purpose.
 
-4. Contributions proposées
+## Noncommercial Organizations
 
-Vous restez titulaire des droits sur vos contributions originales. En proposant
-volontairement une contribution pour intégration, vous confirmez disposer des
-droits nécessaires et accordez à Soflution, pour la durée des droits et dans
-le monde entier, une licence non exclusive, gratuite et irrévocable permettant
-de reproduire, adapter, intégrer, distribuer, commercialiser et concéder sous
-licence cette contribution dans Arkwren et ses évolutions, sur support
-numérique, sous forme de code source ou d'exécutable. Cette autorisation ne
-couvre pas les éléments de tiers qui restent soumis à leur propre licence.
+Use by any charitable organization, educational institution,
+public research organization, public safety or health
+organization, environmental protection organization,
+or government institution is use for a permitted purpose
+regardless of the source of funding or obligations resulting
+from the funding.
 
-5. Limites
+## Fair Use
 
-Le code est fourni en l'état, sans garantie dans les limites permises par la
-loi. Cette licence de consultation ne remplace pas les éventuelles conditions
-d'utilisation fournies avec les versions officielles de l'application.
+You may have "fair use" rights for the software under the
+law. These terms do not limit them.
+
+## No Other Rights
+
+These terms do not allow you to sublicense or transfer any of
+your licenses to anyone else, or prevent the licensor from
+granting licenses to anyone else.  These terms do not imply
+any other licenses.
+
+## Patent Defense
+
+If you make any written claim that the software infringes or
+contributes to infringement of any patent, your patent license
+for the software granted under these terms ends immediately. If
+your company makes such a claim, your patent license ends
+immediately for work on behalf of your company.
+
+## Violations
+
+The first time you are notified in writing that you have
+violated any of these terms, or done anything with the software
+not covered by your licenses, your licenses can nonetheless
+continue if you come into full compliance with these terms,
+and take practical steps to correct past violations, within
+32 days of receiving notice.  Otherwise, all your licenses
+end immediately.
+
+## No Liability
+
+***As far as the law allows, the software comes as is, without
+any warranty or condition, and the licensor will not be liable
+to you for any damages arising out of these terms or the use
+or nature of the software, under any kind of legal claim.***
+
+## Definitions
+
+The **licensor** is the individual or entity offering these
+terms, and the **software** is the software the licensor makes
+available under these terms.
+
+**You** refers to the individual or entity agreeing to these
+terms.
+
+**Your company** is any legal entity, sole proprietorship,
+or other kind of organization that you work for, plus all
+organizations that have control over, are under the control of,
+or are under common control with that organization.  **Control**
+means ownership of substantially all the assets of an entity,
+or the power to direct its management and policies by vote,
+contract, or otherwise.  Control can be direct or indirect.
+
+**Your licenses** are all the licenses granted to you for the
+software under these terms.
+
+**Use** means anything you do with the software requiring one
+of your licenses.

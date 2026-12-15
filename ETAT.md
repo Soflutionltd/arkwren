@@ -1,8 +1,9 @@
 # État
 
 L'étape 7.6 attend la validation d'Antoine sur Mac. Voir les sections 7.5 et 7.6 pour
-Applications, les réglages et la barre de menus. Antoine demande un dépôt public sous licence
-Arkwren 1.1. Le canal de mises à jour reste désactivé. Terminer les lots de noms d'apps avant l'étape 8.
+Applications, les réglages et la barre de menus. Le dépôt est public sous PolyForm Strict 1.0.0
+avec exception de contribution. Le canal de mises à jour reste désactivé.
+Terminer les lots de noms d'apps avant l'étape 8.
 
 ## Décisions
 
@@ -874,11 +875,13 @@ achats, actions irréversibles.
 - Une partie de l'étape 8 a été avancée à la demande d'Antoine. Voir `docs/mises-a-jour.md` pour
   le format du manifeste, les contrôles d'intégrité et les prérequis. Accès réseau désactivé
   par défaut. Aucun jeton GitHub embarqué. Aucun paquet officiel signé ou diffusé.
-- Antoine a ensuite demandé un dépôt public. La licence 1.1 permet de lire le code et de
-  s'inspirer des idées. Elle réserve les modifications aux contributions au projet officiel
-  et interdit la reprise de code dans un autre projet ainsi que l'exploitation commerciale
-  sans autorisation. Voir `LICENSE` et `CONTRIBUTING.md`. Les droits déjà accordés sur des
-  versions antérieures sont préservés.
+- Le 15 décembre 2026, Antoine a choisi PolyForm Strict 1.0.0 avec exception de contribution.
+  `LICENSE` reprend le texte officiel sans modification. `LICENSE-ADDITIONAL-PERMISSIONS.md`
+  permet de proposer des changements au projet officiel. `CLA.md` définit les droits de
+  Soflution sur les contributions soumises avec cet accord. La lecture et l'inspiration indépendante
+  sont permises. La reprise du code dans un autre produit et la revente ne sont pas autorisées.
+  L'historique reste intact, y compris les versions antérieures sous MIT. Les nouvelles conditions
+  ne retirent pas les droits déjà accordés.
 - Les huit composants Cargo renvoient à la même licence. Le modèle de demande d'intégration
   reprend la déclaration du guide de contribution, sans acceptation précochée.
 - Sur un profil de test temporaire en français, les préférences ont persisté après réouverture.

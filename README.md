@@ -3,14 +3,24 @@
 Nom provisoire. Logiciel de bureau qui nettoie une machine sans rien supprimer
 définitivement par défaut, et qui scanne les malwares à la demande.
 
-## Lire et contribuer
+## PolyForm Strict 1.0.0 avec exception de contribution
 
-Vous pouvez étudier le code, vous inspirer de ses idées et [contribuer à Arkwren](CONTRIBUTING.md).
-Les modifications sont réservées aux contributions au projet officiel. Reprendre du
-code ou des ressources dans un autre projet, même gratuit, redistribuer Arkwren ou
-l'exploiter commercialement est interdit sans autorisation écrite de Soflution,
-sous réserve des exceptions de la [licence Arkwren 1.1](LICENSE).
-Les [composants tiers](THIRD_PARTY_NOTICES.md) conservent leurs propres licences.
+**Vous pouvez lire le code, vous inspirer des idées et contribuer à Arkwren.**
+Pour proposer une amélioration au projet officiel, vous pouvez créer un fork,
+modifier le code, le compiler, le tester et ouvrir une demande d’intégration.
+
+**Vous ne pouvez pas reprendre le code dans un autre projet, même gratuit,
+ni revendre Arkwren ou intégrer son code à une offre commerciale.** Vous pouvez,
+par exemple, étudier le fonctionnement d’une analyse et écrire votre propre
+solution. Copier le moteur d’Arkwren dans votre application reste interdit.
+
+Soflution publie le code sous [PolyForm Strict 1.0.0](LICENSE), qui autorise
+notamment l’usage non commercial, avec une [exception de contribution](LICENSE-ADDITIONAL-PERMISSIONS.md).
+Les [composants tiers](THIRD_PARTY_NOTICES.md) conservent leurs licences.
+Ces conditions ne retirent pas les droits déjà accordés sur les versions
+antérieures, notamment celles sous licence MIT.
+
+[Comment contribuer](CONTRIBUTING.md) · [Droits des contributeurs et de Soflution (CLA)](CLA.md)
 
 ## Crates
 

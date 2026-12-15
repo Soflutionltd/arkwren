@@ -10,7 +10,10 @@ Utilisez des données fictives. Ne joignez aucun secret ni fichier personnel. --
 ## Origine et droits
 
 <!-- Identifiez les apports de tiers et leurs licences, ou indiquez « Aucun ».
-Lisez LICENSE et CONTRIBUTING.md dans le dépôt officiel. Ne cochez la case
-que si la déclaration est exacte. -->
+Ne cochez la case que si la déclaration est exacte. -->
 
-- [ ] Je confirme pouvoir proposer cette contribution, avoir signalé les éléments de tiers et accepter pour mon travail la section 4 de la licence Arkwren 1.1.
+Arkwren est sous [PolyForm Strict 1.0.0](https://github.com/Soflutionltd/arkwren/blob/wip/squelette/LICENSE)
+avec [exception de contribution](https://github.com/Soflutionltd/arkwren/blob/wip/squelette/LICENSE-ADDITIONAL-PERMISSIONS.md).
+Lisez [l’accord de contribution (CLA)](https://github.com/Soflutionltd/arkwren/blob/wip/squelette/CLA.md) avant de soumettre vos changements.
+
+- [ ] Je confirme avoir le droit de proposer cette contribution, avoir signalé les éléments de tiers et accepter l’accord de contribution (CLA) de Soflution pour cet apport à Arkwren.

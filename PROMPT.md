@@ -81,8 +81,9 @@ d'ajouter une dépendance.
 - Espace de travail Cargo avec cinq crates : `core`, `security`, `service`, `cli`, `app`.
 - Interface : gpui (bibliothèque d'interface de Zed, Apache-2.0), 100 % Rust. Décision d'Antoine du 2026-12-14 :
   aucune ligne de code écrite par nous dans un autre langage que Rust. Plan B si gpui bloque : iced (MIT).
-- Licence de consultation et de contribution Arkwren, « Copyright (c) 2026 Soflution ».
-  Les règles des tiers restent applicables. Voir `LICENSE` et `CONTRIBUTING.md`.
+- PolyForm Strict 1.0.0 avec exception de contribution, « Copyright (c) 2026 Soflution ».
+  Les licences des tiers restent applicables. Voir `LICENSE`, `LICENSE-ADDITIONAL-PERMISSIONS.md`,
+  `CONTRIBUTING.md` et `CLA.md`.
 - Moteur de motifs : **YARA-X (BSD-3), copié dans le dépôt, non modifié**, avec sa licence et une vérification
   automatique des nouvelles versions.
 - Aucune licence de signatures payante au départ. Le taux de détection réel sera mesuré plus tard dans une
@@ -330,7 +331,7 @@ Ajouter une règle sans cas de test fait échouer la CI.
 - `cargo deny` (licences, failles, sources) et détection de secrets.
 - GitHub Actions sur macOS, Windows et Linux : format, clippy, tests, `cargo deny`, interface. Actions épinglées par
   empreinte de commit, droits minimaux, aucun secret.
-- Dépôt `Soflutionltd/arkwren` destiné à la consultation publique sous la licence Arkwren.
+- Dépôt `Soflutionltd/arkwren` public sous PolyForm Strict 1.0.0 avec exception de contribution.
 
 **Fini quand** : la CI est verte sur les 3 systèmes et un avertissement volontaire la fait échouer (essai montré,
 puis retiré).
