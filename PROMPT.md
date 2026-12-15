@@ -17,7 +17,7 @@ Ce qui le différencie, dans l'ordre d'importance :
 1. **Réversibilité** : corbeille ou sauvegarde restaurable par défaut, aperçu strictement lié à l'exécution.
 2. **Sécurité réelle** : scan de malwares qui ouvre les archives, quarantaine chiffrée, inventaire de ce qui
    se lance tout seul sur la machine, comparé au scan précédent.
-3. **Confiance** : code MIT, aucune télémétrie, aucun accès réseau par défaut, chaîne de publication publique.
+3. **Confiance** : code consultable selon `LICENSE`, aucune télémétrie, aucun accès réseau par défaut, chaîne de publication publique.
 
 La vitesse est une exigence, pas l'argument principal : un concurrent en Rust, MangoDisk, existe déjà.
 Ne jamais écrire dans un texte du produit « protection en temps réel », « antivirus complet », « protège contre
@@ -81,7 +81,8 @@ d'ajouter une dépendance.
 - Espace de travail Cargo avec cinq crates : `core`, `security`, `service`, `cli`, `app`.
 - Interface : gpui (bibliothèque d'interface de Zed, Apache-2.0), 100 % Rust. Décision d'Antoine du 2026-12-14 :
   aucune ligne de code écrite par nous dans un autre langage que Rust. Plan B si gpui bloque : iced (MIT).
-- Licence MIT, « Copyright (c) 2026 Soflution ».
+- Licence de consultation et de contribution Arkwren, « Copyright (c) 2026 Soflution ».
+  Les règles des tiers restent applicables. Voir `LICENSE` et `CONTRIBUTING.md`.
 - Moteur de motifs : **YARA-X (BSD-3), copié dans le dépôt, non modifié**, avec sa licence et une vérification
   automatique des nouvelles versions.
 - Aucune licence de signatures payante au départ. Le taux de détection réel sera mesuré plus tard dans une

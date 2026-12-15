@@ -1,21 +1,50 @@
-MIT License
+Licence de consultation et de contribution Arkwren, version 1.0
 
-Copyright (c) 2026 Soflution
+Copyright (c) 2026 Soflution. Tous droits réservés sauf autorisation ci-dessous.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Champ d'application
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Cette licence couvre le code source et les ressources d'Arkwren que Soflution
+est habilitée à proposer sous cette licence, dans les versions qui la contiennent.
+Les composants de tiers conservent leurs licences respectives. Voir
+THIRD_PARTY_NOTICES.md et les avis inclus dans ces composants. La présente
+licence ne retire aucun droit déjà accordé pour une version antérieure.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Consultation et contributions
+
+Soflution vous accorde gratuitement le droit non exclusif de consulter le code,
+d'en conserver une copie locale, de le compiler et de l'exécuter à des fins
+d'évaluation et d'audit non commerciaux ou de préparation d'une contribution.
+
+Vous pouvez modifier cette copie uniquement pour préparer, tester et proposer
+une contribution au dépôt officiel Soflutionltd/arkwren. Vous pouvez utiliser
+une branche, une copie de travail sur GitHub et une demande d'intégration
+dans la mesure nécessaire à cette contribution. Conservez les avis de droits
+d'auteur, cette licence et les mentions des tiers.
+
+3. Restrictions
+
+En dehors de ces autorisations, des droits accordés par les conditions de la
+plateforme et des exceptions prévues par la loi applicable, une autorisation
+écrite préalable de Soflution est nécessaire pour modifier le logiciel, publier
+ou redistribuer le code ou les exécutables, exploiter une version dérivée,
+vendre le logiciel, le concéder à un tiers ou l'intégrer à un produit ou
+service commercial. Aucun droit sur les marques ou logos n'est accordé pour
+la promotion d'un autre produit.
+
+4. Contributions proposées
+
+Vous restez titulaire des droits sur vos contributions originales. En proposant
+volontairement une contribution pour intégration, vous confirmez disposer des
+droits nécessaires et accordez à Soflution, pour la durée des droits et dans
+le monde entier, une licence non exclusive, gratuite et irrévocable permettant
+de reproduire, adapter, intégrer, distribuer, commercialiser et concéder sous
+licence cette contribution dans Arkwren et ses évolutions, sur support
+numérique, sous forme de code source ou d'exécutable. Cette autorisation ne
+couvre pas les éléments de tiers qui restent soumis à leur propre licence.
+
+5. Limites
+
+Le code est fourni en l'état, sans garantie dans les limites permises par la
+loi. Cette licence de consultation ne remplace pas les éventuelles conditions
+d'utilisation fournies avec les versions officielles de l'application.
