@@ -41,7 +41,7 @@ pub struct InstalledApp {
 
 /// Where apps are looked for. Only the first two may hold an app this
 /// program removes; the others only prove an app is there.
-fn app_folders(home: &Path) -> [PathBuf; 4] {
+pub(crate) fn app_folders(home: &Path) -> [PathBuf; 4] {
     [
         PathBuf::from("/Applications"),
         home.join("Applications"),
@@ -73,17 +73,33 @@ pub fn installed_apps(env: &EnvMap) -> Vec<InstalledApp> {
 
 /// The `.app` bundles directly in `folder`.
 pub fn apps_in(folder: &Path) -> Vec<InstalledApp> {
-    let Ok(read) = fs::read_dir(folder) else {
-        return Vec::new();
-    };
+    read_apps(folder).map(|(apps, _)| apps).unwrap_or_default()
+}
+
+/// Report incomplete enumeration separately. Missing information must never
+/// count as evidence that another copy of an app is gone.
+pub(crate) fn read_apps(folder: &Path) -> io::Result<(Vec<InstalledApp>, bool)> {
+    let read = fs::read_dir(folder)?;
+    let mut complete = true;
     let mut apps = Vec::new();
-    for entry in read.flatten() {
+    for entry in read {
+        let Ok(entry) = entry else {
+            complete = false;
+            continue;
+        };
         let path = entry.path();
         let is_bundle = path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
-        let is_folder = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
-        if !is_bundle || !is_folder {
+        if !is_bundle {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            complete = false;
+            continue;
+        };
+        if !meta.is_dir() {
+            complete &= !meta.is_symlink();
             continue;
         }
         let info = read_info(&path.join("Contents").join("Info.plist"));
@@ -94,6 +110,7 @@ pub fn apps_in(folder: &Path) -> Vec<InstalledApp> {
         let bundle_id = info
             .as_ref()
             .and_then(|dict| text(dict, "CFBundleIdentifier"));
+        complete &= bundle_id.is_some();
         let apple = folder.starts_with("/System")
             || bundle_id
                 .as_deref()
@@ -112,7 +129,7 @@ pub fn apps_in(folder: &Path) -> Vec<InstalledApp> {
             folder: folder.to_path_buf(),
         });
     }
-    apps
+    Ok((apps, complete))
 }
 
 fn read_info(path: &Path) -> Option<plist::Dictionary> {

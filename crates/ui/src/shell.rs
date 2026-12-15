@@ -4,6 +4,7 @@ use gpui::{
     Context, Entity, FontWeight, IntoElement, Render, Role, Window, div, prelude::*, px, svg,
 };
 
+use crate::applications::Applications;
 use crate::cleaning::Cleaning;
 use crate::home::{Home, say};
 use crate::model;
@@ -26,6 +27,7 @@ const SECTION_ICONS: [&str; 7] = [
 enum Screen {
     Home,
     Cleaning,
+    Applications,
     Security,
     Settings,
 }
@@ -35,6 +37,7 @@ pub struct Shell {
     screen: Screen,
     home: Entity<Home>,
     cleaning: Entity<Cleaning>,
+    applications: Entity<Applications>,
     security: Entity<Security>,
     settings: Entity<Settings>,
 }
@@ -54,6 +57,13 @@ impl Shell {
         let look = Look { lang, dark };
         cx.observe_window_appearance(window, |_, _, cx| cx.notify())
             .detach();
+        let applications = cx.new(|cx| Applications::new(look, &session, cx));
+        cx.observe(&applications, |shell, _, cx| {
+            if shell.screen == Screen::Applications {
+                cx.notify();
+            }
+        })
+        .detach();
         let security = cx.new(|cx| Security::new(look, &session, cx));
         cx.observe(&security, |shell, _, cx| {
             if shell.screen == Screen::Security {
@@ -66,6 +76,7 @@ impl Shell {
             screen: Screen::Home,
             home: cx.new(|cx| Home::new(look, &session, cx)),
             cleaning: cx.new(|_| Cleaning::new(look, &session)),
+            applications,
             security,
             settings: cx.new(|_| Settings::new(look, &session)),
         }
@@ -105,6 +116,9 @@ impl Shell {
                 .hover(move |style| style.bg(colors.selected))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.screen = screen;
+                    if screen == Screen::Applications {
+                        shell.applications.update(cx, |view, cx| view.open(cx));
+                    }
                     cx.notify();
                 }))
         }
@@ -117,6 +131,7 @@ impl Shell {
             let open = match index {
                 0 => Some((Screen::Home, "open-home")),
                 1 => Some((Screen::Cleaning, "open-cleaning")),
+                2 => Some((Screen::Applications, "open-applications")),
                 5 => Some((Screen::Security, "open-security")),
                 _ => None,
             };
@@ -189,6 +204,9 @@ impl Render for Shell {
             .bg(colors.window)
             .text_color(colors.text);
         // Keep sidebar buttons out of the keyboard and accessibility trees during a decision.
+        if self.screen == Screen::Applications && self.applications.read(cx).confirming() {
+            return root.child(self.applications.clone());
+        }
         if self.screen == Screen::Security && self.security.read(cx).showing_dialog() {
             return root.child(self.security.clone());
         }
@@ -204,6 +222,7 @@ impl Render for Shell {
                 .pb(px(28.))
                 .child(match self.screen {
                     Screen::Home => self.home.clone().into_any_element(),
+                    Screen::Applications => self.applications.clone().into_any_element(),
                     Screen::Cleaning => self.cleaning.clone().into_any_element(),
                     Screen::Security => self.security.clone().into_any_element(),
                     Screen::Settings => self.settings.clone().into_any_element(),

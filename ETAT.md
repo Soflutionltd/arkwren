@@ -793,7 +793,7 @@ achats, actions irréversibles.
   historique à jour. Test ajouté en dossier temporaire.
 - Reste : Sécurité, Applications, Fichiers, Performance, Historique, écran d'activité. Voir `docs/reprise.md`.
 
-## Étape 7, sous-étape 7.4 : écran Sécurité (2026-12-15), À VALIDER PAR ANTOINE
+## Étape 7, sous-étape 7.4 : écran Sécurité (2026-12-15)
 
 - Analyse rapide des dossiers Téléchargements et Bureau, comme le scan planifié. Le sélecteur permet
   aussi de choisir des fichiers ou des dossiers. Analyse locale en arrière-plan, arrêt possible.
@@ -819,7 +819,7 @@ achats, actions irréversibles.
 - Formatage, trois contrôles Clippy, cinq contrôles `xtask`, Svelte et TypeScript passent. `cargo deny`
   passe avec 61 alertes de versions multiples et 2 licences autorisées inutilisées. Aucun ajout externe.
 
-### Alerte Arkwren (2026-12-15), À VALIDER PAR ANTOINE
+### Alerte Arkwren (2026-12-15), accord pour passer à Applications
 
 - La fin d'une analyse manuelle avec détection affiche un dialogue dans la fenêtre de Sécurité.
   Le bandeau reprend l'oiseau dans le bouclier, le nom du produit et un bouton clair ou sombre.
@@ -830,6 +830,31 @@ achats, actions irréversibles.
 - Essai macOS dans un dossier temporaire avec une règle de test, un fichier inoffensif et une clé en
   mémoire. Vérifications en français des deux apparences, d'Échap, d'Entrée sur Annuler, de la mise en
   quarantaine et de la restauration à l'identique. Textes français et anglais relus.
+
+## Étape 7, sous-étape 7.5 : écran Applications (2026-12-15), À VALIDER PAR ANTOINE
+
+- Sur macOS, liste alphabétique des applications avec version, chemin et espace sur disque.
+  La taille des cinq apps de la page se mesure en arrière-plan. Filtre des apps désinstallables.
+  L'écran renvoie aux outils du système sur Linux et Windows.
+- Les apps Apple, Arkwren, les apps ouvertes ou dont l'état est incertain restent en place.
+  Le moteur simule le retrait de l'app seule. La confirmation réutilise le plan affiché et son jeton.
+  Le reçu du déplacement permet ensuite de rechercher les fichiers résiduels.
+- Les correspondances par identifiant et par nom sont distinguées. Rien n'est coché par défaut.
+  Un deuxième aperçu et une deuxième confirmation portent sur la seule sélection. Le moteur vérifie
+  à nouveau la présence de l'app et des autres apps du même éditeur, les chemins et les exclusions.
+  Un inventaire incomplet ou une erreur de Spotlight bloque la recherche des résidus.
+- Essai de l'interface en français et en clair sur Mac dans un dossier temporaire avec sept apps
+  fictives, inventaire limité à ce dossier, processus et Spotlight simulés, corbeille locale.
+  Pagination, filtre, états bloqués et annulation par Entrée vérifiés. L'aperçu en anglais et en
+  mode sombre a été fermé avec Échap sans déplacer l'app. Après les deux confirmations en français,
+  l'app et le seul cache choisi étaient dans la corbeille locale. Le cache incertain est resté en place.
+  Aucun essai de désinstallation avec le vrai dossier Applications ni avec la corbeille du Finder.
+- Dix tests ciblés couvrent notamment restauration, collision de noms, remplacement, réinstallation
+  et changement des exclusions après l'aperçu. Les textes français et anglais ont été relus.
+- Sur Mac, 341 tests du projet et 14 tests du service en mode développement passent. Formatage,
+  trois contrôles Clippy (dont la cible Linux pour le moteur), cinq contrôles `xtask`, Svelte et
+  TypeScript passent. `cargo deny` passe avec les 61 alertes de versions multiples et les deux
+  licences autorisées inutilisées déjà signalées à l'étape 7.4. Aucune dépendance ajoutée.
 
 ## Idées notées pour plus tard
 
@@ -853,7 +878,7 @@ achats, actions irréversibles.
 
 ## Prochaine action
 
-Après validation de l’écran Sécurité, poursuivre par Applications (taille, restes et aperçu avant désinstallation).
+Après validation de l’écran Applications, poursuivre par Fichiers (gros fichiers et doublons).
 
 ## Repères antérieurs de la CI
 

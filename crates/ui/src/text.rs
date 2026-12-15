@@ -1,5 +1,6 @@
 //! Every sentence the interface shows, in English and French.
 
+mod applications;
 mod security;
 
 use base::HealthReason;

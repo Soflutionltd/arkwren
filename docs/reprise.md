@@ -17,24 +17,25 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 - Moteur `crates/base` : analyse par règles, plan signé, exécution vers corbeille ou coffre, historique, restauration,
   doublons, apps, désinstallation, santé du système, entretien, scan récurrent (macOS, agent launchd).
 - Antimalware `crates/security` (YARA-X, paquet de règles signé). Service `crates/service` (Mac). CLI `crates/cli`.
-- L'interface `crates/ui` propose Accueil, Nettoyage, Sécurité et Réglages (scan récurrent).
-- L'écran **Sécurité** attend la validation d'Antoine. Il permet l'analyse rapide ou ciblée, l'examen des
+- L'interface `crates/ui` propose Accueil, Nettoyage, Applications, Sécurité et Réglages (scan récurrent).
+- L'écran **Sécurité** permet l'analyse rapide ou ciblée, l'examen des
   règles qui signalent chaque fichier, la quarantaine chiffrée après aperçu et confirmation, la restauration
   et la consultation des éléments de démarrage. Voir les essais et limites dans `ETAT.md`, étape 7.4.
+- L'écran **Applications** sur Mac montre les tailles et permet de désinstaller une app puis d'examiner
+  les fichiers résiduels. Chaque opération a son aperçu et sa confirmation. Voir `ETAT.md`, étape 7.5.
 
 ## Ce qui reste à faire, dans cet ordre
 
-1. Faire valider l'écran **Sécurité** et son alerte personnalisée en clair et en sombre.
-2. Écran **Applications** : apps installées avec leur taille, désinstallation avec restes, après aperçu.
-3. Écran **Fichiers** : gros fichiers, doublons (le moteur le fait), même schéma aperçu puis confirmation.
-4. Écran **Performance** : tâches d'entretien proposées par le moteur (`run_admin_maintenance`, entretien utilisateur).
-5. Écran **Historique** et écran **Activité** : historique des actions avec restauration, cumul de l'espace gagné,
+1. Faire valider l'écran **Applications** par Antoine.
+2. Écran **Fichiers** : gros fichiers, doublons (le moteur le fait), même schéma aperçu puis confirmation.
+3. Écran **Performance** : tâches d'entretien proposées par le moteur (`run_admin_maintenance`, entretien utilisateur).
+4. Écran **Historique** et écran **Activité** : historique des actions avec restauration, cumul de l'espace gagné,
    nombre de recherches de malwares, dernière analyse.
-6. Scan récurrent sur Linux (minuterie systemd utilisateur) et Windows (planificateur de tâches) ; la désinstallation
+5. Scan récurrent sur Linux (minuterie systemd utilisateur) et Windows (planificateur de tâches) ; la désinstallation
    d'Arkwren doit retirer l'agent de scan.
-7. Retirer l'ancien squelette Tauri et Svelte (`crates/app`) et son job CI, une fois l'interface gpui validée.
-8. Étape 6.2 restante : transport Linux, tube nommé Windows, enregistrement du service (`SMAppService`).
-9. Étape 8 : préparation de la version, mise à jour automatique. **Ne rien publier, signer, notariser ni rendre public
+6. Retirer l'ancien squelette Tauri et Svelte (`crates/app`) et son job CI, une fois l'interface gpui validée.
+7. Étape 6.2 restante : transport Linux, tube nommé Windows, enregistrement du service (`SMAppService`).
+8. Étape 8 : préparation de la version, mise à jour automatique. **Ne rien publier, signer, notariser ni rendre public
    sans l'accord explicite d'Antoine.**
 
 ## Règles de travail

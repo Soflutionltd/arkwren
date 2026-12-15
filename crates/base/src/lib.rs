@@ -1,4 +1,5 @@
 mod act;
+pub mod applications;
 mod apps;
 mod command;
 mod defender;
