@@ -53,7 +53,6 @@ impl Lang {
         process_name:"Process","Processus";
         treat:"Treat", "Soigner";
         treat_hint:"Review the files before isolating them in quarantine.", "Vérifiez les fichiers avant de les isoler en quarantaine.";
-        home_quick:"Quick view", "Aperçu rapide";
         edit_selection:"Edit selection","Modifier la sélection";
         open_group:"Browse", "Explorer";
         all_groups:"All categories", "Toutes les catégories";

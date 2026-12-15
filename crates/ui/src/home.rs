@@ -2,6 +2,8 @@
 //! memory, disk, network, sensors, busiest programs), the analysis button
 //! and the last analysis. Every figure comes from `base`.
 
+#[cfg(target_os = "macos")]
+mod panel;
 pub(crate) mod statistics;
 use std::time::{Duration, SystemTime};
 pub(crate) struct ShowStats;
@@ -577,12 +579,4 @@ fn fact(
                 .child(say((id, 1usize), value)),
         )
         .child(small(colors, (id, 2usize), detail))
-}
-
-/// A filled bar: how much of something is used.
-#[cfg(target_os = "macos")]
-fn chart(_colors: Palette, history: &[f32], top: f32, fill: Rgba) -> Div {
-    div()
-        .w_full()
-        .child(crate::graphs::trace(history, top, fill, 42., false))
 }

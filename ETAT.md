@@ -1007,6 +1007,25 @@ achats, actions irréversibles.
   simulés et un parcours séparé de 129 fichiers et 749 liens. Les téléchargements
   réels et une analyse intégrale du Mac personnel ne font pas partie de ces essais.
 
+## Étape 7, sous-étape 7.11, volet de la barre des menus (2026-12-15)
+
+- Retrait d’« Aperçu rapide » dans la barre latérale. Le clic gauche sur le bouclier
+  ouvre le volet blanc. Le clic droit conserve la commande « Quitter ».
+- Le volet utilise l’écran du clic et ses dimensions utiles en points, indépendamment
+  de la fenêtre principale et du facteur d’échelle de son écran. Les mesures défilent
+  sur un petit écran et les six commandes restent accessibles en bas.
+- Les relevés du tableau de bord alimentent les courbes du processeur et de la mémoire.
+  Des icônes identifient le stockage, la batterie, le réseau et la température selon
+  les capteurs disponibles. Les deux premiers processus sont classés par mémoire.
+- Les neuf tests de l’interface passent, dont le clic gauche unique, le placement aux
+  deux bords et la hauteur réduite. Les libellés français et anglais ont été contrôlés.
+- Vérification sur macOS avec un profil temporaire. Le volet affiche les mesures, y
+  compris avec la fenêtre masquée. Les débits réseau et les processus changent entre
+  deux relevés. « Ouvrir Arkwren » rétablit la fenêtre. La commande de test appelle la
+  même ouverture de volet. Le clic physique sur le bouclier reste à vérifier.
+- Les 369 tests Rust passent. Le formatage, Clippy, TypeScript, Svelte et les contrôles
+  du projet sur les règles, le code non sûr, le produit et les suppressions passent.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

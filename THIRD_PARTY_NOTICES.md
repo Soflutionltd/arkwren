@@ -227,7 +227,7 @@ The community and Elastic packs are not included.
 
 ### objc2-app-kit 0.3.2
 
-macOS application lifecycle bindings used by the memory review. Copyright the
+macOS application lifecycle and menu bar positioning bindings used by the memory review and the status panel. Copyright the
 objc2 contributors. [Source and MIT license](https://github.com/madsmtm/objc2).
 
 ## Téléchargement facultatif des règles

@@ -321,35 +321,6 @@ impl Shell {
             )
             .child(list)
             .child(div().flex_1())
-            .when(cfg!(target_os = "macos"), |side| {
-                side.child(
-                    div()
-                        .id("fast-view")
-                        .role(Role::Button)
-                        .aria_label(lang.home_quick())
-                        .focusable()
-                        .tab_stop(true)
-                        .cursor_pointer()
-                        .flex()
-                        .gap_2()
-                        .items_center()
-                        .px_2()
-                        .text_color(gpui::rgb(0xdce9ed))
-                        .child(
-                            svg()
-                                .path("icons/activity.svg")
-                                .size(px(18.))
-                                .text_color(gpui::rgb(0xdce9ed)),
-                        )
-                        .child(say("fast-label", lang.home_quick()))
-                        .on_click(cx.listener(|shell, _, window, cx| {
-                            #[cfg(target_os = "macos")]
-                            shell.quick_panel(window, cx);
-                            #[cfg(not(target_os = "macos"))]
-                            let _ = (shell, window, cx);
-                        })),
-                )
-            })
             .child(div().pb_3().child(self.link(
                 colors,
                 Screen::Settings,

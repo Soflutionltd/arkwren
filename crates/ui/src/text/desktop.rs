@@ -65,7 +65,8 @@ impl Lang {
         stay_hint:"Closing the window or quitting from the Dock keeps the app running. Use Quit in the menu bar to stop it.", "Fermer la fenêtre ou quitter depuis le Dock laisse l’app active. Pour tout arrêter, choisissez Quitter dans la barre de menus.";
         desktop_title:"Window and menu bar", "Fenêtre et barre de menus";
         hide_dock:"Hide the Dock icon when the window is closed", "Masquer l’icône du Dock quand la fenêtre est fermée";
-        menu_stats:"Show disk, memory and CPU in the menu", "Afficher le disque, la mémoire et le processeur dans le menu";
+        menu_stats:"Show live statistics in the menu bar panel", "Afficher les statistiques en direct dans le volet de la barre des menus";
+
 
         menu_error:"The menu bar is unavailable. The window will stay accessible from the Dock.", "La barre de menus est indisponible. La fenêtre reste accessible depuis le Dock.";
         gate_error:"Could not change the scheduled scan state. Check access to the app’s data folder.", "Impossible de modifier l’état des analyses planifiées. Vérifiez l’accès au dossier de données de l’app.";
@@ -119,5 +120,14 @@ impl Lang {
             ),
             Current(v) => format!("{} · v{v}", self.pick("Rules up to date", "Règles à jour")),
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Lang {
+    copy! {
+        panel_cpu:"CPU", "Processeur (CPU)";
+        panel_disk:"Storage", "Stockage";
+        panel_processes:"Top memory users", "Les plus gourmands en mémoire";
     }
 }

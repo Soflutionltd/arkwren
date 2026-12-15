@@ -1,5 +1,6 @@
 //! The main window remains owned by GPUI while hidden. AppKit callbacks
 //! only enqueue requests: no nested application or window borrows.
+mod anchor;
 use super::{Lang, Screen, Settings, Shell};
 use base::desktop::{self, Exit};
 use gpui::{ActivationPolicy, AppContext, AsyncApp, Context, Entity, Window, WindowHandle};
@@ -45,6 +46,7 @@ pub fn reopen() {
     OPEN.store(true, Ordering::Release)
 }
 pub fn install() -> bool {
+    tray_icon::TrayIconEvent::set_event_handler(Some(anchor::receive));
     platform::termination::install()
 }
 
@@ -156,7 +158,10 @@ impl Shell {
             self.question = None;
         }
         self.bar.hidden = true;
-        cx.hide();
+        // A hidden NSApplication can also hide its non-activating status panel.
+        if !anchor::hide_main_window() {
+            cx.hide();
+        }
         if prefs.hide_dock {
             cx.set_activation_policy(ActivationPolicy::Accessory)
         }
@@ -184,7 +189,7 @@ impl Shell {
             settings.notice = Some(l.gate_error());
             cx.notify()
         });
-        self.reveal(cx);
+        reopen();
     }
     pub(super) fn quit(&mut self, confirmed: bool, cx: &mut Context<Self>) {
         let mut scheduled = false;
@@ -266,16 +271,8 @@ impl Shell {
             self.reveal(cx);
             window.activate_window()
         }
-        while let Ok(event) = tray_icon::TrayIconEvent::receiver().try_recv() {
-            if let tray_icon::TrayIconEvent::Click {
-                button: tray_icon::MouseButton::Left,
-                button_state: tray_icon::MouseButtonState::Up,
-                rect,
-                ..
-            } = event
-            {
-                self.show_summary(rect, window, cx);
-            }
+        if let Some(click) = anchor::take() {
+            self.show_summary(click, cx);
         }
         let event = if EXIT.swap(false, Ordering::AcqRel) {
             Some(tray_icon::menu::MenuId::new("exit"))
@@ -412,7 +409,9 @@ impl Shell {
         };
         if !self.bar.hidden {
             self.bar.hidden = true;
-            cx.hide();
+            if !anchor::hide_main_window() {
+                cx.hide();
+            }
             if settings.desktop.hide_dock {
                 cx.set_activation_policy(ActivationPolicy::Accessory);
             }
@@ -437,7 +436,7 @@ impl Shell {
                 if let Err(e) = outcome {
                     s.settings.update(cx, |v, cx| v.update_error(e, cx));
                     if requested {
-                        s.reveal(cx)
+                        reopen()
                     }
                 }
                 cx.notify();
@@ -459,43 +458,29 @@ impl Drop for Summary {
     }
 }
 impl Shell {
-    pub(super) fn quick_panel(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if let Some(rect) = self.bar.tray.as_ref().and_then(|tray| tray._icon.rect()) {
-            self.show_summary(rect, window, cx);
-        } else {
-            STATS.store(true, Ordering::Release)
-        }
-    }
-    fn show_summary(&self, rect: tray_icon::Rect, window: &Window, cx: &mut Context<Self>) {
-        use gpui::{Bounds, WindowBounds, WindowKind, WindowOptions, point, px, size};
+    fn show_summary(&self, click: anchor::Anchor, cx: &mut Context<Self>) {
+        use gpui::{Bounds, WindowBounds, WindowKind, WindowOptions, px, size};
         if SUMMARY_OPEN.swap(true, Ordering::AcqRel) {
             return;
         }
-        let scale = window.scale_factor();
-        let width = 390.;
         let stats = self.settings.read(cx).desktop.show_stats;
-        let height = if stats { 548. } else { 138. };
-        let center = gpui::point(
-            px((rect.position.x as f32 + rect.size.width as f32 / 2.) / scale),
-            px((rect.position.y as f32 + rect.size.height as f32) / scale + 5.),
-        );
-        let mut origin = point(center.x - px(width / 2.), center.y);
-        if let Some(display) = cx
-            .displays()
-            .into_iter()
-            .find(|display| display.bounds().contains(&center))
-        {
-            let b = display.visible_bounds();
-            origin.x = origin
-                .x
-                .min(b.origin.x + b.size.width - px(width + 8.))
-                .max(b.origin.x + px(8.));
-            origin.y = origin
-                .y
-                .min(b.origin.y + b.size.height - px(height + 8.))
-                .max(b.origin.y);
-        }
+        let Some(display) = click
+            .display
+            .and_then(|id| cx.find_display(id))
+            .or_else(|| cx.primary_display())
+        else {
+            SUMMARY_OPEN.store(false, Ordering::Release);
+            STATS.store(true, Ordering::Release);
+            return;
+        };
+        let visible = display.visible_bounds();
+        let center = click
+            .center
+            .filter(|_| click.display == Some(display.id()))
+            .unwrap_or_else(|| f32::from(visible.center().x));
+        let (origin, width, height) = anchor::placement(visible, center, stats);
         let options = WindowOptions {
+            display_id: Some(display.id()),
             window_bounds: Some(WindowBounds::Windowed(Bounds {
                 origin,
                 size: size(px(width), px(height)),
@@ -540,7 +525,7 @@ impl gpui::Render for Summary {
             .size_full()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap_2()
             .p_4()
             .bg(c.window)
             .text_color(c.text)
@@ -565,7 +550,14 @@ impl gpui::Render for Summary {
                     ),
             );
         if self.stats {
-            body = body.child(self.home.read(cx).overview());
+            body = body.child(
+                div()
+                    .id("live-metrics")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(self.home.read(cx).overview()),
+            );
         }
         let mut footer = div()
             .flex()
@@ -644,7 +636,8 @@ impl gpui::Render for Summary {
                     }),
             );
         }
-        body.child(div().flex_1()).child(footer)
+        body.when(!self.stats, |b| b.child(div().flex_1()))
+            .child(footer.flex_none())
     }
 }
 
