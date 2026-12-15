@@ -8928,6 +8928,7 @@ dependencies = [
  "platform",
  "resvg",
  "security",
+ "service",
  "tray-icon",
 ]
 

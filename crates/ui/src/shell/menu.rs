@@ -176,10 +176,14 @@ impl Shell {
     fn local_scan(&self, cx: &Context<Self>) -> bool {
         self.security.read(cx).scanning()
             || self.cleaning.read(cx).stop.is_some()
+            || self.files.read(cx).stop.is_some()
             || self.home.read(cx).stop.is_some()
     }
     fn busy(&self, cx: &Context<Self>) -> bool {
         self.applications.read(cx).busy()
+            || [&self.files, &self.performance, &self.history]
+                .iter()
+                .any(|e| e.read(cx).busy())
             || self.cleaning.read(cx).busy()
             || self.security.read(cx).busy()
             || self.settings.read(cx).changing
@@ -212,6 +216,7 @@ impl Shell {
                 scheduled,
                 self.security.read(cx).scanning(),
                 self.cleaning.read(cx).stop.is_some(),
+                self.files.read(cx).stop.is_some(),
                 self.home.read(cx).stop.is_some(),
             ]
             .into_iter()
@@ -229,9 +234,13 @@ impl Shell {
             }
             if confirmed {
                 self.security.read(cx).stop();
-                for flag in [&self.home.read(cx).stop, &self.cleaning.read(cx).stop]
-                    .into_iter()
-                    .flatten()
+                for flag in [
+                    &self.files.read(cx).stop,
+                    &self.home.read(cx).stop,
+                    &self.cleaning.read(cx).stop,
+                ]
+                .into_iter()
+                .flatten()
                 {
                     flag.store(true, Ordering::Release);
                 }
@@ -286,6 +295,7 @@ impl Shell {
             self.reveal(cx);
             window.activate_window();
             if self.question.is_none()
+                && !self.reviewing(cx)
                 && !self.applications.read(cx).confirming()
                 && !self.security.read(cx).showing_dialog()
             {
@@ -299,7 +309,8 @@ impl Shell {
                 }
             }
         }
-        if self.question == Some(false) && !self.security.read(cx).scanning() {
+        if self.question == Some(false) && !self.file_question && !self.security.read(cx).scanning()
+        {
             self.question = None;
             cx.notify()
         }
@@ -374,6 +385,9 @@ impl Shell {
             return;
         }
         if self.local_scan(cx)
+            || [&self.files, &self.performance, &self.history]
+                .iter()
+                .any(|e| e.read(cx).pending())
             || self.applications.read(cx).pending()
             || self.cleaning.read(cx).pending()
             || self.security.read(cx).pending()

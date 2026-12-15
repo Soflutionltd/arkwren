@@ -324,7 +324,7 @@ pub fn erase_journal(path: &Path) -> io::Result<()> {
 }
 
 pub fn restore(journal_path: &Path, id: &str, home: &str) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, None, home, None)
+    finish_restore(journal_path, id, None, home, None, None)
 }
 
 /// Restore an item, quarantined or not. A quarantined file opens only with
@@ -335,7 +335,7 @@ pub fn restore_quarantined(
     home: &str,
     key: &[u8; 32],
 ) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, None, home, Some(key))
+    finish_restore(journal_path, id, None, home, Some(key), None)
 }
 
 /// Restore when the key file is gone. `origin` and `destination` must be the
@@ -352,7 +352,14 @@ pub fn restore_acknowledged(
     destination: &str,
     home: &str,
 ) -> Result<ReceiptEntry, RestoreError> {
-    finish_restore(journal_path, id, Some((origin, destination)), home, None)
+    finish_restore(
+        journal_path,
+        id,
+        Some((origin, destination)),
+        home,
+        None,
+        None,
+    )
 }
 
 /// Sign every line again with the key already on disk.
@@ -378,18 +385,37 @@ pub fn reseal_journal(path: &Path) -> io::Result<()> {
     internal_files::rewrite_atomically(path, &sealed)
 }
 
+pub(crate) fn restore_reviewed(
+    path: &Path,
+    entry: &ReceiptEntry,
+    home: &str,
+) -> Result<ReceiptEntry, RestoreError> {
+    finish_restore(path, &entry.id, None, home, None, Some(entry))
+}
+
 fn finish_restore(
     journal_path: &Path,
     id: &str,
     shown: Option<(&str, &str)>,
     home: &str,
     quarantine_key: Option<&[u8; 32]>,
+    reviewed: Option<&ReceiptEntry>,
 ) -> Result<ReceiptEntry, RestoreError> {
     let _lock = lock_journal(journal_path).map_err(RestoreError::Io)?;
     reconcile_unlocked(journal_path, home).map_err(RestoreError::Io)?;
     let Some(record) = latest_moved(journal_path, id)? else {
         return open_or_missing(journal_path, id);
     };
+    if let Some(e) = reviewed
+        && (e.path != record.path
+            || e.destination != record.destination
+            || e.bytes != record.bytes
+            || e.disposal != record.disposal
+            || e.rule != record.rule
+            || e.result != record.result)
+    {
+        return Err(RestoreError::Refused);
+    }
     let sealed = match read_key(journal_path).map_err(RestoreError::Io)? {
         KeyFile::Present(key) => {
             if !mac_matches(&record, &key).map_err(RestoreError::Io)? {
@@ -3882,6 +3908,61 @@ fn quick_check(database: &str) -> Result<(), MaintenanceError> {
     }
 }
 
+/// Pin the database shown in the preview, including its Mail version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompactTarget {
+    path: PathBuf,
+    identity: FileIdentity,
+    bytes: u64,
+    modified: SystemTime,
+}
+impl CompactTarget {
+    pub fn capture(path: &Path) -> Result<Self, MaintenanceError> {
+        if !ancestors_are_plain(path) {
+            return Err(MaintenanceError::NotFound);
+        }
+        let meta = fs::symlink_metadata(path).map_err(|_| MaintenanceError::NotFound)?;
+        if !meta.is_file() {
+            return Err(MaintenanceError::NotFound);
+        }
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut companion = path.as_os_str().to_owned();
+            companion.push(suffix);
+            match fs::symlink_metadata(companion) {
+                Ok(meta) if meta.is_file() => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                _ => return Err(MaintenanceError::NotFound),
+            }
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            identity: file_identity(path).map_err(|_| MaintenanceError::NotFound)?,
+            bytes: meta.len(),
+            modified: meta.modified().map_err(|_| MaintenanceError::NotFound)?,
+        })
+    }
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+    fn check(&self, path: &Path) -> Result<(), MaintenanceError> {
+        if self.path != path || *self != Self::capture(path)? {
+            return Err(MaintenanceError::Failed(
+                "database changed since preview".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub fn confirm(
+        &self,
+        task: &str,
+        home: &Path,
+        apps: &crate::RunningApps,
+        backups: &Path,
+    ) -> Result<CompactReport, MaintenanceError> {
+        compact_checked(task, home, apps, backups, false, Some(self))
+    }
+}
+
 /// Rewrites an app's database without its free pages (SQLite `VACUUM`),
 /// only with the app closed and the database passing its check. A copy of
 /// the database and of its journal files is taken first into `backups`;
@@ -3893,6 +3974,17 @@ pub fn compact_database(
     backups: &Path,
     simulate: bool,
 ) -> Result<CompactReport, MaintenanceError> {
+    compact_checked(task, home, apps, backups, simulate, None)
+}
+
+fn compact_checked(
+    task: &str,
+    home: &Path,
+    apps: &crate::RunningApps,
+    backups: &Path,
+    simulate: bool,
+    reviewed: Option<&CompactTarget>,
+) -> Result<CompactReport, MaintenanceError> {
     if host_os() != OsKind::Macos {
         return Err(MaintenanceError::NotOffered);
     }
@@ -3902,11 +3994,11 @@ pub fn compact_database(
     if apps.state(app) != AppState::Closed {
         return Err(MaintenanceError::AppOpen(app.to_string()));
     }
-    let meta = fs::symlink_metadata(&database).map_err(|_| MaintenanceError::NotFound)?;
-    if !meta.is_file() {
-        return Err(MaintenanceError::NotFound);
+    let target = CompactTarget::capture(&database)?;
+    if let Some(reviewed) = reviewed {
+        reviewed.check(&database)?;
     }
-    let before = meta.len();
+    let before = target.bytes;
     let Some(text) = database.to_str() else {
         return Err(MaintenanceError::Failed(
             "the path is not valid text".to_string(),
@@ -3921,6 +4013,10 @@ pub fn compact_database(
             backup: None,
         });
     }
+    target.check(&database)?;
+    if !ancestors_are_plain(&backups.join("backup")) {
+        return Err(MaintenanceError::NotFound);
+    }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| MaintenanceError::Failed(error.to_string()))?
@@ -3930,8 +4026,10 @@ pub fn compact_database(
     let mut copied = Vec::new();
     for suffix in ["", "-wal", "-shm"] {
         let source = PathBuf::from(format!("{text}{suffix}"));
-        if fs::symlink_metadata(&source).is_err() {
-            continue;
+        match fs::symlink_metadata(&source) {
+            Ok(meta) if meta.is_file() => {}
+            Err(e) if !suffix.is_empty() && e.kind() == io::ErrorKind::NotFound => continue,
+            _ => return Err(MaintenanceError::NotFound),
         }
         let Some(name) = source.file_name() else {
             return Err(MaintenanceError::Failed("no file name".to_string()));
@@ -3950,6 +4048,7 @@ pub fn compact_database(
         }
         copied.push((source, copy));
     }
+    target.check(&database)?;
     let compacted = run_tool(
         "/usr/bin/sqlite3",
         &[text, "VACUUM;"],
@@ -3960,6 +4059,14 @@ pub fn compact_database(
         .and_then(|_| quick_check(text));
     if let Err(error) = checked {
         for (source, copy) in &copied {
+            if !ancestors_are_plain(source)
+                || !fs::symlink_metadata(source).is_ok_and(|m| m.is_file())
+            {
+                return Err(MaintenanceError::Failed(format!(
+                    "unsafe restore target, backup in {}",
+                    backup.display()
+                )));
+            }
             fs::copy(copy, source).map_err(|put_back| {
                 MaintenanceError::Failed(format!(
                     "{error:?}; putting the copy back failed too: {put_back}; the copy is in {}",

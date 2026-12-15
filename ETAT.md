@@ -1,7 +1,6 @@
 # État
 
-L'étape 7.6 attend la validation d'Antoine sur Mac. Voir les sections 7.5 et 7.6 pour
-Applications, les réglages et la barre de menus. Le dépôt est public sous PolyForm Strict 1.0.0
+L’étape 7.7 ajoute Fichiers, Performance et Historique. Le dépôt est public sous PolyForm Strict 1.0.0
 avec exception de contribution. Le canal de mises à jour reste désactivé.
 Terminer les lots de noms d'apps avant l'étape 8.
 
@@ -906,6 +905,26 @@ achats, actions irréversibles.
   autorisations de licence inutilisées qu'en 7.5. GitHub Actions n'a lancé aucun test sur le
   commit de licence `c16e2b3` (état `startup_failure`).
 
+## Étape 7, sous-étape 7.7, Fichiers, Performance et Historique (2026-12-15)
+
+- Fichiers ouvre le sélecteur de dossier, classe les 100 plus gros fichiers ou groupe les copies
+  identiques. Aucune présélection. Une simulation précède la confirmation de la sélection exacte.
+  Le moteur interdit la dernière copie et contrôle de nouveau les fichiers avant déplacement.
+  Pour borner la mémoire des listes de copies, le plan retient des groupes entiers, jusqu’à
+  4 096 fichiers et 32 Mio de chemins de contrôle estimés. Les autres sont comptés parmi les écarts.
+- Performance liste les diagnostics et tâches du moteur pour le système courant. Sur Mac, la
+  réinitialisation des vignettes et les compactages demandent confirmation. Le chemin et l’identité
+  de la base doivent correspondre à l’aperçu. Le cache DNS demande le service administrateur.
+  Homebrew et les simulateurs restent en inventaire, car leurs commandes recalculent la sélection.
+- Historique présente les opérations récentes et permet de restaurer un élément de la corbeille
+  ou du coffre après aperçu des deux chemins et contrôle du reçu signé. Les éléments en quarantaine
+  restent gérés dans Sécurité. Aucun remplacement d’un élément existant.
+- Le mode automatique sur Mac consulte la première langue de macOS. Le réglage explicite reste
+  prioritaire. La barre latérale associe directement les sept libellés à sept destinations.
+- Pour cette compilation Mac locale signée, utiliser
+  `cargo build --release --locked -p security -p ui -p service --features yara-x/pulley`.
+  Le moteur interprété évite le conflit du code généré à la volée avec la protection d’exécution de macOS.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches
@@ -928,7 +947,7 @@ achats, actions irréversibles.
 
 ## Prochaine action
 
-Après validation des écrans Applications et Réglages et du menu Mac, poursuivre par Fichiers.
+Faire valider les trois écrans sur Mac. L’écran Activité reste distinct de l’historique des opérations.
 
 ## Repères antérieurs de la CI
 

@@ -601,3 +601,23 @@ fn the_scheduled_scan_saves_a_report_and_removes_nothing() {
         .expect("run");
     assert!(!unknown.status.success());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn desktop_maintenance_distinguishes_reports_from_previews() {
+    use service::upkeep::{self, Error, Inspection, Report};
+    let home = Home::create();
+    let mut env = EnvMap::new();
+    env.set("HOME", home.root.to_str().expect("home").to_owned());
+    let places = places(host_os(), &env).expect("places");
+    let prefs = home.old_file("Library/Preferences/broken.plist");
+    let inspect = |id| upkeep::inspect(id, &home.root, &places);
+    assert!(matches!(inspect("not-a-task"), Err(Error::Unavailable)));
+    assert!(
+        matches!(inspect("preferences-check"),Ok(Inspection::Report(Report::Lines(items))) if items==vec![prefs.display().to_string()])
+    );
+    assert_eq!(fs::read(&prefs).expect("untouched"), b"old cache");
+    assert!(
+        matches!(inspect("quicklook-cache"),Ok(Inspection::Review(p)) if p.task()=="quicklook-cache" && p.detail()==base::maintenance_command("quicklook-cache").expect("preview"))
+    );
+}

@@ -15,15 +15,20 @@ use crate::protection::Security;
 use crate::settings::Settings;
 use crate::text::Lang;
 use crate::theme::{Look, Palette};
+use crate::tools::{Kind, StopFiles, Tools};
 
-const SECTION_ICONS: [&str; 7] = [
-    "icons/home.svg",
-    "icons/clean.svg",
-    "icons/apps.svg",
-    "icons/files.svg",
-    "icons/performance.svg",
-    "icons/security.svg",
-    "icons/history.svg",
+const SECTIONS: [(Screen, &str, &str); 7] = [
+    (Screen::Home, "open-home", "icons/home.svg"),
+    (Screen::Cleaning, "open-cleaning", "icons/clean.svg"),
+    (Screen::Applications, "open-applications", "icons/apps.svg"),
+    (Screen::Files, "open-files", "icons/files.svg"),
+    (
+        Screen::Performance,
+        "open-performance",
+        "icons/performance.svg",
+    ),
+    (Screen::Security, "open-security", "icons/security.svg"),
+    (Screen::History, "open-history", "icons/history.svg"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,6 +36,9 @@ enum Screen {
     Home,
     Cleaning,
     Applications,
+    Files,
+    Performance,
+    History,
     Security,
     Settings,
 }
@@ -48,6 +56,10 @@ pub struct Shell {
     home: Entity<Home>,
     cleaning: Entity<Cleaning>,
     applications: Entity<Applications>,
+    files: Entity<Tools>,
+    performance: Entity<Tools>,
+    history: Entity<Tools>,
+    file_question: bool,
     security: Entity<Security>,
     settings: Entity<Settings>,
 }
@@ -58,6 +70,8 @@ impl Shell {
         let locale = std::env::var("LC_ALL")
             .or_else(|_| std::env::var("LANG"))
             .ok();
+        #[cfg(target_os = "macos")]
+        let locale = platform::preferred_language().or(locale);
         let lang = Lang::choose(
             session
                 .as_ref()
@@ -71,6 +85,28 @@ impl Shell {
         cx.observe(&applications, |shell, _, cx| {
             if shell.screen == Screen::Applications {
                 cx.notify();
+            }
+        })
+        .detach();
+        let files = cx.new(|cx| Tools::new(look, Kind::Files, cx));
+        let performance = cx.new(|cx| Tools::new(look, Kind::Performance, cx));
+        let history = cx.new(|cx| Tools::new(look, Kind::History, cx));
+        for entity in [&files, &performance, &history] {
+            cx.observe(entity, |shell, _, cx| {
+                if shell.file_question
+                    && shell.question == Some(false)
+                    && shell.files.read(cx).stop.is_none()
+                {
+                    shell.question = None;
+                }
+                cx.notify()
+            })
+            .detach();
+        }
+        cx.subscribe(&files, |shell, _, _: &StopFiles, cx| {
+            if shell.files.read(cx).stop.is_some() {
+                shell.ask(false, cx);
+                shell.file_question = true;
             }
         })
         .detach();
@@ -111,6 +147,10 @@ impl Shell {
             home: cx.new(|cx| Home::new(look, &session, cx)),
             cleaning: cx.new(|_| Cleaning::new(look, &session)),
             applications,
+            files,
+            performance,
+            history,
+            file_question: false,
             security,
             settings,
         }
@@ -150,6 +190,9 @@ impl Shell {
                 .hover(move |style| style.bg(colors.selected))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.screen = screen;
+                    if screen == Screen::History {
+                        shell.history.update(cx, |v, cx| v.refresh(cx));
+                    }
                     if screen == Screen::Applications {
                         shell.applications.update(cx, |view, cx| view.open(cx));
                     }
@@ -158,39 +201,21 @@ impl Shell {
         }
     }
 
+    fn reviewing(&self, cx: &Context<Self>) -> bool {
+        // An async preview can finish after a switch to another screen.
+        match self.screen {
+            Screen::Files => self.files.read(cx).confirming(),
+            Screen::Performance => self.performance.read(cx).confirming(),
+            Screen::History => self.history.read(cx).confirming(),
+            _ => false,
+        }
+    }
+
     fn sidebar(&self, colors: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let lang = self.look.lang;
         let mut list = div().flex().flex_col().gap_1();
-        for (index, (label, icon)) in lang.sections().into_iter().zip(SECTION_ICONS).enumerate() {
-            let open = match index {
-                0 => Some((Screen::Home, "open-home")),
-                1 => Some((Screen::Cleaning, "open-cleaning")),
-                2 => Some((Screen::Applications, "open-applications")),
-                5 => Some((Screen::Security, "open-security")),
-                _ => None,
-            };
-            if let Some((screen, name)) = open {
-                list = list.child(self.link(colors, screen, name, icon, label, cx));
-                continue;
-            }
-            let tint = colors.faint;
-            let row = div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_2()
-                .h(px(30.))
-                .rounded_md()
-                .text_color(tint)
-                .child(svg().path(icon).size(px(16.)).text_color(tint))
-                .child(div().flex_1().child(say(("section", index), label)));
-            let row = row.child(
-                div()
-                    .text_size(px(10.))
-                    .text_color(colors.faint)
-                    .child(say(("later", index), lang.coming())),
-            );
-            list = list.child(row);
+        for (label, (screen, name, icon)) in lang.sections().into_iter().zip(SECTIONS) {
+            list = list.child(self.link(colors, screen, name, icon, label, cx));
         }
         div()
             .w(px(200.))
@@ -247,9 +272,14 @@ impl Render for Shell {
         if self.screen == Screen::Security && self.security.read(cx).showing_dialog() {
             return root.child(self.security.clone());
         }
-        root.child(self.sidebar(colors, cx)).child(
+        let root = if self.reviewing(cx) {
+            root
+        } else {
+            root.child(self.sidebar(colors, cx))
+        };
+        root.child(
             div()
-                .id("screen")
+                .id(("screen", self.screen as usize))
                 .flex_1()
                 .min_w_0()
                 .h_full()
@@ -261,9 +291,37 @@ impl Render for Shell {
                     Screen::Home => self.home.clone().into_any_element(),
                     Screen::Applications => self.applications.clone().into_any_element(),
                     Screen::Cleaning => self.cleaning.clone().into_any_element(),
+                    Screen::Files => self.files.clone().into_any_element(),
+                    Screen::Performance => self.performance.clone().into_any_element(),
+                    Screen::History => self.history.clone().into_any_element(),
                     Screen::Security => self.security.clone().into_any_element(),
                     Screen::Settings => self.settings.clone().into_any_element(),
                 }),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_sidebar_label_has_a_unique_destination_in_both_languages() {
+        for lang in [Lang::En, Lang::Fr] {
+            let labels = lang.sections();
+            assert_eq!(SECTIONS.len(), labels.len());
+            for (i, (screen, name, icon)) in SECTIONS.iter().enumerate() {
+                assert!(!labels[i].is_empty() && !name.is_empty() && !icon.is_empty());
+                assert!(
+                    !SECTIONS[..i]
+                        .iter()
+                        .any(|(s, n, _)| s == screen || n == name)
+                );
+            }
+        }
+        assert!(
+            SECTIONS[3].0 == Screen::Files
+                && SECTIONS[4].0 == Screen::Performance
+                && SECTIONS[6].0 == Screen::History
+        );
     }
 }

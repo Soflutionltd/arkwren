@@ -113,6 +113,23 @@ mod compaction {
     }
 
     #[test]
+    fn desktop_compaction_refuses_a_new_mail_version_or_linked_journal() {
+        let home = folder("mail-preview");
+        let backups = folder("mail-backups");
+        let db = put(&home, "Library/Mail/V1/MailData/Envelope Index", b"old");
+        let target = base::CompactTarget::capture(&db).expect("snapshot");
+        let newer = put(&home, "Library/Mail/V2/MailData/Envelope Index", b"new");
+        assert!(matches!(
+            target.confirm("compact-mail", &home, &apps(&["finder"]), &backups),
+            Err(base::MaintenanceError::Failed(s)) if s == "database changed since preview"
+        ));
+        assert_eq!(fs::read(&newer).expect("untouched"), b"new");
+        assert_eq!(fs::read_dir(backups).expect("backups").count(), 0);
+        std::os::unix::fs::symlink(&newer, db.with_file_name("Envelope Index-wal")).expect("link");
+        assert!(base::CompactTarget::capture(&db).is_err());
+    }
+
+    #[test]
     fn a_database_with_free_pages_is_compacted_after_a_copy() {
         let home = folder("compact");
         let backups = folder("compact-backups");

@@ -1,4 +1,5 @@
 mod act;
+pub mod activity;
 pub mod applications;
 mod apps;
 mod command;
@@ -8,6 +9,7 @@ mod disk;
 mod disk_index;
 mod duplicates;
 mod extensions;
+pub mod files;
 mod finders;
 mod git_index;
 mod health;
@@ -34,7 +36,7 @@ pub mod updates;
 mod verdict_cache;
 
 pub use act::{
-    AppState, CompactReport, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
+    AppState, CompactReport, CompactTarget, ExecuteError, ExecuteOptions, GSettings, HistoryEntry,
     MaintenanceError, Quarantine, ReceiptEntry, Report, RestoreError, ScheduleChange, SettingError,
     SettingRecord, SettingStore, ThinError, ThinReport, admin_maintenance_command,
     apply_scan_schedule, change_setting, clean_selection, compact_database, compactable_database,

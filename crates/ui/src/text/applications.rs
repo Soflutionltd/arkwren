@@ -24,7 +24,7 @@ impl Lang {
         app_only: "Only this app will move. Its data and settings will stay in place.", "Seule cette app sera déplacée. Ses données et ses réglages resteront en place.";
         files_only: "Check each path. Preferences and saved data may be included.", "Vérifiez chaque chemin. La sélection peut inclure des préférences et des données enregistrées.";
         system_bin: "macOS Trash · Recoverable until emptied", "Corbeille de macOS · Restauration possible avant de la vider";
-        local_bin: "Local trash · Recoverable with the command line", "Corbeille locale · Restauration possible en ligne de commande";
+        local_bin: "Local trash · Restore from History", "Corbeille locale · Restauration depuis l’historique";
         app_removed: "Application moved to the trash", "Application placée dans la corbeille";
         app_removed_hint: "Its files are still in place. Check for leftovers or keep them for later.", "Ses fichiers sont restés en place. Vous pouvez les conserver ou rechercher les résidus.";
         app_results: "Results", "Résultats";

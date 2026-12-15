@@ -17,7 +17,8 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 - Moteur `crates/base` : analyse par règles, plan signé, exécution vers corbeille ou coffre, historique, restauration,
   doublons, apps, désinstallation, santé du système, entretien, scan récurrent (macOS, agent launchd).
 - Antimalware `crates/security` (YARA-X, paquet de règles signé). Service `crates/service` (Mac). CLI `crates/cli`.
-- L'interface `crates/ui` propose Accueil, Nettoyage, Applications, Sécurité et Réglages.
+- L’interface `crates/ui` propose Accueil, Nettoyage, Applications, Fichiers, Performance, Sécurité, Historique et Réglages.
+  Les limites figurent dans `ETAT.md`, étape 7.7.
 - Sur Mac, la barre de menus garde l'app active à la fermeture de la fenêtre. « Quitter » suspend
   les analyses planifiées jusqu'à la prochaine ouverture. L'arrêt d'une analyse demande confirmation.
 - La préparation des mises à jour signées depuis GitHub est décrite dans `docs/mises-a-jour.md`.
@@ -32,16 +33,13 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
 
 ## Ce qui reste à faire, dans cet ordre
 
-1. Faire valider **Applications**, les **Réglages** et la barre de menus par Antoine.
-2. Écran **Fichiers** : gros fichiers, doublons (le moteur le fait), même schéma aperçu puis confirmation.
-3. Écran **Performance** : tâches d'entretien proposées par le moteur (`run_admin_maintenance`, entretien utilisateur).
-4. Écran **Historique** et écran **Activité** : historique des actions avec restauration, cumul de l'espace gagné,
-   nombre de recherches de malwares, dernière analyse.
-5. Scan récurrent sur Linux (minuterie systemd utilisateur) et Windows (planificateur de tâches) ; la désinstallation
+1. Faire valider les écrans sur Mac, les réglages et la barre de menus.
+2. Préparer l’écran Activité (cumul de l’espace gagné, nombre de recherches de malwares, dernière analyse).
+3. Scan récurrent sur Linux (minuterie systemd utilisateur) et Windows (planificateur de tâches) ; la désinstallation
    d'Arkwren doit retirer l'agent de scan.
-6. Retirer l'ancien squelette Tauri et Svelte (`crates/app`) et son job CI, une fois l'interface gpui validée.
-7. Étape 6.2 restante : transport Linux, tube nommé Windows, enregistrement du service (`SMAppService`).
-8. Étape 8 : vérifier le canal de mise à jour sur une version signée et préparer la diffusion. **Ne rien publier, signer, notariser ni rendre public
+4. Retirer l'ancien squelette Tauri et Svelte (`crates/app`) et son job CI, une fois l'interface gpui validée.
+5. Étape 6.2 restante : transport Linux, tube nommé Windows, enregistrement du service (`SMAppService`).
+6. Étape 8 : vérifier le canal de mise à jour sur une version signée et préparer la diffusion. **Ne rien publier, signer, notariser ni rendre public
    sans l'accord explicite d'Antoine.**
 
 ## Règles de travail

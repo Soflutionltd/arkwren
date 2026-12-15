@@ -12,3 +12,11 @@ mod windows;
 
 #[cfg(windows)]
 pub use windows::{copy_refusal, rename_opened_no_replace, restrict_to_current_user};
+
+/// A Finder launch can inherit a neutral POSIX locale even on a French Mac.
+#[cfg(target_os = "macos")]
+pub fn preferred_language() -> Option<String> {
+    objc2_foundation::NSLocale::preferredLanguages()
+        .firstObject()
+        .map(|s| s.to_string())
+}

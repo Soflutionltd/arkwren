@@ -11,6 +11,7 @@ mod settings;
 mod shell;
 mod text;
 mod theme;
+mod tools;
 
 use gpui::{
     App, Bounds, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px,

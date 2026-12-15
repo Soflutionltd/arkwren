@@ -3,6 +3,7 @@
 mod applications;
 mod desktop;
 mod security;
+mod tools;
 
 use base::HealthReason;
 
@@ -58,10 +59,6 @@ impl Lang {
                 "Historique",
             ],
         }
-    }
-
-    pub fn coming(self) -> &'static str {
-        self.pick("Later", "Plus tard")
     }
 
     pub fn headline(self, score: u8) -> &'static str {

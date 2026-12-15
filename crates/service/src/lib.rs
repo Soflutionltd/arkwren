@@ -32,3 +32,4 @@ pub fn linked_product_name() -> &'static str {
     let _ = security::linked_product_name();
     base::PRODUCT.name
 }
+pub mod upkeep;

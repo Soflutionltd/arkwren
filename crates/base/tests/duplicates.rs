@@ -317,3 +317,64 @@ fn a_copy_inside_git_is_never_proposed() {
         .collect();
     assert_eq!(paths, [outside.to_str().expect("utf-8").to_string()]);
 }
+
+#[test]
+fn desktop_search_preserves_a_copy_and_binds_the_trash_preview() {
+    use base::files::{self, Search};
+    let home = Home::new();
+    let a = home.write("Downloads/a.txt", b"sample");
+    let b = home.write("Downloads/b.txt", b"sample");
+    let env = home.env();
+    let places = base::places(host_os(), &env).expect("places");
+    let mut settings = base::load_settings(&places.settings_file).expect("settings");
+    settings.system_trash = false;
+    base::save_settings(&places.settings_file, &settings).expect("private trash");
+    let search = |mode| {
+        files::search(
+            &home.root.join("Downloads"),
+            mode,
+            &env,
+            &places,
+            &AtomicBool::new(false),
+        )
+        .expect("search")
+    };
+    let results = search(Search::Duplicates);
+    assert_eq!(results.items().len(), 2);
+    let all = results.items().iter().map(|c| c.id.clone()).collect();
+    assert!(matches!(results.preview(all), Err(files::Error::LastCopy)));
+    let results = search(Search::Duplicates);
+    let (first, group) = results.rows().next().expect("first row");
+    assert_eq!(first.path.as_deref(), a.to_str());
+    assert_eq!(group, 1);
+    let one = vec![first.id.clone()];
+    let preview = results.preview(one).expect("preview");
+    assert_eq!(preview.entries().len(), 1);
+    assert!(a.exists() && b.exists());
+    let report = preview.confirm().expect("confirm");
+    assert_eq!(report.entries[0].result, "moved");
+    assert!(!a.exists() && b.exists());
+    let mut events = base::activity::timeline(&places).expect("history");
+    let restore = events.remove(0).restore.expect("restore action");
+    home.write("Downloads/a.txt", b"new");
+    assert!(matches!(
+        restore.clone().confirm(&home.text()),
+        Err(base::RestoreError::WouldOverwrite)
+    ));
+    assert_eq!(fs::read(&a).expect("new file"), b"new");
+    fs::remove_file(&a).expect("remove fixture");
+    restore.confirm(&home.text()).expect("restore");
+    assert_eq!(fs::read(&a).expect("restored"), b"sample");
+    let events = base::activity::timeline(&places).expect("updated history");
+    assert_eq!(events[0].record.entry.result, "restored");
+    assert!(events.iter().all(|e| e.restore.is_none()));
+    let results = search(Search::Largest);
+    assert!(results.items().iter().all(|c| !c.directory && !c.suggested));
+    assert_eq!(results.items().len(), 2);
+    let one = vec![results.items()[0].id.clone()];
+    let preview = results.preview(one).expect("large preview");
+    settings.system_trash = true;
+    base::save_settings(&places.settings_file, &settings).expect("change setting");
+    assert!(matches!(preview.confirm(), Err(files::Error::Changed)));
+    assert!(a.exists() && b.exists());
+}

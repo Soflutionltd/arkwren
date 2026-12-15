@@ -5,6 +5,7 @@ use gpui::{Context, Div, FontWeight, KeyDownEvent, Role, Window, div, img, prelu
 
 impl Shell {
     pub(super) fn ask(&mut self, quit: bool, cx: &mut Context<Self>) {
+        self.file_question = false;
         self.question = Some(quit);
         self.focus_keep = true;
         cx.notify();
@@ -20,6 +21,10 @@ impl Shell {
         if quit {
             #[cfg(target_os = "macos")]
             self.quit(true, cx);
+        } else if self.file_question {
+            if let Some(flag) = &self.files.read(cx).stop {
+                flag.store(true, std::sync::atomic::Ordering::Release)
+            }
         } else {
             self.security.read(cx).stop();
         }

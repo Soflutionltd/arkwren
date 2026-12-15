@@ -217,7 +217,7 @@ impl Applications {
         .detach();
     }
 
-    fn button(
+    pub(crate) fn button(
         colors: Palette,
         id: impl Into<gpui::ElementId>,
         label: &'static str,
