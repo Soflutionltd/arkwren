@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="284 96 855 277" width="1710" height="554" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#112e3c" />
+      <stop offset="1" stop-color="#08232e" />
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#eaf9f4" />
+      <stop offset="1" stop-color="#a3e4de" />
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#198f87" />
+      <stop offset="1" stop-color="#082c43" />
+    </linearGradient>
+    <linearGradient id="crest" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#54e2bb" />
+      <stop offset="1" stop-color="#108a91" />
+    </linearGradient>
+    <linearGradient id="chest" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#ffffed" />
+      <stop offset="1" stop-color="#89e4da" />
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f1faf6" />
+      <stop offset="1" stop-color="#ddf3ef" />
+    </linearGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#087f71" />
+      <stop offset="1" stop-color="#075a56" />
+    </linearGradient>
+    <clipPath id="window">
+      <rect x="0" y="0" width="1180" height="762" rx="22" fill="white" />
+    </clipPath>
+    <clipPath id="hero">
+      <rect x="284" y="96" width="855" height="277" rx="24" fill="white" />
+    </clipPath>
+    <linearGradient id="homepanel" x2="1" y2="1">
+      <stop stop-color="#173d47" stop-opacity="1" />
+      <stop offset="1" stop-color="#091d2a" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="homebg" x2="1" y2="1">
+      <stop stop-color="#b6ddce" stop-opacity="1" />
+      <stop offset="1" stop-color="#418995" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="homecta" x2="1" y2="1">
+      <stop stop-color="#0b9180" stop-opacity="1" />
+      <stop offset="1" stop-color="#006958" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="homea" x2="0" y2="1">
+      <stop stop-color="#47d7b6" stop-opacity="0.36" />
+      <stop offset="1" stop-color="#15aca0" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="homeb" x2="0" y2="1">
+      <stop stop-color="#9688ff" stop-opacity="0.42" />
+      <stop offset="1" stop-color="#b3acff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="homec" x2="0" y2="1">
+      <stop stop-color="#46a3fa" stop-opacity="0.28" />
+      <stop offset="1" stop-color="#46a3fa" stop-opacity="0" />
+    </linearGradient>
+    <clipPath id="homecut">
+      <rect x="0" y="0" width="1192" height="788" rx="20" fill="white" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#hero)">
+    <rect x="284" y="96" width="855" height="277" rx="24" fill="url(#mist)" />
+    <circle cx="1009" cy="245" r="219" fill="url(#sky)" />
+    <circle cx="1017" cy="219" r="104" fill="#fff6d8" />
+    <circle cx="1017" cy="219" r="121" stroke="#ffffff" stroke-width="1.15" opacity=".58" fill="none" />
+    <circle cx="1017" cy="219" r="137" stroke="#ffffff" stroke-width="1.15" opacity=".58" fill="none" />
+    <circle cx="1017" cy="219" r="153" stroke="#ffffff" stroke-width="1.15" opacity=".58" fill="none" />
+    <circle cx="1017" cy="219" r="169" stroke="#ffffff" stroke-width="1.15" opacity=".58" fill="none" />
+    <circle cx="1017" cy="219" r="185" stroke="#ffffff" stroke-width="1.15" opacity=".58" fill="none" />
+    <path d="M650 375Q771 314 864 315T1041 260T1174 252V395H650Z" fill="#a2dcd3" />
+    <path d="M695 390Q793 334 913 346T1107 293L1180 275V396Z" fill="#4ab7ae" />
+    <path d="M834 377Q911 352 976 350T1158 309L1165 389Z" fill="#138286" />
+    <path d="M898 382Q1012 376 1152 328V390Z" fill="#125868" />
+    <g transform="translate(792 132)">
+      <path d="M49 195L115 122L181 124L103 178Z" fill="#0b485b" />
+      <path d="M29 204L121 124L127 156Z" fill="#24ab9b" />
+      <path d="M103 164L71 196L156 150L157 120Z" fill="#0f7380" />
+      <path d="M61 79L158 98Q201 27 242 52Q253 57 259 69L293 79L254 87Q235 153 143 163Z" fill="url(#wing)" />
+      <path d="M258 69L292 79L251 84Z" fill="#0b3645" />
+      <path d="M255 83Q238 154 133 165Q192 147 208 97Q225 70 255 83Z" fill="url(#chest)" />
+      <path d="M156 103L23 10Q103 19 196 90L148 132L82 140L38 87L95 99Z" fill="url(#wing)" />
+      <path d="M23 10Q113 13 202 86L168 94Z" fill="url(#crest)" />
+      <path d="M40 43L166 93L123 108Z" fill="#14ac9b" />
+      <path d="M26 61L134 108L98 117Z" fill="#0a6977" />
+      <path d="M44 94L153 127L107 143Z" fill="#0c5364" />
+      <path d="M122 144Q182 129 202 86Q193 138 133 162Z" fill="#18a293" />
+      <path d="M181 76Q219 36 249 58Q216 50 192 83Z" fill="#48c9b0" />
+      <circle cx="237" cy="67" r="4.3" fill="#f3fcdf" />
+      <circle cx="238" cy="67" r="2.1" fill="#102c3e" />
+    </g>
+  </g>
+</svg>

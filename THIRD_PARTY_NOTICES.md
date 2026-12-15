@@ -225,6 +225,11 @@ and Detection Rule License 1.1 texts. Entries marked CC-BY-4.0 are distributed
 under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 The community and Elastic packs are not included.
 
+### objc2-app-kit 0.3.2
+
+macOS application lifecycle bindings used by the memory review. Copyright the
+objc2 contributors. [Source and MIT license](https://github.com/madsmtm/objc2).
+
 ## Téléchargement facultatif des règles
 
 - ureq 3.6.0 (MIT ou Apache-2.0), client HTTPS.

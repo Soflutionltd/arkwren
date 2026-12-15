@@ -2,7 +2,12 @@
 //! memory, disk, network, sensors, busiest programs), the analysis button
 //! and the last analysis. Every figure comes from `base`.
 
+pub(crate) mod statistics;
 use std::time::{Duration, SystemTime};
+pub(crate) struct ShowStats;
+impl gpui::EventEmitter<ShowStats> for Home {}
+pub(crate) struct Quick;
+impl gpui::EventEmitter<Quick> for Home {}
 
 use base::ScheduledReport;
 use base::{EnvMap, Places};
@@ -16,7 +21,7 @@ use crate::text::Lang;
 use crate::theme::{Look, Palette};
 
 /// Time between two readings of the machine.
-const REFRESH: Duration = Duration::from_secs(2);
+const REFRESH: Duration = Duration::from_millis(500);
 
 /// A text that screen readers can read: it needs a name of its own.
 pub fn say(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Text {
@@ -30,6 +35,14 @@ enum Analysis {
 }
 
 pub struct Home {
+    pub(crate) details: bool,
+    metric: usize,
+    frozen: Option<statistics::Snapshot>,
+    activity: std::collections::HashMap<(u32, u64), Vec<f32>>,
+    by_memory: bool,
+    memory_history: Vec<f32>,
+    #[cfg(target_os = "macos")]
+    release: statistics::Release,
     look: Look,
     /// What an analysis needs; absent when the settings could not be read.
     places: Option<(EnvMap, Places)>,
@@ -66,8 +79,13 @@ impl Home {
             Err(error) => (None, Analysis::Failed(error)),
         };
         cx.spawn(async move |this, cx| {
-            let mut monitor = Monitor::start();
+            let mut monitor = cx
+                .background_executor()
+                .spawn(async { Monitor::start() })
+                .await;
+            cx.background_executor().timer(REFRESH).await;
             loop {
+                let started = std::time::Instant::now();
                 let (returned, reading) = cx
                     .background_executor()
                     .spawn(async move {
@@ -87,7 +105,13 @@ impl Home {
                 if shown.is_err() {
                     break;
                 }
-                cx.background_executor().timer(REFRESH).await;
+                cx.background_executor()
+                    .timer(
+                        REFRESH
+                            .saturating_sub(started.elapsed())
+                            .max(Duration::from_millis(20)),
+                    )
+                    .await;
             }
         })
         .detach();
@@ -98,6 +122,14 @@ impl Home {
                 .ok()
                 .map(|session| (session.env.clone(), session.places.clone())),
             reading: None,
+            details: false,
+            metric: 0,
+            frozen: None,
+            activity: Default::default(),
+            by_memory: true,
+            memory_history: Vec::new(),
+            #[cfg(target_os = "macos")]
+            release: statistics::Release::Idle,
             processor_history: Vec::new(),
             received_history: Vec::new(),
             last,
@@ -126,6 +158,26 @@ impl Home {
     }
     fn take(&mut self, reading: Result<Reading, String>) {
         if let Ok(reading) = &reading {
+            let s = &reading.status;
+            let live: std::collections::HashSet<_> = reading
+                .processes
+                .iter()
+                .map(|p| (p.pid, p.start_time))
+                .collect();
+            self.activity.retain(|id, _| live.contains(id));
+            for p in &reading.processes {
+                remember(
+                    self.activity.entry((p.pid, p.start_time)).or_default(),
+                    p.cpu,
+                );
+            }
+            remember(
+                &mut self.memory_history,
+                share(
+                    s.memory_total.saturating_sub(s.memory_available),
+                    s.memory_total,
+                ),
+            );
             remember(&mut self.processor_history, reading.status.cpu);
             let received = reading.network().map_or(0, |(_, received, _)| received);
             // A chart needs no more than the precision of a float.
@@ -196,18 +248,22 @@ impl Home {
             }
             Some(Ok(reading)) => reading,
         };
+        if self.details {
+            return self.statistics(lang, colors, reading, cx);
+        }
         column
-            .child(self.header(lang, colors, reading, cx))
-            .child(self.tiles(lang, colors, reading))
+            .gap_6()
+            .child(self.heading(lang.overview(), colors, reading, false))
+            .child(self.hero(lang, colors, cx))
+            .child(self.activity_overview(lang, colors, reading, cx))
             .child(
                 div()
-                    .flex()
-                    .gap_4()
-                    .child(Self::cores(lang, colors, reading))
-                    .child(Self::busiest(lang, colors, reading)),
+                    .pt_4()
+                    .border_t_1()
+                    .border_color(colors.line)
+                    .child(self.header(lang, colors, reading, cx)),
             )
     }
-
     fn header(
         &self,
         lang: Lang,
@@ -238,13 +294,13 @@ impl Home {
             .flex_col()
             .items_center()
             .justify_center()
-            .size(px(76.))
+            .size(px(58.))
             .rounded_full()
             .border_2()
             .border_color(tone)
             .child(
                 div()
-                    .text_size(px(26.))
+                    .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tone)
                     .child(say("score", reading.score.to_string())),
@@ -273,7 +329,7 @@ impl Home {
                             .role(Role::Heading)
                             .aria_level(1)
                             .aria_label(headline)
-                            .text_size(px(22.))
+                            .text_size(px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(say("headline-text", headline)),
                     )
@@ -288,7 +344,7 @@ impl Home {
         let label = if running {
             lang.analysing()
         } else {
-            lang.analyse()
+            lang.storage_check()
         };
         let mut button = div()
             .id("analyse")
@@ -368,94 +424,6 @@ impl Home {
         side
     }
 
-    fn tiles(&self, lang: Lang, colors: Palette, reading: &Reading) -> Div {
-        let status = &reading.status;
-        let mut row = div().flex().gap_4();
-
-        let load = status
-            .load
-            .map_or_else(String::new, |(one, five, fifteen)| {
-                lang.load(one, five, fifteen)
-            });
-        row = row.child(
-            tile(
-                colors,
-                "cpu",
-                lang.processor(),
-                lang.percent(status.cpu),
-                load,
-            )
-            .child(chart(
-                colors,
-                &self.processor_history,
-                100.0,
-                tone(colors, status.cpu),
-            )),
-        );
-
-        let used = status.memory_total.saturating_sub(status.memory_available);
-        let memory_share = share(used, status.memory_total);
-        row = row.child(
-            tile(
-                colors,
-                "memory",
-                lang.memory(),
-                lang.percent(memory_share),
-                lang.used_of(&lang.size(used), &lang.size(status.memory_total)),
-            )
-            .child(bar(colors, memory_share, tone(colors, memory_share)))
-            .child(small(
-                colors,
-                "swap",
-                lang.swap(&lang.size(status.swap_used)),
-            )),
-        );
-
-        if let Some((free, total)) = reading.disk() {
-            let disk_share = share(total.saturating_sub(free), total);
-            row = row.child(
-                tile(
-                    colors,
-                    "disk",
-                    lang.disk(),
-                    lang.percent(disk_share),
-                    lang.free(&lang.size(free)),
-                )
-                .child(bar(colors, disk_share, tone(colors, disk_share)))
-                .child(small(colors, "disk-total", lang.of(&lang.size(total)))),
-            );
-        }
-
-        row.child(match reading.network() {
-            Some((name, received, sent)) => {
-                let peak = self
-                    .received_history
-                    .iter()
-                    .fold(1.0_f32, |peak, value| peak.max(*value));
-                tile(
-                    colors,
-                    "network",
-                    lang.network(),
-                    lang.rate(received),
-                    format!("{} · {name}", lang.down()),
-                )
-                .child(chart(colors, &self.received_history, peak, colors.accent))
-                .child(small(
-                    colors,
-                    "sent",
-                    format!("{} {}", lang.up(), lang.rate(sent)),
-                ))
-            }
-            None => tile(
-                colors,
-                "network",
-                lang.network(),
-                "0".to_string(),
-                lang.no_network().to_string(),
-            ),
-        })
-    }
-
     fn cores(lang: Lang, colors: Palette, reading: &Reading) -> Div {
         let status = &reading.status;
         let mut bars = div().flex().items_end().gap_1().h(px(64.));
@@ -529,78 +497,7 @@ impl Home {
             .child(bars)
             .child(facts)
     }
-
-    fn busiest(lang: Lang, colors: Palette, reading: &Reading) -> Div {
-        let mut list = div().flex().flex_col().gap_2().text_size(px(13.));
-        for (index, process) in reading.processes.iter().enumerate() {
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(say(("process", index), process.name.clone())),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .flex()
-                            .justify_end()
-                            .text_color(tone_text(colors, process.cpu))
-                            .child(say(("process-cpu", index), lang.percent(process.cpu))),
-                    )
-                    .child(
-                        div()
-                            .w(px(72.))
-                            .flex()
-                            .justify_end()
-                            .text_color(colors.quiet)
-                            .child(say(("process-memory", index), lang.size(process.memory))),
-                    ),
-            );
-        }
-        panel(colors)
-            .w(px(330.))
-            .flex_none()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(title(colors, "busiest", lang.busiest())),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.))
-                            .flex()
-                            .justify_end()
-                            .text_size(px(11.))
-                            .text_color(colors.faint)
-                            .child(say("column-cpu", lang.column_processor())),
-                    )
-                    .child(
-                        div()
-                            .w(px(72.))
-                            .flex()
-                            .justify_end()
-                            .text_size(px(11.))
-                            .text_color(colors.faint)
-                            .child(say("column-memory", lang.memory())),
-                    ),
-            )
-            .child(list)
-    }
 }
-
 fn share(part: u64, whole: u64) -> f32 {
     if whole == 0 {
         return 0.0;
@@ -655,36 +552,6 @@ fn small(colors: Palette, id: impl Into<ElementId>, text: impl Into<SharedString
         .child(say(id, text))
 }
 
-/// A card with a title, one large figure and a line under it.
-fn tile(
-    colors: Palette,
-    id: &'static str,
-    name: &'static str,
-    value: String,
-    detail: String,
-) -> Div {
-    panel(colors)
-        .flex_1()
-        .min_w_0()
-        .gap_2()
-        .child(title(colors, (id, 0usize), name))
-        .child(
-            div()
-                .text_size(px(24.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(say((id, 1usize), value)),
-        )
-        .child(
-            div()
-                .text_size(px(11.))
-                .text_color(colors.quiet)
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .child(say((id, 2usize), detail)),
-        )
-}
-
 fn fact(
     colors: Palette,
     id: &'static str,
@@ -708,35 +575,9 @@ fn fact(
 }
 
 /// A filled bar: how much of something is used.
-fn bar(colors: Palette, percent: f32, fill: Rgba) -> Div {
+#[cfg(target_os = "macos")]
+fn chart(_colors: Palette, history: &[f32], top: f32, fill: Rgba) -> Div {
     div()
-        .h(px(6.))
         .w_full()
-        .rounded_full()
-        .bg(colors.track)
-        .child(
-            div()
-                .h_full()
-                .w(relative((percent / 100.0).clamp(0.0, 1.0)))
-                .rounded_full()
-                .bg(fill),
-        )
-}
-
-/// The last readings as thin columns, oldest on the left.
-fn chart(colors: Palette, history: &[f32], top: f32, fill: Rgba) -> Div {
-    let mut columns = div().flex().items_end().gap(px(2.)).h(px(34.));
-    for _ in history.len()..HISTORY {
-        columns = columns.child(div().flex_1().h(px(1.)).bg(colors.track));
-    }
-    for value in history {
-        columns = columns.child(
-            div()
-                .flex_1()
-                .h(relative((value / top).clamp(0.04, 1.0)))
-                .rounded_sm()
-                .bg(fill),
-        );
-    }
-    columns
+        .child(crate::graphs::trace(history, top, fill, 42., false))
 }

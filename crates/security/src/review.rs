@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use crate::{Detection, Engine, NotScanned, ScanLimits, Verdict, scan_files};
+use crate::{Detection, Engine, NotScanned, ScanLimits, Verdict};
 use base::{Disposal, EnvMap, KeyStore, Places, ReceiptEntry, Report, RestoreError};
 
 #[derive(Clone)]
@@ -37,7 +37,40 @@ pub struct Finding {
     pub id: Option<String>,
 }
 
+/// Descriptive file groups only. Extensions never determine whether to scan
+/// a file or the verdict, including for files with no extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FileGroup {
+    Programs,
+    Scripts,
+    Documents,
+    Archives,
+    Other,
+}
+impl FileGroup {
+    fn by_name(path: &Path) -> Self {
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        match ext.as_str() {
+            "exe" | "com" | "scr" | "msi" | "msp" | "dll" | "sys" | "cpl" | "ocx" | "pkg"
+            | "dmg" | "so" | "dylib" | "deb" | "rpm" => Self::Programs,
+            "ps1" | "psm1" | "psd1" | "bat" | "cmd" | "vbs" | "vbe" | "js" | "jse" | "hta"
+            | "wsf" | "wsh" | "sh" | "command" | "py" | "lnk" | "url" => Self::Scripts,
+            "doc" | "docx" | "docm" | "dotm" | "xls" | "xlsx" | "xlsm" | "xlam" | "ppt"
+            | "pptx" | "pptm" | "rtf" | "pdf" | "odt" => Self::Documents,
+            "zip" | "tar" | "jar" | "gz" | "tgz" | "bz2" | "7z" | "rar" | "cab" | "iso" | "xz" => {
+                Self::Archives
+            }
+            _ => Self::Other,
+        }
+    }
+}
 pub struct Scan {
+    pub groups: BTreeMap<FileGroup, usize>,
+    pub large: Vec<base::LargeItem>,
     pub version: u64,
     pub rules: usize,
     pub examined: usize,
@@ -61,6 +94,12 @@ impl Preview {
 
 #[derive(Clone, Default)]
 pub struct Progress {
+    /// None until enumeration finishes. Includes items we could not open.
+    pub total: Option<usize>,
+    pub skipped: usize,
+    pub flagged: usize,
+    pub matches: usize,
+    pub file_finished: bool,
     pub examined: usize,
     pub path: PathBuf,
 }
@@ -144,7 +183,17 @@ impl Session {
         &self,
         paths: &[PathBuf],
         cancelled: &AtomicBool,
-        progress: impl FnMut(Progress),
+        progress: impl FnMut(Progress) + Send,
+    ) -> Result<Scan, Error> {
+        self.scan_live(paths, cancelled, &AtomicBool::new(false), progress)
+    }
+
+    pub fn scan_live(
+        &self,
+        paths: &[PathBuf],
+        cancelled: &AtomicBool,
+        paused: &AtomicBool,
+        mut progress: impl FnMut(Progress) + Send,
     ) -> Result<Scan, Error> {
         let (manifest, engine) = crate::desktop_pack(&self.places.rule_packs)
             .map_err(Error::BadPack)?
@@ -152,17 +201,39 @@ impl Session {
         if manifest.rules.is_empty() {
             return Err(Error::NoPack);
         }
-        self.inspect(&engine, &manifest, paths, cancelled, progress)
+        progress(Progress::default());
+        self.inspect_live(&engine, &manifest, paths, (cancelled, paused), progress)
     }
 
+    #[cfg(test)]
     fn inspect(
         &self,
         engine: &Engine,
         manifest: &crate::PackManifest,
         paths: &[PathBuf],
         cancelled: &AtomicBool,
-        mut progress: impl FnMut(Progress),
+        progress: impl FnMut(Progress) + Send,
     ) -> Result<Scan, Error> {
+        self.inspect_live(
+            engine,
+            manifest,
+            paths,
+            (cancelled, &AtomicBool::new(false)),
+            progress,
+        )
+    }
+
+    fn inspect_live(
+        &self,
+        engine: &Engine,
+        manifest: &crate::PackManifest,
+        paths: &[PathBuf],
+        (cancelled, paused): (&AtomicBool, &AtomicBool),
+        mut progress: impl FnMut(Progress) + Send,
+    ) -> Result<Scan, Error> {
+        let mut groups = BTreeMap::new();
+        let mut inventory = Vec::new();
+        let mut large = Vec::new();
         let mut pending = Vec::new();
         let mut skipped = Vec::new();
         let mut examined = 0;
@@ -175,85 +246,161 @@ impl Session {
             };
             pending.push((path.clone(), scope.to_owned()));
         }
-        // Bound each batch so progress and cancellation work during the walk too.
         while !pending.is_empty() {
-            let mut batch = Vec::new();
-            let mut stamps = Vec::new();
-            while batch.len() < 128 {
-                if cancelled.load(Ordering::Relaxed) {
-                    return Err(Error::Cancelled);
-                }
-                let Some((path, scope)) = pending.pop() else {
-                    break;
-                };
-                if !seen.insert(path.clone()) {
+            while paused.load(Ordering::Acquire) && !cancelled.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(32));
+            }
+            if cancelled.load(Ordering::Relaxed) {
+                return Err(Error::Cancelled);
+            }
+            let Some((path, scope)) = pending.pop() else {
+                break;
+            };
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let unavailable = |e: std::io::Error| {
+                (
+                    path.clone(),
+                    NotScanned::Unreadable(match e.kind() {
+                        std::io::ErrorKind::PermissionDenied => "permission-denied".to_owned(),
+                        std::io::ErrorKind::NotFound => "missing".to_owned(),
+                        _ => e.to_string(),
+                    }),
+                )
+            };
+            match base::inspect_path(&path, &scope) {
+                Ok(facts)
+                    if !facts.symlink
+                        && !facts.ancestor_symlink
+                        && !facts.cloud_placeholder
+                        && facts.same_filesystem
+                        && !path.starts_with(&self.places.data_dir) => {}
+                Ok(_) => {
+                    skipped.push((path, NotScanned::Unreadable("out-of-scope".into())));
                     continue;
                 }
-                let unavailable = |e: std::io::Error| {
-                    (
-                        path.clone(),
-                        NotScanned::Unreadable(match e.kind() {
-                            std::io::ErrorKind::PermissionDenied => "permission-denied".to_owned(),
-                            std::io::ErrorKind::NotFound => "missing".to_owned(),
-                            _ => e.to_string(),
-                        }),
-                    )
-                };
-                match base::inspect_path(&path, &scope) {
-                    Ok(facts)
-                        if !facts.symlink
-                            && !facts.ancestor_symlink
-                            && !facts.cloud_placeholder
-                            && facts.same_filesystem
-                            && !path.starts_with(&self.places.data_dir) => {}
-                    Ok(_) => {
-                        skipped.push((path, NotScanned::Unreadable("out-of-scope".into())));
-                        continue;
-                    }
-                    Err(e) => {
-                        skipped.push(unavailable(e));
-                        continue;
-                    }
+                Err(e) => {
+                    skipped.push(unavailable(e));
+                    continue;
                 }
-                match fs::symlink_metadata(&path) {
-                    Ok(meta) if meta.is_dir() => {
-                        progress(Progress {
-                            examined,
-                            path: path.clone(),
-                        });
-                        match fs::read_dir(&path) {
-                            Ok(entries) => {
-                                for entry in entries {
-                                    if cancelled.load(Ordering::Relaxed) {
-                                        return Err(Error::Cancelled);
-                                    }
-                                    match entry {
-                                        Ok(entry) => pending.push((entry.path(), scope.clone())),
-                                        Err(e) => skipped.push(unavailable(e)),
-                                    }
+            }
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_dir() => {
+                    progress(Progress {
+                        examined,
+                        path: path.clone(),
+                        skipped: skipped.len(),
+                        ..Progress::default()
+                    });
+                    match fs::read_dir(&path) {
+                        Ok(entries) => {
+                            for entry in entries {
+                                if cancelled.load(Ordering::Relaxed) {
+                                    return Err(Error::Cancelled);
+                                }
+                                match entry {
+                                    Ok(entry) => pending.push((entry.path(), scope.clone())),
+                                    Err(e) => skipped.push(unavailable(e)),
                                 }
                             }
-                            Err(e) => skipped.push(unavailable(e)),
-                        }
-                    }
-                    Ok(meta) if meta.is_file() => match Stamp::read(&path) {
-                        Ok(stamp) => {
-                            stamps.push((stamp, scope));
-                            batch.push(path);
                         }
                         Err(e) => skipped.push(unavailable(e)),
-                    },
-                    Ok(_) => skipped.push((path, NotScanned::Unreadable("out-of-scope".into()))),
-                    Err(e) => skipped.push(unavailable(e)),
+                    }
+                }
+                Ok(meta) if meta.is_file() => inventory.push((path, scope)),
+                Ok(_) => skipped.push((path, NotScanned::Unreadable("out-of-scope".into()))),
+                Err(e) => skipped.push(unavailable(e)),
+            }
+        }
+        drop(seen);
+        let mut snapshot = Progress {
+            total: Some(inventory.len() + skipped.len()),
+            skipped: skipped.len(),
+            ..Progress::default()
+        };
+        progress(snapshot.clone());
+        let mut inventory = inventory.into_iter();
+        while !inventory.as_slice().is_empty() {
+            let mut batch = Vec::new();
+            let mut stamps = Vec::new();
+            for (path, scope) in inventory.by_ref().take(128) {
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(Error::Cancelled);
+                }
+                let stamp = base::inspect_path(&path, &scope).and_then(|facts| {
+                    if facts.symlink
+                        || facts.ancestor_symlink
+                        || facts.cloud_placeholder
+                        || !facts.same_filesystem
+                    {
+                        Err(std::io::Error::other("out-of-scope"))
+                    } else {
+                        Stamp::read(&path)
+                    }
+                });
+                match stamp {
+                    Ok(stamp) => {
+                        batch.push(path);
+                        stamps.push((stamp, scope));
+                    }
+                    Err(e) => {
+                        snapshot.skipped += 1;
+                        snapshot.file_finished = false;
+                        snapshot.path = path.clone();
+                        progress(snapshot.clone());
+                        skipped.push((path, NotScanned::Unreadable(e.to_string())));
+                    }
                 }
             }
             let Some(first) = batch.first() else { continue };
-            progress(Progress {
-                examined,
-                path: first.clone(),
-            });
-            let results = scan_files(engine, &batch, ScanLimits::default(), cancelled);
+            snapshot.path = first.clone();
+            snapshot.file_finished = false;
+            progress(snapshot.clone());
+            let state = std::sync::Mutex::new((&mut snapshot, &mut progress));
+            let results = crate::engine::scan_observed(
+                engine,
+                &batch,
+                ScanLimits::default(),
+                cancelled,
+                paused,
+                |path, verdict| {
+                    let mut guard = state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let (update, send) = &mut *guard;
+                    update.path = path.to_owned();
+                    update.file_finished = !matches!(verdict, Verdict::NotScanned(_));
+                    match verdict {
+                        Verdict::NotScanned(_) => update.skipped += 1,
+                        Verdict::NoMatch => update.examined += 1,
+                        Verdict::Detected(hits) => {
+                            update.examined += 1;
+                            update.flagged += 1;
+                            update.matches += hits.len();
+                        }
+                    }
+                    send((**update).clone());
+                },
+            );
             for ((path, verdict), (stamp, scope)) in results.into_iter().zip(stamps) {
+                if !matches!(verdict, Verdict::NotScanned(_)) {
+                    *groups.entry(FileGroup::by_name(&path)).or_insert(0) += 1;
+                }
+                if stamp.bytes >= 100 * 1024 * 1024
+                    && matches!(
+                        verdict,
+                        Verdict::NoMatch | Verdict::NotScanned(NotScanned::TooLarge)
+                    )
+                {
+                    large.push(base::LargeItem {
+                        path: path.clone(),
+                        scope: scope.clone(),
+                        identity: stamp.identity,
+                        modified: stamp.modified,
+                        bytes: stamp.bytes,
+                    });
+                }
                 match verdict {
                     Verdict::NotScanned(reason) => skipped.push((path, reason)),
                     Verdict::NoMatch => examined += 1,
@@ -269,6 +416,7 @@ impl Session {
         }
         let found: Vec<_> = detections
             .iter()
+            .filter(|(path, _)| !base::applications::inside_bundle(path))
             .filter_map(|(path, (rules, _, scope))| {
                 Some(base::Found {
                     rule: format!("threat.{}", rules.first()?.rule),
@@ -319,6 +467,8 @@ impl Session {
             return Err(Error::Cancelled);
         }
         Ok(Scan {
+            groups,
+            large,
             version: manifest.version,
             rules: manifest.rules.len(),
             examined,

@@ -192,9 +192,14 @@ pub struct Diagnostic {
 }
 
 pub fn diagnose(home: &Path, places: &Places) -> Vec<Diagnostic> {
+    diagnose_until(home, places, &|| false)
+}
+
+pub fn diagnose_until(home: &Path, places: &Places, stop: &dyn Fn() -> bool) -> Vec<Diagnostic> {
     base::maintenance_tasks(base::host_os())
         .iter()
         .filter(|task| routine(task))
+        .take_while(|_| !stop())
         .map(|task| {
             let result = inspect(task.id, home, places).and_then(|item| match item {
                 Inspection::Report(r) => Ok(r),

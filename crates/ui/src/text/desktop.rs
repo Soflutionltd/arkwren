@@ -7,6 +7,10 @@ macro_rules! copy {
 
 impl Lang {
     copy! {
+        desktop_error:"Unable to save these settings. Your previous choices are unchanged.", "Enregistrement impossible. Vos réglages précédents sont conservés.";
+        rule_title: "Detection rules", "Règles de détection";
+        rule_toggle: "Automatically download signed rules", "Télécharger automatiquement les règles signées";
+        rule_privacy: "When enabled, Arkwren checks GitHub at startup and every six hours. Scans stay on this device.", "Une fois l’option activée, Arkwren consulte GitHub au démarrage puis toutes les six heures. L’analyse reste sur cet appareil.";
         stop_many: "Are you sure you want to stop all scans?", "Êtes-vous sûr de vouloir arrêter toutes les analyses ?";
         stop_question: "Are you sure you want to stop the scan?", "Êtes-vous sûr de vouloir arrêter l’analyse ?";
         keep_many: "Continue all scans", "Continuer les analyses";
@@ -31,6 +35,15 @@ impl Lang {
 #[cfg(target_os = "macos")]
 impl Lang {
     copy! {
+        charging:"Charging", "En charge";
+        unplugged:"On battery", "Sur batterie";
+        release_memory:"Free up memory", "Libérer de la mémoire";
+        pick_app:"Choose an app to quit. Memory usage is an estimate.", "Choisissez une application à fermer. La mémoire affichée est une estimation.";
+        quit_safe:"Save your work before quitting this app.", "Enregistrez votre travail avant de quitter cette application.";
+        quit_now:"Quit this app", "Quitter cette application";
+        no_app:"No eligible apps", "Aucune application à proposer";
+        sent_quit:"Quit requested. Check available memory after the app closes.", "Fermeture demandée. Vérifiez la mémoire disponible après la fermeture.";
+        refused_quit:"Unable to request a normal quit.", "Impossible de demander une fermeture normale.";
         updates:"Application updates","Mises à jour de l’application";
         update_toggle:"Check GitHub and download signed updates automatically","Rechercher et télécharger automatiquement les mises à jour signées sur GitHub";
         restart_toggle:"Install and restart silently when the window is closed","Installer et redémarrer discrètement quand la fenêtre est fermée";
@@ -53,9 +66,58 @@ impl Lang {
         desktop_title:"Window and menu bar", "Fenêtre et barre de menus";
         hide_dock:"Hide the Dock icon when the window is closed", "Masquer l’icône du Dock quand la fenêtre est fermée";
         menu_stats:"Show disk, memory and CPU in the menu", "Afficher le disque, la mémoire et le processeur dans le menu";
-        desktop_error:"Unable to save these settings. Your previous choices are unchanged.", "Enregistrement impossible. Vos réglages précédents sont conservés.";
+
         menu_error:"The menu bar is unavailable. The window will stay accessible from the Dock.", "La barre de menus est indisponible. La fenêtre reste accessible depuis le Dock.";
         gate_error:"Could not change the scheduled scan state. Check access to the app’s data folder.", "Impossible de modifier l’état des analyses planifiées. Vérifiez l’accès au dossier de données de l’app.";
-        scan_link:"Quick malware scan", "Analyse antivirus rapide";
+
+    }
+}
+
+impl Lang {
+    pub fn rule_status(self, status: security::updates::Status) -> String {
+        use security::updates::Status::*;
+        match status {
+            Disabled => self
+                .pick(
+                    "Automatic rule updates are off.",
+                    "Mise à jour automatique des règles désactivée.",
+                )
+                .into(),
+            Unconfigured => self
+                .pick(
+                    "Local rules only. No update key configured.",
+                    "Règles locales uniquement. Clé de mise à jour non configurée.",
+                )
+                .into(),
+            Checking => self
+                .pick("Checking for new rules…", "Recherche de nouvelles règles…")
+                .into(),
+            Offline => self
+                .pick(
+                    "Download unavailable. Local rules unchanged.",
+                    "Téléchargement indisponible. Les règles locales restent inchangées.",
+                )
+                .into(),
+            Rejected => self
+                .pick(
+                    "Rule pack rejected. Local rules unchanged.",
+                    "Paquet de règles refusé. Les règles locales restent inchangées.",
+                )
+                .into(),
+            Storage => self
+                .pick(
+                    "Unable to save the rule pack.",
+                    "Impossible d’enregistrer les règles.",
+                )
+                .into(),
+            Installed(v) => format!(
+                "{} · v{v}",
+                self.pick(
+                    "Rules installed for the next scan",
+                    "Règles installées pour la prochaine analyse"
+                )
+            ),
+            Current(v) => format!("{} · v{v}", self.pick("Rules up to date", "Règles à jour")),
+        }
     }
 }

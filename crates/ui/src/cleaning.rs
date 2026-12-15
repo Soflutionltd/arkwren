@@ -21,6 +21,11 @@ enum Step {
 }
 
 pub struct Cleaning {
+    overrides: std::collections::BTreeSet<String>,
+    embedded: bool,
+    page: usize,
+    expanded: bool,
+    filter: Option<usize>,
     look: Look,
     session: Option<CleanSession>,
     step: Step,
@@ -39,6 +44,11 @@ impl Cleaning {
     pub fn new(look: Look, session: &Result<Session, String>) -> Self {
         Self {
             look,
+            overrides: Default::default(),
+            embedded: false,
+            page: 0,
+            expanded: false,
+            filter: None,
             session: session.as_ref().ok().and_then(|session| {
                 Some(CleanSession {
                     env: session.env.clone(),
@@ -60,21 +70,61 @@ impl Cleaning {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    pub(super) fn environment(&self) -> Option<CleanSession> {
+        self.session.clone()
+    }
+    pub(super) fn reset_report(&mut self) {
+        self.page = 0;
+        self.expanded = false;
+        self.filter = None;
+        self.overrides.clear();
+        self.edited = false;
+        self.previewed = None;
+        self.outcome = None;
+        self.plan = None;
+        self.rows.clear();
+        self.step = Step::Empty;
+    }
+    pub(super) fn load_report(
+        &mut self,
+        report: Result<(base::Plan, Vec<CleanRow>), String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.embedded = true;
+        self.reset_report();
+        match report {
+            Ok((plan, rows)) => {
+                self.rows = rows;
+                self.plan = Some(plan);
+                self.step = Step::Listed;
+            }
+            Err(e) => {
+                self.step = Step::Failed(if e == "missing home" {
+                    self.look.lang.settings_error().to_owned()
+                } else {
+                    e
+                })
+            }
+        }
+        cx.notify();
+    }
     pub(crate) fn busy(&self) -> bool {
         matches!(self.step, Step::Busy)
     }
     #[cfg(target_os = "macos")]
     pub(crate) fn pending(&self) -> bool {
-        self.busy()
-            || self.previewed.is_some()
-            || (self.edited && self.rows.iter().any(|r| r.selected))
+        self.busy() || self.previewed.is_some() || (self.edited && !self.selection().is_empty())
     }
     fn selection(&self) -> Vec<String> {
         self.rows
             .iter()
-            .filter(|row| row.selected)
-            .flat_map(|row| row.ids.iter().cloned())
+            .filter(|row| !row.blocked)
+            .flat_map(|row| {
+                row.ids
+                    .iter()
+                    .filter(|id| row.selected != self.overrides.contains(*id))
+                    .cloned()
+            })
             .collect()
     }
 
@@ -85,6 +135,11 @@ impl Cleaning {
         if matches!(self.step, Step::Busy) {
             return;
         }
+        self.expanded = false;
+        self.filter = None;
+        self.overrides.clear();
+        self.page = 0;
+        self.outcome = None;
         self.step = Step::Busy;
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.stop = Some(stop.clone());
@@ -116,6 +171,7 @@ impl Cleaning {
                     Ok((plan, rows)) => {
                         cleaning.plan = Some(plan);
                         cleaning.rows = rows;
+                        cleaning.expanded = true;
                         cleaning.step = Step::Listed;
                     }
                     Err(error) => cleaning.step = Step::Failed(error),
@@ -130,7 +186,8 @@ impl Cleaning {
         if let Some(row) = self.rows.get_mut(index)
             && !row.blocked
         {
-            row.selected = !row.selected;
+            toggle_group(row, &mut self.overrides);
+            self.page = 0;
             self.edited = true;
             self.previewed = None;
             self.outcome = None;
@@ -164,7 +221,12 @@ impl Cleaning {
                 match outcome {
                     Ok(outcome) if simulate => {
                         cleaning.plan = Some(plan);
-                        cleaning.previewed = Some(selection);
+                        cleaning.expanded = true;
+                        cleaning.filter = None;
+                        cleaning.page = 0;
+                        cleaning.previewed = (outcome.done == selection.len()
+                            && outcome.kept.is_empty())
+                        .then_some(selection);
                         cleaning.outcome = Some(outcome);
                     }
                     Ok(outcome) => {
@@ -173,10 +235,13 @@ impl Cleaning {
                         cleaning.previewed = None;
                         cleaning.rows.clear();
                     }
-                    Err(error) => cleaning.step = Step::Failed(error),
+                    Err(error) => {
+                        cleaning.reset_report();
+                        cleaning.step = Step::Failed(error);
+                    }
                 }
                 cx.notify();
-                !simulate
+                !simulate && !cleaning.embedded && matches!(cleaning.step, Step::Listed)
             });
             if matches!(done, Ok(true)) {
                 let _ = this.update(cx, |cleaning, cx| {
@@ -230,6 +295,196 @@ impl Cleaning {
         }
     }
 
+    fn detail(&self, c: Palette, cx: &mut Context<Self>) -> Div {
+        let l = self.look.lang;
+        let mut out = div().flex().flex_col().gap_1().text_size(px(12.));
+        let Some(plan) = &self.plan else { return out };
+        let ids = self
+            .selection()
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        let preview = self.outcome.as_ref().is_some_and(|o| o.simulated);
+        let offered = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| !r.blocked && self.filter.is_none_or(|idx| idx == *i))
+            .flat_map(|(_, r)| &r.ids)
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut files = plan
+            .candidates()
+            .iter()
+            .filter(|item| {
+                item.path.is_some()
+                    && if preview {
+                        ids.contains(&item.id)
+                    } else {
+                        offered.contains(&item.id)
+                    }
+            })
+            .collect::<Vec<_>>();
+        let count = files.len();
+        let mut bar = div().flex().gap_2().items_center();
+        let pages = count.div_ceil(10).max(1);
+        let page = self.page.min(pages - 1);
+        if preview {
+            bar = bar.child(
+                Self::button(c, "change-preview", l.edit_selection(), false, true).on_click(
+                    cx.listener(|v, _, _, cx| {
+                        v.previewed = None;
+                        v.outcome = None;
+                        v.filter = None;
+                        v.page = 0;
+                        v.expanded = true;
+                        cx.notify();
+                    }),
+                ),
+            );
+        } else {
+            if let Some(row) = self.filter.and_then(|index| self.rows.get(index)) {
+                bar = bar
+                    .child(
+                        Self::button(c, "all-groups", l.all_groups(), false, true).on_click(
+                            cx.listener(|v, _, _, cx| {
+                                v.filter = None;
+                                v.page = 0;
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(say("group-name", row.name.clone())),
+                    );
+            } else {
+                bar = bar.child(
+                    Self::button(
+                        c,
+                        "show-report",
+                        if self.expanded {
+                            l.collapse_files()
+                        } else {
+                            l.details_label()
+                        },
+                        false,
+                        true,
+                    )
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.expanded = !view.expanded;
+                        cx.notify()
+                    })),
+                );
+            }
+        }
+        if !self.expanded {
+            return out.child(bar);
+        }
+        if pages > 1 {
+            if page > 0 {
+                bar = bar.child(
+                    Self::button(c, "prev-clean", l.previous_page(), false, true).on_click(
+                        cx.listener(move |v, _, _, cx| {
+                            v.page = page - 1;
+                            cx.notify()
+                        }),
+                    ),
+                )
+            }
+            bar = bar.child(say("storage-page", format!("{} / {}", page + 1, pages)));
+            if page + 1 < pages {
+                bar = bar.child(
+                    Self::button(c, "next-clean", l.next_page(), false, true).on_click(
+                        cx.listener(move |v, _, _, cx| {
+                            v.page = page + 1;
+                            cx.notify()
+                        }),
+                    ),
+                )
+            }
+        }
+        out = out.child(bar);
+        files.sort_by_key(|file| std::cmp::Reverse(file.bytes));
+        for (i, candidate) in files.into_iter().skip(page * 10).take(10).enumerate() {
+            let id = candidate.id.clone();
+            let active = ids.contains(&id);
+            let Some(path) = candidate.path.clone() else {
+                continue;
+            };
+            let name = std::path::Path::new(&path)
+                .file_name()
+                .map_or_else(|| path.clone(), |s| s.to_string_lossy().into_owned());
+            out = out.child(
+                div()
+                    .id(("storage-entry", i))
+                    .role(Role::CheckBox)
+                    .aria_label(path.clone())
+                    .aria_toggled(if active {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .p_2()
+                    .rounded_md()
+                    .bg(c.card)
+                    .hover(move |style| style.bg(c.selected))
+                    .child(
+                        div()
+                            .size(px(16.))
+                            .flex_none()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(c.quiet)
+                            .bg(if active { c.accent } else { c.card })
+                            .text_color(c.on_accent)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(if active { "✓" } else { "" }),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(say(("storage-name", i), name)),
+                            )
+                            .child(
+                                div()
+                                    .text_color(c.quiet)
+                                    .child(say(("storage-path", i), path)),
+                            ),
+                    )
+                    .child(say(("storage-size", i), l.size(candidate.bytes)))
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        if !v.overrides.remove(&id) {
+                            v.overrides.insert(id.clone());
+                        }
+                        v.edited = true;
+                        v.outcome = None;
+                        v.previewed = None;
+                        cx.notify();
+                    })),
+            );
+        }
+        out
+    }
     fn list(&self, lang: Lang, colors: Palette, cx: &mut Context<Self>) -> Div {
         let mut list = div().flex().flex_col().gap_1();
         let mut category = "";
@@ -282,12 +537,19 @@ impl Cleaning {
                 } else if !row.description.is_empty() {
                     detail = format!("{detail} · {}", row.description);
                 }
+                let selected_count = row
+                    .ids
+                    .iter()
+                    .filter(|id| row.selected != self.overrides.contains(*id))
+                    .count();
+                let partial = selected_count > 0 && selected_count < row.ids.len();
+                let selected = selected_count == row.ids.len();
                 let mark = div()
                     .flex_none()
                     .size(px(16.))
                     .rounded_sm()
                     .border_1()
-                    .border_color(if row.selected {
+                    .border_color(if selected {
                         colors.accent
                     } else {
                         colors.faint
@@ -296,7 +558,7 @@ impl Cleaning {
                     .id(("row", index))
                     .role(Role::CheckBox)
                     .aria_label(row.name.clone())
-                    .aria_toggled(if row.selected {
+                    .aria_toggled(if selected {
                         Toggled::True
                     } else {
                         Toggled::False
@@ -317,8 +579,15 @@ impl Cleaning {
                         .hover(move |style| style.bg(colors.selected))
                         .on_click(cx.listener(move |cleaning, _, _, cx| cleaning.toggle(index, cx)))
                 };
-                list = list.child(
-                    line.child(if row.selected {
+                let item = line
+                    .child(if partial {
+                        mark.bg(colors.accent)
+                            .text_color(colors.on_accent)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child("−")
+                    } else if selected {
                         mark.bg(colors.accent)
                     } else {
                         mark
@@ -353,8 +622,40 @@ impl Cleaning {
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(say(("row-size", index), lang.size(row.bytes))),
-                    ),
-                );
+                    );
+                let entry = div()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(item.flex_1().min_w_0());
+                list = list.child(if row.blocked {
+                    entry
+                } else {
+                    entry.child(
+                        div()
+                            .id(("explore-group", index))
+                            .role(Role::Button)
+                            .aria_label(format!("{} · {}", lang.open_group(), row.name))
+                            .cursor_pointer()
+                            .focusable()
+                            .tab_stop(true)
+                            .text_size(px(12.))
+                            .text_color(colors.accent)
+                            .px_2()
+                            .py_2()
+                            .rounded_md()
+                            .hover(move |s| s.bg(colors.selected))
+                            .child(say(("explore", index), format!("{}  ›", lang.open_group())))
+                            .on_click(cx.listener(move |v, _, _, cx| {
+                                v.filter = Some(index);
+                                v.page = 0;
+                                v.expanded = true;
+                                v.outcome = None;
+                                v.previewed = None;
+                                cx.notify();
+                            })),
+                    )
+                });
             }
         }
         list
@@ -377,7 +678,11 @@ impl Render for Cleaning {
         if ready {
             analyse = analyse.on_click(cx.listener(|cleaning, _, _, cx| cleaning.analyse(cx)));
         }
-        let title = lang.sections()[1];
+        let title = if self.embedded {
+            lang.storage_title()
+        } else {
+            lang.sections()[1]
+        };
         let mut screen = div().flex().flex_col().gap_4().child(
             div()
                 .flex()
@@ -400,15 +705,20 @@ impl Render for Cleaning {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(say("clean-title", title)),
                         )
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .text_color(colors.quiet)
-                                .child(say("clean-about", lang.cleaning_about())),
-                        ),
+                        .child(div().text_size(px(13.)).text_color(colors.quiet).child(say(
+                            "clean-about",
+                            if self.embedded {
+                                lang.storage_hint()
+                            } else {
+                                lang.cleaning_about()
+                            },
+                        ))),
                 )
-                .child(analyse),
+                .when(!self.embedded, |v| v.child(analyse)),
         );
+        if self.embedded && busy {
+            screen = screen.child(say("storage-busy", lang.working()));
+        }
         if let Step::Failed(error) = &self.step {
             screen = screen.child(
                 div()
@@ -435,7 +745,27 @@ impl Render for Cleaning {
                         &lang.size(outcome.done_bytes),
                     ),
                 ));
-            for (index, (reason, count)) in outcome.kept.iter().take(4).enumerate() {
+            if outcome.unconfirmed > 0 {
+                card = card.child(div().text_color(colors.warn).child(say(
+                    "unconfirmed",
+                    format!(
+                        "{} · {}",
+                        lang.items(outcome.unconfirmed),
+                        lang.unconfirmed_move()
+                    ),
+                )));
+            }
+            if outcome.remaining > 0 {
+                card = card.child(div().text_color(colors.warn).child(say(
+                    "remaining",
+                    format!(
+                        "{} · {}",
+                        lang.not_processed(),
+                        lang.items(outcome.remaining)
+                    ),
+                )));
+            }
+            for (index, (reason, count)) in outcome.kept.iter().enumerate() {
                 card = card.child(
                     div()
                         .text_color(colors.quiet)
@@ -455,13 +785,55 @@ impl Render for Cleaning {
                     );
                 }
             } else {
+                let mut totals = div().flex().gap_3();
+                for (i, label) in [lang.large_count(), lang.in_review()]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let mut sum = 0u64;
+                    let mut files = 0usize;
+                    for row in &self.rows {
+                        if (row.rule == "large-file") == (i == 0) && !row.blocked {
+                            sum = sum.saturating_add(row.bytes);
+                            files += row.ids.len()
+                        }
+                    }
+                    totals = totals.child(
+                        div()
+                            .flex_1()
+                            .rounded_xl()
+                            .border_1()
+                            .border_color(colors.line)
+                            .p_3()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(say(
+                                ("storage-label", i),
+                                format!("{} · {}", label, lang.items(files)),
+                            ))
+                            .child(
+                                div()
+                                    .text_size(px(21.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(say(("storage-total", i), lang.size(sum))),
+                            ),
+                    );
+                }
+                screen = screen.child(totals).child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(colors.quiet)
+                        .child(say("storage-hint", lang.trash_hint())),
+                );
                 let selection = self.selection();
-                let chosen_bytes: u64 = self
-                    .rows
+                let ids = selection.iter().collect::<std::collections::BTreeSet<_>>();
+                let chosen_bytes = self
+                    .plan
                     .iter()
-                    .filter(|row| row.selected)
-                    .map(|row| row.bytes)
-                    .sum();
+                    .flat_map(|p| p.candidates().iter())
+                    .filter(|c| ids.contains(&c.id))
+                    .fold(0u64, |sum, c| sum.saturating_add(c.bytes));
                 let previewed = self.previewed.as_ref() == Some(&selection);
                 let mut preview = Self::button(
                     colors,
@@ -515,9 +887,65 @@ impl Render for Cleaning {
                             .child(preview)
                             .child(clean),
                     )
-                    .child(self.list(lang, colors, cx));
+                    .child(if self.expanded {
+                        let mut split = div().flex().gap_4();
+                        if !self.outcome.as_ref().is_some_and(|o| o.simulated) {
+                            split = split.child(
+                                div()
+                                    .w(gpui::relative(0.39))
+                                    .min_w_0()
+                                    .child(self.list(lang, colors, cx)),
+                            );
+                        }
+                        split.child(div().flex_1().min_w_0().child(self.detail(colors, cx)))
+                    } else {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .child(self.detail(colors, cx))
+                            .child(self.list(lang, colors, cx))
+                    });
             }
         }
         screen
+    }
+}
+
+fn toggle_group(row: &mut CleanRow, overrides: &mut std::collections::BTreeSet<String>) {
+    row.selected = !row
+        .ids
+        .iter()
+        .all(|id| row.selected != overrides.contains(id));
+    for id in &row.ids {
+        overrides.remove(id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn individual_choices_determine_the_next_group_action() {
+        let mut row = CleanRow {
+            rule: "large-file".into(),
+            category: "large-file".into(),
+            name: String::new(),
+            description: String::new(),
+            ids: vec!["a".into(), "b".into()],
+            bytes: 1,
+            requires_closed: Vec::new(),
+            blocked: false,
+            selected: false,
+        };
+        let mut overrides = row.ids.iter().cloned().collect();
+        toggle_group(&mut row, &mut overrides);
+        assert!(!row.selected && overrides.is_empty());
+        overrides.insert("b".into());
+        toggle_group(&mut row, &mut overrides);
+        assert!(row.selected && overrides.is_empty());
+        overrides.insert("a".into());
+        toggle_group(&mut row, &mut overrides);
+        assert!(row.selected && overrides.is_empty());
     }
 }

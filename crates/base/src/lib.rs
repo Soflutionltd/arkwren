@@ -62,8 +62,9 @@ pub use duplicates::{
 };
 pub use extensions::{BrowserExtension, browser_extensions};
 pub use finders::{
-    Found, MetadataRefusal, chosen_plan, find_artifacts, find_finder_metadata, find_installers,
-    find_traces, find_trash, finder_metadata_files,
+    Found, LargeItem, MetadataRefusal, chosen_plan, cleaning_plan, find_artifacts,
+    find_finder_metadata, find_installers, find_traces, find_trash, finder_metadata_files,
+    storage_plan,
 };
 pub use health::{
     BatteryStatus, DiskStatus, GpuStatus, HealthReason, MachineStatus, NetworkStatus, Sampler,
@@ -93,7 +94,9 @@ pub use plan::{
 pub use privacy::{
     PRIVACY_CHOICES, PrivacyChoice, PrivacySetting, privacy_choice, privacy_settings,
 };
-pub use processes::{EndRefusal, ProcessInfo, end_process, list_processes};
+pub use processes::{EndRefusal, ProcessInfo, ProcessSampler, end_process, list_processes};
+#[cfg(target_os = "macos")]
+pub use processes::{can_quit_app, request_app_quit};
 pub use product::ProductIdentity;
 pub use product::{PRODUCT, RELEASE_REPOSITORY};
 pub use quarantine::{KeyStore, QUARANTINE_LIMIT, SystemKeychain, quarantine_key};

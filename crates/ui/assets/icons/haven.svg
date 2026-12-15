@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="261 96 891 286" width="1782" height="572" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="mist2" x2="1" y2="1">
+      <stop stop-color="#f1f8f8" stop-opacity="1" />
+      <stop offset="1" stop-color="#def0ef" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="sea" x2="1" y2="1">
+      <stop stop-color="#bde7dd" stop-opacity="1" />
+      <stop offset="1" stop-color="#76b9be" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="shield2" x2="1" y2="1">
+      <stop stop-color="#2b9e91" stop-opacity="1" />
+      <stop offset="1" stop-color="#0b3c51" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="shine" x2="1" y2="1">
+      <stop stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="1" stop-color="#b0d8dd" stop-opacity="1" />
+    </linearGradient>
+    <clipPath id="scope">
+      <rect x="261" y="96" width="891" height="286" rx="23" fill="#fcffff" />
+    </clipPath>
+    <linearGradient id="securitypanel" x2="1" y2="1">
+      <stop stop-color="#173d47" stop-opacity="1" />
+      <stop offset="1" stop-color="#091d2a" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="securitybg" x2="1" y2="1">
+      <stop stop-color="#b6ddce" stop-opacity="1" />
+      <stop offset="1" stop-color="#418995" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="securitycta" x2="1" y2="1">
+      <stop stop-color="#0b9180" stop-opacity="1" />
+      <stop offset="1" stop-color="#006958" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="securitya" x2="0" y2="1">
+      <stop stop-color="#47d7b6" stop-opacity="0.36" />
+      <stop offset="1" stop-color="#15aca0" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="securityb" x2="0" y2="1">
+      <stop stop-color="#9688ff" stop-opacity="0.42" />
+      <stop offset="1" stop-color="#b3acff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="securityc" x2="0" y2="1">
+      <stop stop-color="#46a3fa" stop-opacity="0.28" />
+      <stop offset="1" stop-color="#46a3fa" stop-opacity="0" />
+    </linearGradient>
+    <clipPath id="securitycut">
+      <rect x="0" y="0" width="1192" height="788" rx="20" fill="white" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#scope)">
+    <rect x="261" y="96" width="891" height="286" rx="23" fill="url(#mist2)" />
+    <circle cx="991" cy="244" r="179" fill="#d4eeec" />
+    <circle cx="991" cy="244" r="138" fill="#e5f6ef" />
+    <circle cx="991" cy="244" r="112" fill="#fff9e6" />
+    <circle cx="991" cy="244" r="156" fill="none" stroke="#fff" stroke-opacity=".67" />
+    <circle cx="991" cy="244" r="174" fill="none" stroke="#fff" stroke-opacity=".67" />
+    <circle cx="991" cy="244" r="192" fill="none" stroke="#fff" stroke-opacity=".67" />
+    <circle cx="991" cy="244" r="210" fill="none" stroke="#fff" stroke-opacity=".67" />
+    <circle cx="991" cy="244" r="228" fill="none" stroke="#fff" stroke-opacity=".67" />
+    <path d="M664 387Q763 313 862 311T1033 269Q1133 216 1170 231V386Z" stroke="none" stroke-width="0" fill="url(#sea)" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M742 384Q824 326 967 331T1161 273V386Z" stroke="none" stroke-width="0" fill="#52aaa6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M829 384Q1027 372 1160 307V385Z" stroke="none" stroke-width="0" fill="#23818a" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M1001 387L1160 341V386Z" stroke="none" stroke-width="0" fill="#15576a" stroke-linecap="round" stroke-linejoin="round" />
+    <g transform="translate(899 145) scale(3.12)">
+      <path d="M29 1C36 1 50 7 55 10V26C55 42 45 53 29 60C13 53 3 42 3 26V10C9 7 22 1 29 1Z" stroke="#b3d2d7" stroke-width="0.5" fill="url(#shine)" stroke-linecap="round" stroke-linejoin="round" />
+      <g transform="translate(3 3) scale(0.9)">
+        <path d="M29 1C36 1 50 7 55 10V26C55 42 45 53 29 60C13 53 3 42 3 26V10C9 7 22 1 29 1Z" stroke="#fbfffc" stroke-width="0.5" fill="url(#shield2)" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M29 2V59Q53 47 54 28V11Z" stroke="none" stroke-width="0" fill="#0a3847" stroke-linecap="round" stroke-linejoin="round" opacity=".16" />
+        <path d="M8 16L26 24C30 24 31 16 39 16Q44 16 46 21L52 23L45 25Q42 40 27 43L19 49L22 39Q14 36 11 28L20 30Z" stroke="none" stroke-width="0" fill="#f5fff9" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M10 19L35 29Q30 38 22 34Z" stroke="none" stroke-width="0" fill="#98dcd5" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="40.6" cy="21.4" r="1.8" fill="#102f3c" />
+      </g>
+    </g>
+  </g>
+</svg>

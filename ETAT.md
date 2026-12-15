@@ -938,6 +938,48 @@ achats, actions irréversibles.
   de test. Les 353 tests de l’espace de travail et les 17 du service en développement sont passés,
   ainsi que les tests ciblés après les derniers ajustements. L’audit complet reste à faire.
 
+## Étape 7, sous-étape 7.8, analyse et bilan intégrés (2026-12-15), À VALIDER
+
+- « Analyser mon Mac » lance l’inventaire des applications, les diagnostics courants
+  de Performance en lecture seule, l’antivirus et l’examen du stockage. Le périmètre
+  antivirus comprend le Bureau, les téléchargements et les exécutables principaux
+  accessibles des applications recensées sur Mac. Les ressources internes des apps
+  restent consultables sans retrait individuel. Un contrôle indisponible est signalé.
+  Les résultats Applications et Performance se déplient dans le bilan. L’analyse rapide
+  de Sécurité garde ses deux dossiers et l’analyse ciblée ses emplacements choisis.
+- L’anneau indique le pourcentage de fichiers traités après recensement. Les compteurs
+  distinguent les fichiers analysés, les fichiers suspects, les règles déclenchées et
+  les éléments non analysés. La pause prend effet entre deux fichiers. L’arrêt demande
+  confirmation. Les derniers noms restent en mémoire, sans journal supplémentaire.
+- Le compte rendu remplace l’animation dans la fenêtre. La répartition par extension
+  (programmes, scripts, documents, archives, autres) décrit les fichiers analysés.
+  L’extension ne décide ni de l’examen ni du verdict. Les correspondances indiquent
+  la règle et, le cas échéant, l’entrée dans une archive. La quarantaine reste séparée.
+- Le volet de stockage propose les éléments admissibles à la corbeille et les fichiers
+  de 100 Mio ou plus, décochés par défaut. Un fichier au-delà de la limite antivirus
+  de 512 Mio reste non analysé, même si sa taille est connue. Pas de double décompte
+  avec un dossier proposé. Les chemins signalés sont exclus du nettoyage du bilan.
+  Choix par groupe ou par élément, aperçu et confirmation de la sélection exacte.
+  Le déplacement vers la corbeille ne libère pas immédiatement les octets affichés.
+- Statistiques vise un relevé toutes les 500 ms, sans chevauchement. Le volet macOS
+  partage les mesures de la fenêtre. Le clic gauche ouvre le volet blanc et ses
+  six icônes (ouvrir, analyser, statistiques, réglages, quitter, fermer le volet).
+  Le clic droit donne accès à Quitter.
+  Pour récupérer de la mémoire, on peut demander la fermeture normale d’une application
+  après choix et confirmation. Pas de fermeture forcée ni de promesse de gain.
+
+## Étape 7, sous-étape 7.9, actualisation des règles (2026-12-15), À VALIDER
+
+- Une option indépendante des mises à jour de l’application permet de vérifier
+  les règles au démarrage puis toutes les six heures. Aucune connexion par défaut.
+  Un paquet signé remplace le précédent pour l’analyse suivante. Une analyse en
+  cours garde son moteur. Le service planifié relit les mêmes règles hors ligne.
+- Deux copies vérifiées localement, un seuil de version et le paquet embarqué
+  épinglé assurent le repli. Aucun nom de fichier, chemin, contenu ou résultat
+  d’analyse ne fait partie de la requête.
+- Activation publique en attente de la clé de production et du premier paquet signé.
+  Voir [la procédure de mise à jour des règles](docs/regles-signees.md).
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

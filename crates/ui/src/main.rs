@@ -3,6 +3,7 @@
 
 mod applications;
 mod cleaning;
+mod graphs;
 mod home;
 mod icons;
 mod model;
@@ -54,7 +55,7 @@ fn main() {
         }
         #[cfg(target_os = "macos")]
         shell::menu::shortcuts(cx);
-        let bounds = Bounds::centered(None, size(px(1120.), px(700.)), cx);
+        let bounds = Bounds::centered(None, size(px(1192.), px(788.)), cx);
         let options = WindowOptions {
             show: !background,
             focus: !background,

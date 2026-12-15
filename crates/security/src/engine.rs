@@ -126,6 +126,26 @@ pub fn scan_files(
     limits: ScanLimits,
     cancelled: &AtomicBool,
 ) -> Vec<(PathBuf, Verdict)> {
+    scan_observed(
+        engine,
+        files,
+        limits,
+        cancelled,
+        &AtomicBool::new(false),
+        |_, _| {},
+    )
+}
+
+/// The observer runs after each verdict, independently of other workers.
+/// A pause holds the next file, never interrupts a scanner mid-file.
+pub(crate) fn scan_observed(
+    engine: &Engine,
+    files: &[PathBuf],
+    limits: ScanLimits,
+    cancelled: &AtomicBool,
+    paused: &AtomicBool,
+    observe: impl Fn(&std::path::Path, &Verdict) + Sync,
+) -> Vec<(PathBuf, Verdict)> {
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<Verdict>>> = Mutex::new(vec![None; files.len()]);
     std::thread::scope(|scope| {
@@ -139,11 +159,15 @@ pub fn scan_files(
                     let Some(path) = files.get(index) else {
                         break;
                     };
+                    while paused.load(Ordering::Acquire) && !cancelled.load(Ordering::Acquire) {
+                        std::thread::sleep(Duration::from_millis(32));
+                    }
                     let verdict = if cancelled.load(Ordering::Relaxed) {
                         Verdict::NotScanned(NotScanned::Cancelled)
                     } else {
                         scan_one(&mut scanner, path, &limits)
                     };
+                    observe(path, &verdict);
                     if let Ok(mut slots) = results.lock() {
                         slots[index] = Some(verdict);
                     }

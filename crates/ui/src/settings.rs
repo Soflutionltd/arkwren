@@ -16,12 +16,13 @@ pub struct Settings {
     places: Option<(PathBuf, PathBuf)>,
     schedule: Schedule,
     pub(crate) changing: bool,
-    #[cfg(target_os = "macos")]
     pub(crate) desktop: base::desktop::Preferences,
-    #[cfg(target_os = "macos")]
     pub(crate) notice: Option<&'static str>,
     #[cfg(target_os = "macos")]
     pub(crate) updates: UpdateState,
+    pub(crate) rules: security::updates::Status,
+    rule_locations: Option<base::Places>,
+    rule_task: Option<gpui::Task<()>>,
     failure: Option<String>,
 }
 
@@ -37,15 +38,16 @@ impl Settings {
                 .as_ref()
                 .map_or(Schedule::Off, |session| session.schedule),
             changing: false,
-            #[cfg(target_os = "macos")]
             desktop: session
                 .as_ref()
                 .map(|s| s.settings.desktop)
                 .unwrap_or_default(),
-            #[cfg(target_os = "macos")]
             notice: None,
             #[cfg(target_os = "macos")]
             updates: UpdateState::default(),
+            rules: security::updates::Status::Disabled,
+            rule_locations: session.as_ref().ok().map(|session| session.places.clone()),
+            rule_task: None,
             failure: session.as_ref().err().cloned(),
         }
     }
@@ -164,12 +166,94 @@ impl Render for Settings {
         let column = column
             .child(self.desktop_settings(colors, cx))
             .child(self.update_settings(colors, cx));
-        column.child(card)
+        let mut rules = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_5()
+            .rounded_lg()
+            .bg(colors.card)
+            .text_size(px(13.))
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(say("rules-title", lang.rule_title())),
+            );
+        if security::updates::configured() || self.desktop.auto_rules {
+            rules = rules.child(self.toggle(
+                lang.rule_toggle(),
+                self.desktop.auto_rules,
+                base::desktop::Preferences {
+                    auto_rules: !self.desktop.auto_rules,
+                    ..self.desktop
+                },
+                colors,
+                cx,
+            ));
+        }
+        rules = rules
+            .child(
+                div()
+                    .text_color(colors.quiet)
+                    .child(say("rules-privacy", lang.rule_privacy())),
+            )
+            .child(say("rules-status", lang.rule_status(self.rules)));
+        if let Some(error) = self.notice {
+            rules = rules.child(div().text_color(colors.bad).child(say("save-error", error)));
+        }
+        column.child(rules).child(card)
     }
 }
 
-#[cfg(target_os = "macos")]
 impl Settings {
+    pub(crate) fn watch_rules(&mut self, cx: &mut Context<Self>) {
+        use security::updates::{self, Status};
+        self.rule_task = None;
+        self.rules = if updates::configured() {
+            Status::Disabled
+        } else {
+            Status::Unconfigured
+        };
+        cx.notify();
+        if !self.desktop.auto_rules || !updates::configured() {
+            return;
+        }
+        let Some(places) = self.rule_locations.clone() else {
+            return;
+        };
+        self.rule_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                if this
+                    .update(cx, |v, cx| {
+                        v.rules = Status::Checking;
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                let p = places.clone();
+                let status = cx
+                    .background_executor()
+                    .spawn(async move { updates::check(&p) })
+                    .await;
+                if this
+                    .update(cx, |v, cx| {
+                        v.rules = status;
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(6 * 3600))
+                    .await;
+            }
+        }));
+    }
+
     fn set_desktop(&mut self, next: base::desktop::Preferences, cx: &mut Context<Self>) {
         let Some((file, _)) = self.places.clone() else {
             return;
@@ -187,10 +271,15 @@ impl Settings {
             let _ = this.update(cx, |view, cx| {
                 view.changing = false;
                 if result.is_ok() {
+                    #[cfg(target_os = "macos")]
                     if next.auto_update != view.desktop.auto_update {
                         view.updates = UpdateState::default();
                     }
+                    let restart = next.auto_rules != view.desktop.auto_rules;
                     view.desktop = next;
+                    if restart {
+                        view.watch_rules(cx);
+                    }
                     view.notice = None;
                 } else {
                     view.notice = Some(view.look.lang.desktop_error())
@@ -247,6 +336,7 @@ impl Settings {
                 .on_click(cx.listener(move |view, _, _, cx| view.set_desktop(next, cx)))
         }
     }
+    #[cfg(target_os = "macos")]
     fn desktop_settings(&self, colors: crate::theme::Palette, cx: &mut Context<Self>) -> gpui::Div {
         use base::desktop::Preferences;
         let l = self.look.lang;
@@ -303,14 +393,6 @@ impl Settings {
             colors,
             cx,
         ));
-        if let Some(error) = self.notice {
-            card = card.child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(colors.bad)
-                    .child(say("menu-error", error)),
-            )
-        }
         card
     }
 }

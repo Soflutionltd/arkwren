@@ -2,15 +2,18 @@
 //! only enqueue requests: no nested application or window borrows.
 use super::{Lang, Screen, Settings, Shell};
 use base::desktop::{self, Exit};
-use gpui::{ActivationPolicy, AsyncApp, Context, Entity, Window, WindowHandle};
+use gpui::{ActivationPolicy, AppContext, AsyncApp, Context, Entity, Window, WindowHandle};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuEvent, MenuItem},
 };
 
 gpui::actions!(desktop, [CloseToMenu, ShowPreferences]);
+static GLOBAL: AtomicBool = AtomicBool::new(false);
+static EXIT: AtomicBool = AtomicBool::new(false);
+static STATS: AtomicBool = AtomicBool::new(false);
 static PREFERENCES: AtomicBool = AtomicBool::new(false);
 pub fn shortcuts(cx: &mut gpui::App) {
     cx.on_action(|_: &CloseToMenu, _| close());
@@ -47,7 +50,6 @@ pub fn install() -> bool {
 
 struct Status {
     _icon: TrayIcon,
-    status: MenuItem,
     previous: String,
 }
 pub(crate) struct Bar {
@@ -82,32 +84,18 @@ fn icon() -> Option<Icon> {
 impl Status {
     fn new(l: Lang) -> Option<Self> {
         let item = |id: &str, title: &str| MenuItem::with_id(id, title, true, None);
-        let status = MenuItem::new(l.menu_ready(), false, None);
-        let open = item("open", &l.product_action(false));
-        let analyse = item("quick", l.scan_link());
-        let settings = item("settings", l.settings());
         let quit = item("exit", &l.product_action(true));
-        let menu = Menu::with_items(&[
-            &open,
-            &status,
-            &PredefinedMenuItem::separator(),
-            &analyse,
-            &settings,
-            &PredefinedMenuItem::separator(),
-            &quit,
-        ])
-        .ok()?;
+        let menu = Menu::with_items(&[&quit]).ok()?;
         let icon = TrayIconBuilder::new()
             .with_tooltip(base::PRODUCT.name)
             .with_icon_templated(icon()?)
-            .with_menu_on_left_click(true)
+            .with_menu_on_left_click(false)
             .with_menu_on_right_click(true)
             .with_menu(Box::new(menu))
             .build()
             .ok()?;
         Some(Self {
             _icon: icon,
-            status,
             previous: String::new(),
         })
     }
@@ -186,6 +174,7 @@ impl Shell {
                 .any(|e| e.read(cx).busy())
             || self.cleaning.read(cx).busy()
             || self.security.read(cx).busy()
+            || self.security.read(cx).storage.read(cx).busy()
             || self.settings.read(cx).changing
     }
     fn gate_error(&mut self, cx: &mut Context<Self>) {
@@ -278,7 +267,24 @@ impl Shell {
             self.reveal(cx);
             window.activate_window()
         }
-        let event = if PREFERENCES.swap(false, Ordering::AcqRel) {
+        while let Ok(event) = tray_icon::TrayIconEvent::receiver().try_recv() {
+            if let tray_icon::TrayIconEvent::Click {
+                button: tray_icon::MouseButton::Left,
+                button_state: tray_icon::MouseButtonState::Up,
+                rect,
+                ..
+            } = event
+            {
+                self.show_summary(rect, window, cx);
+            }
+        }
+        let event = if EXIT.swap(false, Ordering::AcqRel) {
+            Some(tray_icon::menu::MenuId::new("exit"))
+        } else if GLOBAL.swap(false, Ordering::AcqRel) {
+            Some(tray_icon::menu::MenuId::new("global"))
+        } else if STATS.swap(false, Ordering::AcqRel) {
+            Some(tray_icon::menu::MenuId::new("stats"))
+        } else if PREFERENCES.swap(false, Ordering::AcqRel) {
             Some(tray_icon::menu::MenuId::new("settings"))
         } else {
             MenuEvent::receiver().try_recv().ok().map(|event| event.id)
@@ -300,10 +306,17 @@ impl Shell {
                 && !self.security.read(cx).showing_dialog()
             {
                 match action {
+                    "stats" => {
+                        self.screen = Screen::Stats;
+                        self.home.update(cx, |v, cx| {
+                            v.details = true;
+                            cx.notify();
+                        });
+                    }
                     "settings" => self.screen = Screen::Settings,
-                    "quick" => {
+                    "global" => {
                         self.screen = Screen::Security;
-                        self.security.update(cx, |view, cx| view.quick(cx));
+                        self.security.update(cx, |view, cx| view.global(cx));
                     }
                     _ => {}
                 }
@@ -335,8 +348,8 @@ impl Shell {
             }
             if let Some(tray) = &mut self.bar.tray
                 && line != tray.previous
+                && tray._icon.set_tooltip(Some(&line)).is_ok()
             {
-                tray.status.set_text(&line);
                 tray.previous = line
             }
         }
@@ -355,7 +368,7 @@ pub async fn run(window: WindowHandle<Shell>, hooks: bool, background: bool, cx:
     }
     loop {
         cx.background_executor()
-            .timer(Duration::from_millis(200))
+            .timer(Duration::from_millis(80))
             .await;
         if window.update(cx, |s, w, cx| s.tick(w, hooks, cx)).is_err() {
             platform::termination::allow_exit();
@@ -391,6 +404,7 @@ impl Shell {
             || self.applications.read(cx).pending()
             || self.cleaning.read(cx).pending()
             || self.security.read(cx).pending()
+            || self.security.read(cx).storage.read(cx).pending()
         {
             return;
         }
@@ -431,5 +445,221 @@ impl Shell {
             });
         })
         .detach();
+    }
+}
+
+struct Summary {
+    home: Entity<crate::home::Home>,
+    lang: Lang,
+    stats: bool,
+}
+static SUMMARY_OPEN: AtomicBool = AtomicBool::new(false);
+impl Drop for Summary {
+    fn drop(&mut self) {
+        SUMMARY_OPEN.store(false, Ordering::Release)
+    }
+}
+impl Shell {
+    pub(super) fn quick_panel(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some(rect) = self.bar.tray.as_ref().and_then(|tray| tray._icon.rect()) {
+            self.show_summary(rect, window, cx);
+        } else {
+            STATS.store(true, Ordering::Release)
+        }
+    }
+    fn show_summary(&self, rect: tray_icon::Rect, window: &Window, cx: &mut Context<Self>) {
+        use gpui::{Bounds, WindowBounds, WindowKind, WindowOptions, point, px, size};
+        if SUMMARY_OPEN.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let scale = window.scale_factor();
+        let width = 390.;
+        let stats = self.settings.read(cx).desktop.show_stats;
+        let height = if stats { 548. } else { 138. };
+        let center = gpui::point(
+            px((rect.position.x as f32 + rect.size.width as f32 / 2.) / scale),
+            px((rect.position.y as f32 + rect.size.height as f32) / scale + 5.),
+        );
+        let mut origin = point(center.x - px(width / 2.), center.y);
+        if let Some(display) = cx
+            .displays()
+            .into_iter()
+            .find(|display| display.bounds().contains(&center))
+        {
+            let b = display.visible_bounds();
+            origin.x = origin
+                .x
+                .min(b.origin.x + b.size.width - px(width + 8.))
+                .max(b.origin.x + px(8.));
+            origin.y = origin
+                .y
+                .min(b.origin.y + b.size.height - px(height + 8.))
+                .max(b.origin.y);
+        }
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin,
+                size: size(px(width), px(height)),
+            })),
+            show: true,
+            focus: true,
+            titlebar: None,
+            kind: WindowKind::PopUp,
+            is_movable: false,
+            ..Default::default()
+        };
+        let home = self.home.clone();
+        let lang = self.look.lang;
+        let opened = cx.open_window(options, move |w, cx| {
+            cx.new(|cx| {
+                cx.observe_window_activation(w, |_, w, _| {
+                    if !w.is_window_active() {
+                        w.remove_window()
+                    }
+                })
+                .detach();
+                cx.observe(&home, |_, _, cx| cx.notify()).detach();
+                Summary { home, lang, stats }
+            })
+        });
+        cx.spawn(async move |_, _| {
+            if opened.await.is_err() {
+                SUMMARY_OPEN.store(false, Ordering::Release);
+                STATS.store(true, Ordering::Release);
+            }
+        })
+        .detach();
+    }
+}
+impl gpui::Render for Summary {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        use crate::home::say;
+        use gpui::{FontWeight, div, prelude::*, px};
+        let l = self.lang;
+        let c = crate::theme::palette(false);
+        let mut body = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .bg(c.window)
+            .text_color(c.text)
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(gpui::img("icons/wren.svg").size(px(32.)))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(19.))
+                            .child(say("brand", base::PRODUCT.name)),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(c.accent)
+                            .child(say("status", format!("●  {}", l.live_badge()))),
+                    ),
+            );
+        if self.stats {
+            body = body.child(self.home.read(cx).overview());
+        }
+        let mut footer = div()
+            .flex()
+            .gap_2()
+            .items_center()
+            .justify_between()
+            .border_t_1()
+            .border_color(c.line)
+            .pt_2();
+        for (id, icon, label, request) in [
+            (
+                "open",
+                "icons/home.svg",
+                l.product_action(false),
+                Some(&OPEN),
+            ),
+            (
+                "global",
+                "icons/security.svg",
+                l.check_mac().to_string(),
+                Some(&GLOBAL),
+            ),
+            (
+                "stats",
+                "icons/activity.svg",
+                l.stats_link().to_string(),
+                Some(&STATS),
+            ),
+            (
+                "preferences",
+                "icons/settings.svg",
+                l.settings().to_string(),
+                Some(&PREFERENCES),
+            ),
+            (
+                "exit",
+                "icons/power.svg",
+                l.product_action(true),
+                Some(&EXIT),
+            ),
+            (
+                "dismiss",
+                "icons/close.svg",
+                l.close_alert().to_string(),
+                None,
+            ),
+        ] {
+            let main = id == "global";
+            let color = if main { c.window } else { c.text };
+            footer = footer.child(
+                div()
+                    .id(id)
+                    .role(gpui::Role::Button)
+                    .aria_label(label.clone())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(46.))
+                    .h(px(36.))
+                    .rounded_lg()
+                    .bg(if main { c.accent } else { c.card })
+                    .cursor_pointer()
+                    .focusable()
+                    .tab_stop(true)
+                    .hover(move |d| d.opacity(0.72))
+                    .child(gpui::svg().path(icon).size(px(19.)).text_color(color))
+                    .tooltip(move |_, cx| {
+                        let text = label.clone();
+                        cx.new(|_| PanelHint(text)).into()
+                    })
+                    .on_click(move |_, w, _| {
+                        if let Some(flag) = request {
+                            flag.store(true, Ordering::Release);
+                        }
+                        w.remove_window();
+                    }),
+            );
+        }
+        body.child(div().flex_1()).child(footer)
+    }
+}
+
+struct PanelHint(String);
+impl gpui::Render for PanelHint {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        use gpui::prelude::*;
+        gpui::div()
+            .py_1()
+            .px_2()
+            .rounded_md()
+            .bg(gpui::rgb(0x16323c))
+            .text_color(gpui::white())
+            .text_size(gpui::px(12.))
+            .child(self.0.clone())
     }
 }

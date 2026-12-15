@@ -1,5 +1,8 @@
 //! Security is a view over the same local engines as the command line.
 mod dialog;
+mod live;
+mod overview;
+use live::Running;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -47,18 +50,16 @@ enum Confirmation {
     Restore(ReceiptEntry),
 }
 
-#[derive(Default)]
-struct Running {
-    stop: AtomicBool,
-    progress: Mutex<Progress>,
-}
-
 pub struct Security {
+    pub(crate) storage: gpui::Entity<crate::cleaning::Cleaning>,
+    has_storage: bool,
+    overall: Option<overview::Report>,
     look: Look,
     session: Result<Session, String>,
     tab: Tab,
     busy: bool,
     running: Option<Arc<Running>>,
+    pub(crate) rule_status: security::updates::Status,
     ready: Option<usize>,
     scan: Option<Scan>,
     selected: BTreeSet<String>,
@@ -89,20 +90,23 @@ impl Security {
             job.stop.store(true, Ordering::Release);
         }
     }
-    #[cfg(target_os = "macos")]
     pub(crate) fn pending(&self) -> bool {
         self.busy
             || self.confirmation.is_some()
             || !self.selected.is_empty()
             || self.scan.as_ref().is_some_and(|s| !s.flagged.is_empty())
     }
-    #[cfg(target_os = "macos")]
-    pub(crate) fn quick(&mut self, cx: &mut Context<Self>) {
-        if self.pending() || self.session.is_err() {
+    pub(crate) fn global(&mut self, cx: &mut Context<Self>) {
+        if self.busy
+            || self.confirmation.is_some()
+            || !self.selected.is_empty()
+            || self.session.is_err()
+            || self.storage.read(cx).pending()
+        {
             return;
         }
         self.tab = Tab::Scan;
-        self.start(None, cx);
+        self.start(None, true, cx);
     }
     pub fn new(
         look: Look,
@@ -111,6 +115,9 @@ impl Security {
     ) -> Self {
         Self {
             look,
+            storage: cx.new(|_| crate::cleaning::Cleaning::new(look, session)),
+            has_storage: false,
+            overall: None,
             session: session
                 .as_ref()
                 .map_err(Clone::clone)
@@ -118,6 +125,7 @@ impl Security {
             tab: Tab::Scan,
             busy: false,
             running: None,
+            rule_status: security::updates::Status::Disabled,
             ready: None,
             scan: None,
             selected: BTreeSet::new(),
@@ -138,7 +146,7 @@ impl Security {
         &mut self,
         cx: &mut Context<Self>,
         job: impl FnOnce(Session) -> Result<T, Error> + Send + 'static,
-        finish: impl FnOnce(&mut Self, T) + 'static,
+        finish: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let Ok(session) = self.session.clone() else {
             return;
@@ -160,7 +168,7 @@ impl Security {
                 view.busy = false;
                 view.running = None;
                 match result {
-                    Ok(value) => finish(view, value),
+                    Ok(value) => finish(view, value, cx),
                     Err(error) => {
                         if matches!(error, Error::NoPack | Error::BadPack(_)) {
                             view.ready = None;
@@ -195,11 +203,11 @@ impl Security {
             Tab::Scan => self.prepare(cx),
             Tab::Quarantine => {
                 self.held.clear();
-                self.work(cx, |s| s.quarantined(), |view, rows| view.held = rows);
+                self.work(cx, |s| s.quarantined(), |view, rows, _| view.held = rows);
             }
             Tab::Startup => {
                 self.startup.clear();
-                self.work(cx, |s| s.startup(), |view, rows| view.startup = rows);
+                self.work(cx, |s| s.startup(), |view, rows, _| view.startup = rows);
             }
         }
     }
@@ -210,7 +218,11 @@ impl Security {
             return;
         }
         self.ready = None;
-        self.work(cx, |session| session.readiness(), |v, n| v.ready = Some(n));
+        self.work(
+            cx,
+            |session| session.readiness(),
+            |v, n, _| v.ready = Some(n),
+        );
     }
 
     fn choose(&mut self, cx: &mut Context<Self>) {
@@ -230,7 +242,7 @@ impl Security {
             let _ = this.update(cx, |view, cx| {
                 view.busy = false;
                 match selection {
-                    Ok(Ok(Some(paths))) if !paths.is_empty() => view.start(Some(paths), cx),
+                    Ok(Ok(Some(paths))) if !paths.is_empty() => view.start(Some(paths), false, cx),
                     Ok(Ok(_)) => {}
                     _ => view.notice = Some(view.look.lang.invalid_picker()),
                 }
@@ -240,10 +252,23 @@ impl Security {
         .detach();
     }
 
-    fn start(&mut self, paths: Option<Vec<PathBuf>>, cx: &mut Context<Self>) {
+    fn start(&mut self, paths: Option<Vec<PathBuf>>, global: bool, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
+        if self.storage.read(cx).busy() {
+            return;
+        }
+        let cleanup = if paths.is_none() {
+            self.storage.read(cx).environment()
+        } else {
+            None
+        };
+        let lang = self.look.lang;
+        let language = lang.code();
+        self.storage.update(cx, |v, _| v.reset_report());
+        self.has_storage = false;
+        self.overall = None;
         self.scan = None;
         self.selected.clear();
         self.outcome.clear();
@@ -253,7 +278,7 @@ impl Security {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(180))
+                    .timer(Duration::from_millis(33))
                     .await;
                 let active = this.update(cx, |view, cx| {
                     let active = view
@@ -274,24 +299,101 @@ impl Security {
         self.work(
             cx,
             move |s| {
-                let paths = paths.unwrap_or_else(|| s.quick_paths());
-                s.scan(&paths, &running.stop, |progress| {
-                    if let Ok(mut current) = running.progress.lock() {
-                        *current = progress;
+                let interrupted = || {
+                    while running.pause.load(Ordering::Acquire)
+                        && !running.stop.load(Ordering::Acquire)
+                    {
+                        std::thread::sleep(Duration::from_millis(32));
                     }
-                })
-            },
-            |view, scan| {
-                view.ready = Some(scan.rules);
-                if !scan.flagged.is_empty() {
-                    view.confirmation = Some(Confirmation::Flagged);
-                    view.focus_cancel = true;
+                    running.stop.load(Ordering::Acquire)
+                };
+                let roots = s.quick_paths();
+                let mut paths = paths.unwrap_or_else(|| roots.clone());
+                let overall = if global {
+                    let ctx = cleanup.as_ref().ok_or(Error::NoPack)?;
+                    running.stage.store(1, Ordering::Release);
+                    let inventory =
+                        base::applications::Session::new(&ctx.env, &ctx.places, &ctx.settings)
+                            .map(|a| a.inventory());
+                    if interrupted() {
+                        return Err(Error::Cancelled);
+                    }
+                    let mut binaries = 0;
+                    if let Ok(apps) = &inventory {
+                        let programs = apps.executables();
+                        binaries = programs.len();
+                        paths.extend(programs);
+                    }
+                    running.stage.store(2, Ordering::Release);
+                    let diagnostics = service::upkeep::diagnose_until(
+                        std::path::Path::new(&ctx.home),
+                        &ctx.places,
+                        &interrupted,
+                    );
+                    if interrupted() {
+                        return Err(Error::Cancelled);
+                    }
+                    Some(overview::Report::new(
+                        inventory,
+                        binaries,
+                        diagnostics,
+                        lang,
+                    ))
+                } else {
+                    None
+                };
+                running.stage.store(0, Ordering::Release);
+                let result = s.scan_live(&paths, &running.stop, &running.pause, |progress| {
+                    if let Ok(mut current) = running.state.lock() {
+                        current.record(progress);
+                    }
+                });
+                if interrupted() {
+                    return Err(Error::Cancelled);
                 }
-                view.scan = Some(scan);
+                let (mut scan, failure) = match result {
+                    Ok(scan) => (Some(scan), None),
+                    Err(e @ (Error::NoPack | Error::BadPack(_))) if global => (None, Some(e)),
+                    Err(e) => return Err(e),
+                };
+                let report = cleanup.map(|session| {
+                    running.stage.store(3, Ordering::Release);
+                    let plan = if let Some(scan) = &mut scan {
+                        let flagged = scan
+                            .flagged
+                            .iter()
+                            .map(|f| f.path.as_path())
+                            .collect::<Vec<_>>();
+                        scan.large.retain(|item| roots.contains(&item.scope));
+                        base::storage_plan(
+                            &session.env,
+                            &session.places.exclusions_file,
+                            &scan.large,
+                            &flagged,
+                            &interrupted,
+                        )
+                    } else {
+                        base::cleaning_plan(&session.env, &session.places, &running.stop)
+                    };
+                    plan.and_then(|plan| model::grouped(plan, language))
+                });
+                if interrupted() {
+                    return Err(Error::Cancelled);
+                }
+                Ok((scan, report, overall, failure))
+            },
+            |view, (scan, report, overall, failure), cx| {
+                view.ready = scan.as_ref().map(|s| s.rules);
+                view.scan = scan;
+                view.overall = overall;
+                view.error = failure;
+                if let Some(report) = report {
+                    view.storage.update(cx, |v, cx| v.load_report(report, cx));
+                    view.has_storage = true;
+                }
             },
         );
     }
-
     fn preview(&mut self, cx: &mut Context<Self>) {
         if self.busy || self.selected.is_empty() {
             return;
@@ -303,13 +405,21 @@ impl Security {
         self.work(
             cx,
             move |s| {
-                let preview = s.preview(&mut scan, selection)?;
+                let preview = s.preview(&mut scan, selection);
                 Ok((scan, preview))
             },
-            |view, (scan, preview)| {
+            |view, (scan, preview), _| {
                 view.scan = Some(scan);
-                view.confirmation = Some(Confirmation::Seal(preview));
-                view.focus_cancel = true;
+                match preview {
+                    Ok(preview) => {
+                        view.confirmation = Some(Confirmation::Seal(preview));
+                        view.focus_cancel = true;
+                    }
+                    Err(error) => {
+                        view.selected.clear();
+                        view.error = Some(error);
+                    }
+                }
             },
         );
     }
@@ -325,7 +435,7 @@ impl Security {
                 self.work(
                     cx,
                     move |s| s.quarantine(scan, preview, &base::SystemKeychain),
-                    |view, report| {
+                    |view, report, _| {
                         view.outcome = report.entries;
                         view.confirmation = Some(Confirmation::Finished);
                         view.focus_cancel = true;
@@ -336,7 +446,7 @@ impl Security {
                 self.work(
                     cx,
                     move |s| s.restore(&shown, &base::SystemKeychain),
-                    |view, restored| {
+                    |view, restored, _| {
                         view.held.retain(|entry| entry.id != restored.id);
                         view.notice = Some(if restored.reason.is_some() {
                             view.look.lang.history_missing()
@@ -427,88 +537,112 @@ impl Security {
 
     fn scan_actions(&self, colors: Palette, cx: &mut Context<Self>) -> Div {
         let lang = self.look.lang;
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .bg(colors.card)
-            .rounded_xl()
-            .p_4()
-            .child(
+        let mut links = div().flex().gap_3();
+        for (tab, id, title, desc, icon) in [
+            (
+                Tab::Quarantine,
+                "open-held",
+                lang.held_tab(),
+                lang.quarantine_link(),
+                "icons/security.svg",
+            ),
+            (
+                Tab::Startup,
+                "open-startup",
+                lang.startup_tab(),
+                lang.startup_link(),
+                "icons/apps.svg",
+            ),
+        ] {
+            links = links.child(
                 div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(title)
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
                     .flex()
                     .items_center()
                     .gap_3()
+                    .flex_1()
+                    .p_4()
+                    .rounded_xl()
+                    .border_1()
+                    .border_color(colors.line)
+                    .hover(move |style| style.bg(colors.selected))
+                    .child(svg().path(icon).size(px(22.)).text_color(colors.accent))
                     .child(
-                        svg()
-                            .path("icons/security.svg")
-                            .size(px(26.))
-                            .text_color(colors.accent),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .flex_1()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(say((id, 0usize), title)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(colors.quiet)
+                                    .child(say((id, 1usize), desc)),
+                            ),
                     )
-                    .child(div().flex_1().child(say("scope", lang.scan_hint()))),
+                    .child("›")
+                    .on_click(cx.listener(move |v, _, _, cx| v.open(tab, cx))),
+            );
+        }
+        let actions = div()
+            .flex()
+            .gap_2()
+            .child(
+                Self::button(colors, "quick", lang.quick(), true)
+                    .on_click(cx.listener(|view, _, _, cx| view.start(None, false, cx))),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
+                Self::button(colors, "choose", lang.pick_target(), false)
+                    .on_click(cx.listener(|view, _, _, cx| view.choose(cx))),
+            );
+        let mut root = div().flex().flex_col().gap_4();
+        if self.scan.is_some() || !self.outcome.is_empty() {
+            return root.child(actions).child(links);
+        }
+        let c = crate::theme::palette(false);
+        root = root
+            .child(
+                crate::home::statistics::illustration("icons/haven.svg")
                     .child(
-                        Self::button(colors, "quick", lang.quick(), self.scan.is_none())
-                            .on_click(cx.listener(|view, _, _, cx| view.start(None, cx))),
+                        div()
+                            .text_size(px(12.))
+                            .text_color(c.accent)
+                            .font_weight(FontWeight::BOLD)
+                            .child(say("scope-title", lang.scan_local())),
                     )
                     .child(
-                        Self::button(colors, "choose", lang.pick_target(), false)
-                            .on_click(cx.listener(|view, _, _, cx| view.choose(cx))),
-                    ),
+                        div()
+                            .text_size(px(34.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(say("scan-heading", lang.quick())),
+                    )
+                    .child(
+                        div()
+                            .w(gpui::relative(0.55))
+                            .text_size(px(15.))
+                            .text_color(c.quiet)
+                            .child(say("scope", lang.scan_hint())),
+                    )
+                    .child(actions),
             )
             .child(
                 div()
                     .text_color(colors.quiet)
+                    .text_size(px(13.))
                     .child(say("privacy", lang.scan_privacy())),
-            )
+            );
+        root.child(links)
     }
-
-    fn progress(&self, colors: Palette, cx: &mut Context<Self>) -> Div {
-        let lang = self.look.lang;
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(colors.card)
-            .rounded_lg();
-        let Some(job) = &self.running else {
-            return panel.child(say("security-working", lang.working()));
-        };
-        if job.stop.load(Ordering::Relaxed) {
-            return panel.child(say("stopping", lang.stopping()));
-        }
-        panel = panel.child(
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(div().flex_1().child(say("scanning", lang.analysing())))
-                .child(
-                    Self::button(colors, "stop", lang.stop_scan(), false)
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(StopRequest))),
-                ),
-        );
-        if let Ok(progress) = job.progress.lock() {
-            panel = panel
-                .child(say(
-                    "scanned-so-far",
-                    format!("{} · {}", lang.scanned(), progress.examined),
-                ))
-                .child(
-                    div()
-                        .text_color(colors.quiet)
-                        .child(say("scanning-path", progress.path.display().to_string())),
-                );
-        }
-        panel
-    }
-
     fn range(&self, count: usize) -> std::ops::Range<usize> {
         let start = self.page * PAGE_SIZE;
         start..(start + PAGE_SIZE).min(count)
@@ -596,7 +730,48 @@ impl Security {
                     .child(say("pack", lang.pack_info(scan.version, scan.rules))),
             )
             .child(say("scan-result", hint));
+        if !scan.groups.is_empty() {
+            use security::review::FileGroup;
+            let mut mix = div()
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .items_center()
+                .text_size(px(12.))
+                .text_color(colors.quiet)
+                .child(say("mix", lang.file_mix()));
+            for (index, (group, count)) in scan.groups.iter().enumerate() {
+                let name = match group {
+                    FileGroup::Programs => lang.programs(),
+                    FileGroup::Scripts => lang.scripts(),
+                    FileGroup::Documents => lang.office(),
+                    FileGroup::Archives => lang.archives(),
+                    FileGroup::Other => lang.other_files(),
+                };
+                mix = mix.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(colors.card)
+                        .child(say(("kind", index), format!("{name} · {count}"))),
+                );
+            }
+            panel = panel.child(mix);
+        }
+        if !scan.flagged.is_empty() {
+            panel = panel.child(div().flex().child(
+                Self::button(colors, "review-alert", lang.detection_details(), false).on_click(
+                    cx.listener(|v, _, _, cx| {
+                        v.confirmation = Some(Confirmation::Flagged);
+                        v.focus_cancel = true;
+                        cx.notify();
+                    }),
+                ),
+            ));
+        }
         if !self.selected.is_empty() {
+            panel = panel.child(say("treat-hint", lang.treat_hint()));
             let bytes = scan
                 .flagged
                 .iter()
@@ -613,7 +788,7 @@ impl Security {
                         lang.chosen(&lang.size(bytes), self.selected.len()),
                     )))
                     .child(
-                        Self::button(colors, "security-preview", lang.preview(), true)
+                        Self::button(colors, "security-preview", lang.treat(), true)
                             .on_click(cx.listener(|view, _, _, cx| view.preview(cx))),
                     ),
             );
@@ -842,7 +1017,13 @@ impl Render for Security {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.look.colors(window);
         let lang = self.look.lang;
-        let title = lang.sections()[5];
+        let title = if self.scanning() {
+            lang.scan_tab()
+        } else if self.tab == Tab::Scan && (self.scan.is_some() || self.overall.is_some()) {
+            lang.scan_report()
+        } else {
+            lang.sections()[5]
+        };
         let screen = div()
             .flex()
             .flex_col()
@@ -870,7 +1051,7 @@ impl Render for Security {
                 .role(Role::Heading)
                 .aria_level(1)
                 .aria_label(title)
-                .text_size(px(22.))
+                .text_size(px(27.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(say("security-title", title)),
         );
@@ -880,7 +1061,17 @@ impl Render for Security {
         if self.busy {
             return screen.child(self.progress(colors, cx));
         }
-        screen = screen.child(self.tabs(colors, cx));
+        if self.tab == Tab::Scan && self.scan.is_none() {
+            screen = screen.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(colors.quiet)
+                    .child(say("rule-channel", lang.rule_status(self.rule_status))),
+            );
+        }
+        if self.tab != Tab::Scan || self.ready.is_none() {
+            screen = screen.child(self.tabs(colors, cx));
+        }
         if let Some(message) = self.notice {
             screen = screen.child(say("security-notice", message));
         }
@@ -899,14 +1090,20 @@ impl Render for Security {
         }
         match self.tab {
             Tab::Scan => {
+                if let Some(overall) = &self.overall {
+                    screen = screen.child(overall.panel(colors, self.look.lang, cx));
+                    if self.ready.is_none() && self.has_storage {
+                        screen = screen.child(self.storage.clone());
+                    }
+                }
                 if let Some(count) = self.ready {
-                    screen = screen
-                        .child(
+                    if self.scan.is_none() {
+                        screen = screen.child(
                             div()
                                 .text_color(colors.good)
                                 .child(say("ready", lang.scan_ready(count))),
-                        )
-                        .child(self.scan_actions(colors, cx));
+                        );
+                    }
                 } else {
                     return screen.child(
                         div()
@@ -938,6 +1135,10 @@ impl Render for Security {
                 } else if !self.outcome.is_empty() {
                     screen = screen.child(self.receipts(&self.outcome, false, colors, cx));
                 }
+                if self.has_storage {
+                    screen = screen.child(self.storage.clone());
+                }
+                screen = screen.child(self.scan_actions(colors, cx));
             }
             Tab::Quarantine => {
                 screen = screen.child(say("held-hint", lang.held_hint()));

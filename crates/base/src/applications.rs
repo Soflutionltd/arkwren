@@ -421,6 +421,49 @@ impl Preview {
     }
 }
 
+/// Bundle resources must not be removed independently of their application.
+pub fn inside_bundle(path: &std::path::Path) -> bool {
+    path.ancestors().skip(1).any(|p| {
+        p.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+    })
+}
+
+impl Inventory {
+    /// Never interpret an untrusted bundle executable name as a relative path.
+    pub fn executables(&self) -> Vec<std::path::PathBuf> {
+        self.apps
+            .iter()
+            .filter_map(|app| {
+                let info = app.info();
+                executable_path(&info.path, info.executable.as_deref()?)
+            })
+            .collect()
+    }
+}
+
+fn executable_path(bundle: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    let path = std::path::Path::new(name);
+    if path.file_name()? != path.as_os_str() {
+        return None;
+    }
+    let bin = bundle.join("Contents").join("MacOS").join(path);
+    bin.symlink_metadata().ok()?.is_file().then_some(bin)
+}
+
+#[cfg(test)]
+mod executable_tests {
+    use super::*;
+    #[test]
+    fn bundle_metadata_cannot_select_an_outside_file() {
+        let root = std::env::temp_dir();
+        let outside = std::env::current_exe().expect("test");
+        assert!(executable_path(&root, outside.to_str().expect("path")).is_none());
+        for name in ["", "..", "../tool", "nested/file", "./file", "/tmp/test"] {
+            assert!(executable_path(&root, name).is_none());
+        }
+    }
+}
 #[cfg(all(test, target_os = "macos"))]
 #[path = "../tests/support/applications.rs"]
 mod tests;

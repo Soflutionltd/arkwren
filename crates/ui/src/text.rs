@@ -247,6 +247,10 @@ impl Lang {
 
     pub fn category(self, category: &str) -> String {
         match category {
+            "large-file" => self.pick(
+                "Large files · 100 MiB or more",
+                "Gros fichiers · 100 Mio ou plus",
+            ),
             "app" => self.pick("Applications", "Applications"),
             "browser" => self.pick("Browsers", "Navigateurs"),
             "gaming" | "steam" => self.pick("Games", "Jeux"),
@@ -534,7 +538,13 @@ impl Lang {
 
     /// A size with one decimal under 10, in decimal units as the Finder
     /// shows them.
+    pub fn ram_size(self, bytes: u64) -> String {
+        self.scaled_size(bytes, 1024)
+    }
     pub fn size(self, bytes: u64) -> String {
+        self.scaled_size(bytes, 1000)
+    }
+    fn scaled_size(self, bytes: u64, base: u64) -> String {
         let units: [&str; 5] = match self {
             Self::En => ["B", "KB", "MB", "GB", "TB"],
             Self::Fr => ["o", "Ko", "Mo", "Go", "To"],
@@ -542,9 +552,9 @@ impl Lang {
         let mut scaled = bytes;
         let mut remainder = 0;
         let mut unit = 0;
-        while scaled >= 1000 && unit < units.len() - 1 {
-            remainder = scaled % 1000;
-            scaled /= 1000;
+        while scaled >= base && unit < units.len() - 1 {
+            remainder = scaled % base;
+            scaled /= base;
             unit += 1;
         }
         let decimal = match self {
@@ -552,7 +562,7 @@ impl Lang {
             Self::Fr => ',',
         };
         if unit > 0 && scaled < 10 {
-            format!("{scaled}{decimal}{} {}", remainder / 100, units[unit])
+            format!("{scaled}{decimal}{} {}", remainder * 10 / base, units[unit])
         } else {
             format!("{scaled} {}", units[unit])
         }

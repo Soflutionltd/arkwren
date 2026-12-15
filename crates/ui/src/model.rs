@@ -36,9 +36,10 @@ pub fn session() -> Result<Session, String> {
 }
 
 /// How many readings the small charts keep.
-pub const HISTORY: usize = 48;
+pub const HISTORY: usize = 120;
 
 /// One reading of the machine, with what the engine says about it.
+#[derive(Clone)]
 pub struct Reading {
     pub status: MachineStatus,
     pub score: u8,
@@ -86,19 +87,19 @@ impl Reading {
 /// Reads the machine again and again; `base` does the measuring.
 pub struct Monitor {
     sampler: Sampler,
+    processes: base::ProcessSampler,
 }
 
 impl Monitor {
     pub fn start() -> Result<Self, String> {
         Ok(Self {
             sampler: Sampler::new()?,
+            processes: base::ProcessSampler::new()?,
         })
     }
 
     pub fn read(&mut self) -> Result<Reading, String> {
-        // Listing the processes waits the short interval that processor
-        // figures need, for the sampler as well.
-        let processes = base::list_processes()?.into_iter().take(6).collect();
+        let processes = self.processes.sample()?;
         let status = self.sampler.sample();
         let (score, reasons) = base::health_score(&status);
         Ok(Reading {
@@ -150,16 +151,12 @@ pub fn cleaning_scan(
     language: &str,
     stop: &std::sync::atomic::AtomicBool,
 ) -> Result<(base::Plan, Vec<CleanRow>), String> {
-    let rules = base::bundled_rules()?;
+    let plan = base::cleaning_plan(env, places, stop)?;
+    grouped(plan, language)
+}
+
+pub fn grouped(plan: base::Plan, language: &str) -> Result<(base::Plan, Vec<CleanRow>), String> {
     let labels = base::rule_labels(language)?;
-    let plan = base::scan_rules_until(
-        &rules,
-        env,
-        &places.exclusions_file,
-        SystemTime::now(),
-        &|| stop.load(std::sync::atomic::Ordering::Acquire),
-    )
-    .map_err(|error| format!("{error:?}"))?;
     let mut rows: Vec<CleanRow> = Vec::new();
     for candidate in plan.candidates() {
         // Items a tool of the system removes by itself (a package manager's
@@ -174,7 +171,13 @@ pub fn cleaning_scan(
                 let label = labels.get(&candidate.rule);
                 rows.push(CleanRow {
                     rule: candidate.rule.clone(),
-                    name: label.map_or_else(|| candidate.rule.clone(), |label| label.name.clone()),
+                    name: if candidate.rule == "large-file" {
+                        crate::text::Lang::choose(base::Language::Auto, Some(language))
+                            .large_count()
+                            .to_string()
+                    } else {
+                        label.map_or_else(|| candidate.rule.clone(), |label| label.name.clone())
+                    },
                     description: label.map_or_else(String::new, |label| label.description.clone()),
                     category: candidate.category.clone(),
                     ids: Vec::new(),
@@ -190,7 +193,7 @@ pub fn cleaning_scan(
         let row = &mut rows[at];
         row.ids.push(candidate.id.clone());
         row.bytes += candidate.bytes;
-        row.selected &= candidate.suggested && !row.blocked;
+        row.selected &= candidate.rule != "large-file" && candidate.suggested && !row.blocked;
     }
     rows.sort_by(|left, right| {
         right
@@ -206,6 +209,8 @@ pub struct CleanOutcome {
     pub simulated: bool,
     pub done: usize,
     pub done_bytes: u64,
+    pub unconfirmed: usize,
+    pub remaining: usize,
     /// Kept items by reason, most frequent first.
     pub kept: Vec<(String, u64)>,
 }
@@ -228,6 +233,8 @@ pub fn clean(
         simulated: simulate,
         done: 0,
         done_bytes: 0,
+        unconfirmed: 0,
+        remaining: selection.len().saturating_sub(report.entries.len()),
         kept: Vec::new(),
     };
     for entry in &report.entries {
@@ -237,9 +244,11 @@ pub fn clean(
                 Some((_, count)) => *count += 1,
                 None => outcome.kept.push((reason, 1)),
             }
-        } else {
+        } else if entry.result == if simulate { "simulated" } else { "moved" } {
             outcome.done += 1;
-            outcome.done_bytes += entry.bytes;
+            outcome.done_bytes = outcome.done_bytes.saturating_add(entry.bytes);
+        } else {
+            outcome.unconfirmed += 1;
         }
     }
     outcome.kept.sort_by_key(|kept| std::cmp::Reverse(kept.1));

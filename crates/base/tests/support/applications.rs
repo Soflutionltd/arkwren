@@ -296,3 +296,17 @@ fn exclusion_added_after_preview_is_applied_to_the_original_plan() {
     assert_eq!(outcome.entries()[0].result, "kept");
     assert!(exact.exists());
 }
+
+#[test]
+fn inventory_includes_the_main_executable_but_not_its_resources() {
+    let fixture = Fixture::new();
+    let inventory = fixture.session.inventory();
+    let program = fixture
+        .home
+        .join("Applications/Sketchpad.app/Contents/MacOS/Sketchpad");
+    assert_eq!(inventory.executables(), vec![program.clone()]);
+    assert!(inside_bundle(&program));
+    assert!(!inside_bundle(
+        &fixture.home.join("Downloads/Sketchpad.zip")
+    ));
+}

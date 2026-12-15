@@ -288,3 +288,126 @@ fn an_interrupted_receipt_is_recovered_before_listing_and_restoring() {
     session.restore(&held[0], &key).expect("restore");
     assert_eq!(fs::read(path).expect("file"), MARKER);
 }
+
+#[test]
+fn desktop_progress_counts_each_verdict_once_across_batches() {
+    let f = Fixture::new();
+    f.sample();
+    for i in 0..132 {
+        fs::write(f.root.join(format!("Desktop/{i}.PS1")), b"ordinary text").expect("text");
+    }
+    fs::write(f.root.join("Downloads/blank.exe"), b"ordinary text").expect("text");
+    let mut previous = 0;
+    let mut files = 0;
+    let mut hits = 0;
+    let report = f
+        .session
+        .inspect(
+            &f.engine,
+            &f.manifest,
+            &f.session.quick_paths(),
+            &AtomicBool::new(false),
+            |p| {
+                if let Some(total) = p.total {
+                    assert_eq!(total, 134);
+                    assert!(previous <= p.examined + p.skipped && p.examined + p.skipped <= total);
+                    previous = p.examined + p.skipped;
+                    files += usize::from(p.file_finished);
+                    hits = p.matches;
+                }
+            },
+        )
+        .expect("scan");
+    assert_eq!((files, previous, hits), (134, 134, 1));
+    assert_eq!(report.groups.get(&FileGroup::Scripts), Some(&132));
+    assert_eq!(report.groups.get(&FileGroup::Programs), Some(&1));
+    assert_eq!(report.groups.get(&FileGroup::Other), Some(&1));
+    assert_eq!(report.flagged.len(), 1);
+}
+
+#[test]
+fn size_report_does_not_count_an_oversized_file_as_scanned_or_suggest_removal() {
+    let f = Fixture::new();
+    let path = f.root.join("Downloads/large.bin");
+    fs::File::create(&path)
+        .expect("create")
+        .set_len(513 * 1024 * 1024)
+        .expect("resize");
+    let report = f.scan();
+    assert_eq!(report.large.len(), 1);
+    assert_eq!(report.examined, 0);
+    assert_eq!(report.skipped, vec![(path.clone(), NotScanned::TooLarge)]);
+    let plan = |flagged: &[&Path]| {
+        base::storage_plan(
+            &f.session.env,
+            &f.session.places.exclusions_file,
+            &report.large,
+            flagged,
+            &|| false,
+        )
+        .expect("plan")
+    };
+    let has_file = |p: &base::Plan| {
+        p.candidates()
+            .iter()
+            .any(|c| c.path.as_deref() == path.to_str())
+    };
+    let p = plan(&[]);
+    assert!(has_file(&p));
+    assert!(
+        p.candidates()
+            .iter()
+            .filter(|c| c.rule == "large-file")
+            .all(|c| !c.suggested && c.disposal == Disposal::Trash)
+    );
+    assert!(!has_file(&plan(&[path.as_path()])));
+    fs::write(&path, b"replaced").expect("replace");
+    assert!(!has_file(&plan(&[])));
+}
+
+#[test]
+fn paused_review_can_be_cancelled_before_the_first_verdict() {
+    let f = Fixture::new();
+    f.sample();
+    let stop = AtomicBool::new(false);
+    let hold = AtomicBool::new(true);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(40));
+            stop.store(true, Ordering::Release);
+        });
+        let result = f.session.inspect_live(
+            &f.engine,
+            &f.manifest,
+            &f.session.quick_paths(),
+            (&stop, &hold),
+            |p| assert!(!p.file_finished),
+        );
+        assert!(matches!(result, Err(Error::Cancelled)));
+    });
+}
+
+#[test]
+fn bundle_detections_are_reported_but_not_individually_quarantined() {
+    let fixture = Fixture::new();
+    let folder = fixture.root.join("Applications/Sample.app/Contents/MacOS");
+    fs::create_dir_all(&folder).expect("mock app");
+    let file = folder.join("Sample");
+    fs::write(&file, MARKER).expect("sample");
+    let mut paths = fixture.session.quick_paths();
+    paths.push(file.clone());
+    let scan = fixture
+        .session
+        .inspect(
+            &fixture.engine,
+            &fixture.manifest,
+            &paths,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .expect("scan");
+    assert_eq!(scan.flagged.len(), 1);
+    assert_eq!(scan.flagged[0].path, file);
+    assert!(scan.flagged[0].id.is_none());
+    assert_eq!(fs::read(file).expect("untouched"), MARKER);
+}

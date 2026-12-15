@@ -18,8 +18,8 @@ use crate::theme::{Look, Palette};
 use crate::tools::{Kind, StopFiles, Tools};
 
 const SECTIONS: [(Screen, &str, &str); 7] = [
-    (Screen::Home, "open-home", "icons/home.svg"),
-    (Screen::Cleaning, "open-cleaning", "icons/clean.svg"),
+    (Screen::Home, "open-home", "icons/dashboard.svg"),
+    (Screen::Cleaning, "open-cleaning", "icons/sweep.svg"),
     (Screen::Applications, "open-applications", "icons/apps.svg"),
     (Screen::Files, "open-files", "icons/files.svg"),
     (
@@ -33,6 +33,7 @@ const SECTIONS: [(Screen, &str, &str); 7] = [
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
+    Stats,
     Home,
     Cleaning,
     Applications,
@@ -126,7 +127,37 @@ impl Shell {
             },
         )
         .detach();
+        let home = cx.new(|cx| Home::new(look, &session, cx));
+        cx.subscribe(&home, |shell, _, _: &crate::home::ShowStats, cx| {
+            shell.screen = Screen::Stats;
+            shell.home.update(cx, |v, cx| {
+                v.details = true;
+                cx.notify();
+            });
+            cx.notify();
+        })
+        .detach();
+        cx.subscribe(&home, |shell, _, _: &crate::home::Quick, cx| {
+            shell.screen = Screen::Security;
+            shell.security.update(cx, |v, cx| v.global(cx));
+            cx.notify();
+        })
+        .detach();
         let settings = cx.new(|_| Settings::new(look, &session));
+        cx.observe(&settings, |shell, settings, cx| {
+            let status = settings.read(cx).rules;
+            if shell.security.read(cx).rule_status != status {
+                shell.security.update(cx, |view, cx| {
+                    view.rule_status = status;
+                    if matches!(status, security::updates::Status::Installed(_)) {
+                        view.prepare(cx);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        settings.update(cx, |view, cx| view.watch_rules(cx));
         #[cfg(target_os = "macos")]
         let bar = menu::Bar::new(
             lang,
@@ -144,7 +175,7 @@ impl Shell {
             bar,
             look,
             screen: Screen::Home,
-            home: cx.new(|cx| Home::new(look, &session, cx)),
+            home,
             cleaning: cx.new(|_| Cleaning::new(look, &session)),
             applications,
             files,
@@ -159,7 +190,7 @@ impl Shell {
     /// One line of the sidebar that opens a screen.
     fn link(
         &self,
-        colors: Palette,
+        _colors: Palette,
         screen: Screen,
         name: &'static str,
         icon: &'static str,
@@ -167,7 +198,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let current = self.screen == screen;
-        let tint = if current { colors.text } else { colors.quiet };
+        let tint = if current {
+            gpui::rgb(0x71ead0)
+        } else {
+            gpui::rgb(0xdce9ed)
+        };
         let row = div()
             .id(name)
             .role(Role::Button)
@@ -176,20 +211,24 @@ impl Shell {
             .items_center()
             .gap_2()
             .px_2()
-            .h(px(30.))
+            .h(px(40.))
             .rounded_md()
             .text_color(tint)
-            .child(svg().path(icon).size(px(16.)).text_color(tint))
+            .child(svg().path(icon).size(px(18.)).text_color(tint))
             .child(div().flex_1().child(say((name, 0usize), label)));
         if current {
-            row.bg(colors.selected).font_weight(FontWeight::MEDIUM)
+            row.bg(gpui::rgb(0x27535c)).font_weight(FontWeight::MEDIUM)
         } else {
             row.focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .hover(move |style| style.bg(colors.selected))
+                .hover(move |style| style.bg(gpui::rgb(0x204752)))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.screen = screen;
+                    shell.home.update(cx, |view, cx| {
+                        view.details = screen == Screen::Stats;
+                        cx.notify();
+                    });
                     if screen == Screen::Security {
                         shell.security.update(cx, |v, cx| v.prepare(cx));
                     }
@@ -217,32 +256,99 @@ impl Shell {
     fn sidebar(&self, colors: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let lang = self.look.lang;
         let mut list = div().flex().flex_col().gap_1();
-        for (label, (screen, name, icon)) in lang.sections().into_iter().zip(SECTIONS) {
+        for i in [0, 5, 1, 2, 3, 4, 6] {
+            let (screen, name, icon) = SECTIONS[i];
+            if i == 6 {
+                list = list.child(div().my_3().mx_2().h(px(1.)).bg(gpui::rgb(0x2b4b57)));
+            }
+            let label = if i == 0 {
+                lang.overview()
+            } else {
+                lang.sections()[i]
+            };
             list = list.child(self.link(colors, screen, name, icon, label, cx));
+            if i == 0 {
+                list = list
+                    .child(self.link(
+                        colors,
+                        Screen::Stats,
+                        "open-stats",
+                        "icons/activity.svg",
+                        lang.statistics(),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .pt_5()
+                            .pb_2()
+                            .px_2()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(gpui::rgb(0x99b7c1))
+                            .child(say("tools-label", lang.toolbox())),
+                    );
+            }
         }
         div()
-            .w(px(200.))
+            .w(px(222.))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
             .gap_4()
-            .pt(px(52.))
+            .pt(px(58.))
             .px_3()
-            .bg(colors.sidebar)
+            .bg(gpui::linear_gradient(
+                145.,
+                gpui::linear_color_stop(gpui::rgb(0x163b45), 0.),
+                gpui::linear_color_stop(colors.sidebar, 1.),
+            ))
             .border_r_1()
             .border_color(colors.line)
             .text_size(px(13.))
             .child(
                 div()
                     .px_2()
-                    .text_size(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(colors.quiet)
+                    .text_color(gpui::rgb(0xffffff))
+                    .child(gpui::img("icons/brand.svg").size(px(36.)))
                     .child(say("product", base::PRODUCT.name)),
             )
             .child(list)
             .child(div().flex_1())
+            .when(cfg!(target_os = "macos"), |side| {
+                side.child(
+                    div()
+                        .id("fast-view")
+                        .role(Role::Button)
+                        .aria_label(lang.home_quick())
+                        .focusable()
+                        .tab_stop(true)
+                        .cursor_pointer()
+                        .flex()
+                        .gap_2()
+                        .items_center()
+                        .px_2()
+                        .text_color(gpui::rgb(0xdce9ed))
+                        .child(
+                            svg()
+                                .path("icons/activity.svg")
+                                .size(px(18.))
+                                .text_color(gpui::rgb(0xdce9ed)),
+                        )
+                        .child(say("fast-label", lang.home_quick()))
+                        .on_click(cx.listener(|shell, _, window, cx| {
+                            #[cfg(target_os = "macos")]
+                            shell.quick_panel(window, cx);
+                            #[cfg(not(target_os = "macos"))]
+                            let _ = (shell, window, cx);
+                        })),
+                )
+            })
             .child(div().pb_3().child(self.link(
                 colors,
                 Screen::Settings,
@@ -287,11 +393,11 @@ impl Render for Shell {
                 .min_w_0()
                 .h_full()
                 .overflow_y_scroll()
-                .pt(px(44.))
-                .px(px(32.))
+                .pt(px(28.))
+                .px(px(38.))
                 .pb(px(28.))
                 .child(match self.screen {
-                    Screen::Home => self.home.clone().into_any_element(),
+                    Screen::Home | Screen::Stats => self.home.clone().into_any_element(),
                     Screen::Applications => self.applications.clone().into_any_element(),
                     Screen::Cleaning => self.cleaning.clone().into_any_element(),
                     Screen::Files => self.files.clone().into_any_element(),
