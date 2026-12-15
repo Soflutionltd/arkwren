@@ -92,13 +92,24 @@ fn scan() -> Result<(), String> {
     })
 }
 
+fn scan_counts<'a>(verdicts: impl Iterator<Item = &'a security::Verdict>) -> (u64, Option<u64>) {
+    let (mut scanned, mut threats) = (0, 0);
+    for verdict in verdicts {
+        match verdict {
+            security::Verdict::NotScanned(_) => continue,
+            security::Verdict::Detected(_) => threats += 1,
+            security::Verdict::NoMatch => {}
+        }
+        scanned += 1;
+    }
+    (scanned, (scanned > 0).then_some(threats))
+}
+
 fn run_scan(setup: &Setup, stop: &AtomicBool) -> Result<(), String> {
     let mut report = base::build_report(&setup.env, &setup.places, SystemTime::now(), &|| {
         stop.load(Ordering::Acquire)
     })?;
-    if let Some((_, engine)) =
-        security::load_pack(&setup.places.rule_packs, &security::PACK_PUBLIC_KEY)?
-    {
+    if let Some((_, engine)) = security::desktop_pack(&setup.places.rule_packs)? {
         let home = std::path::Path::new(&setup.home);
         let mut files = files_under(&home.join("Downloads"), stop);
         files.extend(files_under(&home.join("Desktop"), stop));
@@ -109,12 +120,7 @@ fn run_scan(setup: &Setup, stop: &AtomicBool) -> Result<(), String> {
         if stop.load(Ordering::Acquire) {
             return Ok(());
         }
-        let threats = results
-            .iter()
-            .filter(|(_, verdict)| matches!(verdict, security::Verdict::Detected(_)))
-            .count();
-        report.threats = Some(u64::try_from(threats).map_err(|error| error.to_string())?);
-        report.scanned = u64::try_from(results.len()).map_err(|error| error.to_string())?;
+        (report.scanned, report.threats) = scan_counts(results.iter().map(|(_, v)| v));
     }
     if !stop.load(Ordering::Acquire)
         && !base::desktop::paused(&setup.places).map_err(|e| e.to_string())?
@@ -182,5 +188,21 @@ fn main() -> ExitCode {
             let _ = writeln!(std::io::stderr(), "{message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod count_tests {
+    #[test]
+    fn skipped_files_never_make_a_clean_report() {
+        use security::{NotScanned, Verdict};
+        let skipped = Verdict::NotScanned(NotScanned::TooLarge);
+        assert_eq!(super::scan_counts([&skipped].into_iter()), (0, None));
+        assert_eq!(
+            super::scan_counts(
+                [&skipped, &Verdict::NoMatch, &Verdict::Detected(vec![])].into_iter()
+            ),
+            (2, Some(1))
+        );
     }
 }

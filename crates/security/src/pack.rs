@@ -450,3 +450,44 @@ pub fn load_pack(
         None => Ok(None),
     }
 }
+
+/// Mac bundles built with a pinned digest accept only this exact resource.
+/// The development signing key alone is not a trust anchor. Never fall back
+/// to a user-writable pack if the bundled file is absent or invalid.
+pub fn desktop_pack(folder: &std::path::Path) -> Result<Option<(PackManifest, Engine)>, String> {
+    let Some(pin) = option_env!("ARKWREN_PACK_SHA256") else {
+        return load_pack(folder, &PACK_PUBLIC_KEY);
+    };
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let resources = exe
+        .parent()
+        .and_then(std::path::Path::parent)
+        .ok_or("missing bundle")?
+        .join("Resources");
+    let path = resources.join("main.pack");
+    let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > 128 * 1024 * 1024 {
+        return Err("invalid rule resource".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    open_pinned(&bytes, pin).map(Some)
+}
+fn open_pinned(bytes: &[u8], pin: &str) -> Result<(PackManifest, Engine), String> {
+    if hex(&sha2::Sha256::digest(bytes)) != pin {
+        return Err("rule resource changed".into());
+    }
+    let (manifest, engine) = open_pack(bytes, &PACK_PUBLIC_KEY, None)?;
+    if manifest.rules.is_empty() {
+        return Err("empty rule pack".into());
+    }
+    Ok((manifest, engine))
+}
+
+#[cfg(test)]
+mod resource_tests {
+    #[test]
+    fn mismatched_resource_fails_before_deserialization() {
+        let bytes = b"not a trusted pack";
+        assert!(matches!(super::open_pinned(bytes,""),Err(s) if s=="rule resource changed"));
+    }
+}

@@ -921,9 +921,22 @@ achats, actions irréversibles.
   restent gérés dans Sécurité. Aucun remplacement d’un élément existant.
 - Le mode automatique sur Mac consulte la première langue de macOS. Le réglage explicite reste
   prioritaire. La barre latérale associe directement les sept libellés à sept destinations.
-- Pour cette compilation Mac locale signée, utiliser
+- Sur Mac, un bouton lance les quatre diagnostics courants en lecture seule. La vérification
+  longue du volume et les interventions restent séparées dans les outils avancés.
+- Sécurité et le service lisent le même paquet intégré au Mac. Pour reproduire la compilation
+  locale, définir et exporter `ARKWREN_PACK_SHA256` avec l’empreinte SHA-256 hexadécimale
+  du fichier main.pack vérifié, puis lancer
   `cargo build --release --locked -p security -p ui -p service --features yara-x/pulley`.
+  Copier main.pack dans Contents/Resources et le rapport des licences, les mentions et les
+  licences MIT et DRL dans Contents/Resources/Licenses avant de signer le service puis l’app.
   Le moteur interprété évite le conflit du code généré à la volée avec la protection d’exécution de macOS.
+  Si l’empreinte est définie, un paquet absent ou différent bloque l’analyse. La clé de développement
+  seule reste insuffisante pour distribuer les règles. Prévoir une clé de production et un canal
+  de mise à jour des règles avant diffusion. Aucun paquet n’est suivi dans Git.
+- Vérification locale ciblée sur Mac en français avec un profil isolé. L’app et le service ont
+  analysé deux documents fictifs avec 6 366 règles. Le diagnostic a repéré la préférence illisible
+  de test. Les 353 tests de l’espace de travail et les 17 du service en développement sont passés,
+  ainsi que les tests ciblés après les derniers ajustements. L’audit complet reste à faire.
 
 ## Idées notées pour plus tard
 

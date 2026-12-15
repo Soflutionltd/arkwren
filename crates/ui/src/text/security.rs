@@ -63,11 +63,21 @@ impl Lang {
         not_moved: "Not moved", "Non déplacé";
         moved_to_vault: "Quarantined", "Mis en quarantaine";
         check_move: "Move could not be verified. Check quarantine before retrying.", "Déplacement non vérifié. Consultez la quarantaine avant de réessayer.";
-        pack_command: "arkwren security pack install <file>", "arkwren security pack install <fichier>";
+        rules_unverified:"Detection rules have not been checked yet.","Les règles de détection restent à vérifier.";
+        retry_rules: "Check again", "Vérifier à nouveau";
+        scan_unavailable: "Antivirus scan unavailable. Install a complete version of Arkwren, then check again.", "Analyse antivirus indisponible. Installez une version complète d’Arkwren, puis relancez la vérification.";
         settings_error: "Cannot open security settings. Check the configuration file and its permissions.", "Impossible de lire les réglages de sécurité. Vérifiez le fichier de configuration et ses droits.";
         invalid_picker: "The file picker could not open.", "Impossible d’ouvrir le sélecteur de fichiers.";
     }
 
+    pub fn scan_ready(self, count: usize) -> String {
+        match self {
+            Self::En if count == 1 => "Ready to scan · 1 detection rule".into(),
+            Self::Fr if count == 1 => "Analyse disponible · 1 règle de détection".into(),
+            Self::En => format!("Ready to scan · {count} detection rules"),
+            Self::Fr => format!("Analyse disponible · {count} règles de détection"),
+        }
+    }
     pub fn pack_info(self, version: u64, count: usize) -> String {
         match self {
             Self::En if count == 1 => format!("Rule pack {version} · 1 rule"),
@@ -80,8 +90,8 @@ impl Lang {
     pub fn security_error(self, error: &Error) -> String {
         match error {
             Error::NoPack => self.pick(
-                "No rule pack installed. Install a trusted local pack with the command below, then scan again.",
-                "Aucun paquet de règles installé. Installez un paquet local de confiance avec la commande ci-dessous, puis relancez l’analyse.",
+                "Detection rules are missing. No files have been scanned.",
+                "Les règles de détection sont absentes. Aucun fichier n’a été analysé.",
             ),
             Error::BadPack(_) => self.pick(
                 "Cannot read or verify the rule pack. The scan did not start.",
@@ -221,7 +231,10 @@ mod tests {
             (Lang::Fr, "1 règle", "<fichier>", "Actualisez"),
         ] {
             assert!(lang.pack_info(2, 1).ends_with(unit));
-            assert!(lang.pack_command().ends_with(file));
+            let unavailable = lang.security_error(&Error::NoPack);
+            assert!(!unavailable.contains(file) && !unavailable.contains("arkwren security"));
+            assert!(lang.scan_ready(623).contains("623"));
+            assert!(!lang.retry_rules().is_empty());
             assert!(
                 lang.security_error(&Error::Restore(base::RestoreError::Missing))
                     .contains(refresh)

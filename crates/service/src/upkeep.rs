@@ -179,3 +179,51 @@ pub fn inspect(id: &str, home: &Path, places: &Places) -> Result<Inspection, Err
     };
     Ok(Inspection::Report(report))
 }
+
+/// A volume verification can take thirty minutes. Keep it separate from
+/// the routine, read-only check, just like every operation that writes.
+pub fn routine(task: &base::MaintenanceTask) -> bool {
+    task.kind == TaskKind::Report && task.id != "verify-disk"
+}
+
+pub struct Diagnostic {
+    pub id: &'static str,
+    pub result: Result<Report, Error>,
+}
+
+pub fn diagnose(home: &Path, places: &Places) -> Vec<Diagnostic> {
+    base::maintenance_tasks(base::host_os())
+        .iter()
+        .filter(|task| routine(task))
+        .map(|task| {
+            let result = inspect(task.id, home, places).and_then(|item| match item {
+                Inspection::Report(r) => Ok(r),
+                Inspection::Review(_) => Err(Error::Unavailable),
+            });
+            Diagnostic {
+                id: task.id,
+                result,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn one_click_never_includes_changes_or_long_disk_verification() {
+        for os in [
+            base::OsKind::Macos,
+            base::OsKind::Linux,
+            base::OsKind::Windows,
+        ] {
+            let tasks = base::maintenance_tasks(os);
+            assert!(tasks.iter().any(super::routine));
+            for task in tasks.iter().filter(|task| super::routine(task)) {
+                assert_eq!(task.kind, base::TaskKind::Report);
+                assert!(!task.needs_admin);
+                assert_ne!(task.id, "verify-disk");
+            }
+        }
+    }
+}

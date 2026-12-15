@@ -24,10 +24,18 @@ impl Lang {
         stopped_files:"Search stopped. Nothing was moved.","Recherche arrêtée. Aucun déplacement.";
         retry_preview:"This selection is no longer valid. Scan the folder again.","La sélection n’est plus valide. Relancez l’analyse du dossier.";
         journal_failed:"Check the trash and history before trying again.","Vérifiez la corbeille et l’historique avant de réessayer.";
-        perf_intro:"Run a diagnostic or review a maintenance task before applying it.","Lancez un diagnostic ou examinez une tâche d’entretien avant de l’appliquer.";
+        perf_intro:"Run the routine checks together. Nothing on your computer will change.","Lancez tous les contrôles courants en une fois. Rien ne sera modifié sur votre ordinateur.";
+        perf_start:"Run diagnostics","Lancer le diagnostic";
+        perf_repeat:"Run again","Relancer le diagnostic";
+        perf_more:"Advanced tools","Outils avancés";
+        perf_hide:"Hide advanced tools","Masquer les outils avancés";
+        perf_deep:"Read-only. May take up to 30 minutes.","Lecture seule. Peut prendre jusqu’à 30 minutes.";
+        perf_summary:"Diagnostic results","Bilan du diagnostic";
+        perf_pending:"Checking your system…","Vérification du système en cours…";
+        perf_optional:"Select a task to review it before making any changes.","Choisissez une tâche pour en voir le détail avant toute modification.";
         diagnostics:"Diagnostics","Diagnostics";
         maintenance:"Maintenance","Entretien";
-        check_now:"Check","Vérifier";
+
         apply_task:"Run task","Exécuter";
         back_tasks:"Back to tasks","Retour aux tâches";
         review_task:"Review this task","Vérifier cette opération";
@@ -115,6 +123,7 @@ impl Lang {
     }
     pub fn task_note(self, id: &str) -> &'static str {
         match id {
+        "verify-disk"=>self.perf_deep(),
         "quicklook-cache"=>self.pick("The system will recreate thumbnails as needed.","Le système recréera les vignettes au besoin."),
         "dns-flush"=>self.pick("Refresh saved domain lookups. Administrator service required on Mac.","Renouvelle les adresses de domaines en cache. Service administrateur requis sur Mac."),
         "homebrew-cleanup"|"simulators-unavailable"=>self.pick("Read-only inventory","Inventaire en lecture seule"),

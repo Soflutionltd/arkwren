@@ -212,3 +212,15 @@ actually reused.
   Bounded extraction of verified application files.
 - rustix 1.1.6, MIT, rustix contributors. Atomic application exchange.
 - blake3 1.8.9, CC0-1.0, BLAKE3 authors. Application archive digest.
+
+## Optional desktop detection rules
+
+The Mac build with a pinned main pack includes compiled detection rules from
+[ReversingLabs](https://github.com/reversinglabs/reversinglabs-yara-rules/tree/e0a0be54aa1e11ccfd6854e4f19e9476f328fd84)
+and [signature-base](https://github.com/Neo23x0/signature-base/tree/a64d7083c60480dac8771b5b8ed3f156c193d93c).
+The included rules are selected and compiled by Arkwren. The per-rule names,
+source files, authors where supplied, and licenses are listed in
+`Licenses/main.licences.json` in the bundle. The bundle includes the upstream MIT
+and Detection Rule License 1.1 texts. Entries marked CC-BY-4.0 are distributed
+under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+The community and Elastic packs are not included.

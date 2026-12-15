@@ -190,6 +190,9 @@ impl Shell {
                 .hover(move |style| style.bg(colors.selected))
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.screen = screen;
+                    if screen == Screen::Security {
+                        shell.security.update(cx, |v, cx| v.prepare(cx));
+                    }
                     if screen == Screen::History {
                         shell.history.update(cx, |v, cx| v.refresh(cx));
                     }

@@ -22,6 +22,17 @@ use crate::theme::{Look, Palette};
 
 const PAGE_SIZE: usize = 6;
 
+fn detection_label(hit: &security::Detection) -> String {
+    let mut name = format!("{}/{}", hit.namespace, hit.rule);
+    if let Some(entry) = &hit.inner {
+        name.push_str(&format!(" ({entry})"));
+    }
+    if let Some(author) = &hit.author {
+        name.push_str(&format!(" · {author}"));
+    }
+    name
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Scan,
@@ -48,6 +59,7 @@ pub struct Security {
     tab: Tab,
     busy: bool,
     running: Option<Arc<Running>>,
+    ready: Option<usize>,
     scan: Option<Scan>,
     selected: BTreeSet<String>,
     outcome: Vec<ReceiptEntry>,
@@ -89,7 +101,7 @@ impl Security {
         if self.pending() || self.session.is_err() {
             return;
         }
-        self.open(Tab::Scan, cx);
+        self.tab = Tab::Scan;
         self.start(None, cx);
     }
     pub fn new(
@@ -106,6 +118,7 @@ impl Security {
             tab: Tab::Scan,
             busy: false,
             running: None,
+            ready: None,
             scan: None,
             selected: BTreeSet::new(),
             outcome: Vec::new(),
@@ -148,7 +161,19 @@ impl Security {
                 view.running = None;
                 match result {
                     Ok(value) => finish(view, value),
-                    Err(error) => view.error = Some(error),
+                    Err(error) => {
+                        if matches!(error, Error::NoPack | Error::BadPack(_)) {
+                            view.ready = None;
+                        }
+                        if matches!(error, Error::Cancelled)
+                            && view.tab == Tab::Scan
+                            && view.ready.is_none()
+                        {
+                            view.prepare(cx);
+                        } else {
+                            view.error = Some(error);
+                        }
+                    }
                 }
                 cx.notify();
             });
@@ -166,7 +191,8 @@ impl Security {
         self.error = None;
         self.notice = None;
         match tab {
-            Tab::Scan => cx.notify(),
+            Tab::Scan if self.scan.is_some() => cx.notify(),
+            Tab::Scan => self.prepare(cx),
             Tab::Quarantine => {
                 self.held.clear();
                 self.work(cx, |s| s.quarantined(), |view, rows| view.held = rows);
@@ -176,6 +202,15 @@ impl Security {
                 self.work(cx, |s| s.startup(), |view, rows| view.startup = rows);
             }
         }
+    }
+
+    pub fn prepare(&mut self, cx: &mut Context<Self>) {
+        if self.busy || self.tab != Tab::Scan || self.scan.is_some() || self.confirmation.is_some()
+        {
+            return;
+        }
+        self.ready = None;
+        self.work(cx, |session| session.readiness(), |v, n| v.ready = Some(n));
     }
 
     fn choose(&mut self, cx: &mut Context<Self>) {
@@ -247,6 +282,7 @@ impl Security {
                 })
             },
             |view, scan| {
+                view.ready = Some(scan.rules);
                 if !scan.flagged.is_empty() {
                     view.confirmation = Some(Confirmation::Flagged);
                     view.focus_cancel = true;
@@ -590,13 +626,7 @@ impl Security {
                 let rules = item
                     .rules
                     .iter()
-                    .map(|detection| {
-                        let rule = format!("{}/{}", detection.namespace, detection.rule);
-                        match &detection.inner {
-                            Some(entry) => format!("{rule} ({entry})"),
-                            None => rule,
-                        }
-                    })
+                    .map(detection_label)
                     .collect::<Vec<_>>()
                     .join(", ");
                 let detail = format!("{} · {rules}", lang.size(item.bytes));
@@ -855,7 +885,7 @@ impl Render for Security {
             screen = screen.child(say("security-notice", message));
         }
         if let Some(error) = &self.error {
-            let mut line = div()
+            let line = div()
                 .flex()
                 .flex_col()
                 .gap_2()
@@ -865,14 +895,44 @@ impl Render for Security {
                     colors.warn
                 })
                 .child(say("security-error", lang.security_error(error)));
-            if matches!(error, Error::NoPack) {
-                line = line.child(say("install-command", lang.pack_command()));
-            }
             screen = screen.child(line);
         }
         match self.tab {
             Tab::Scan => {
-                screen = screen.child(self.scan_actions(colors, cx));
+                if let Some(count) = self.ready {
+                    screen = screen
+                        .child(
+                            div()
+                                .text_color(colors.good)
+                                .child(say("ready", lang.scan_ready(count))),
+                        )
+                        .child(self.scan_actions(colors, cx));
+                } else {
+                    return screen.child(
+                        div()
+                            .flex()
+                            .gap_3()
+                            .items_center()
+                            .child(
+                                svg()
+                                    .path("icons/alert.svg")
+                                    .size(px(24.))
+                                    .text_color(colors.warn),
+                            )
+                            .child(div().flex_1().child(say(
+                                "unavailable",
+                                if matches!(self.error, Some(Error::NoPack | Error::BadPack(_))) {
+                                    lang.scan_unavailable()
+                                } else {
+                                    lang.rules_unverified()
+                                },
+                            )))
+                            .child(
+                                Self::button(colors, "retry-rules", lang.retry_rules(), false)
+                                    .on_click(cx.listener(|v, _, _, cx| v.prepare(cx))),
+                            ),
+                    );
+                }
                 if let Some(scan) = &self.scan {
                     screen = screen.child(self.findings(scan, colors, cx));
                 } else if !self.outcome.is_empty() {

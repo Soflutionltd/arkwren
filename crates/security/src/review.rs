@@ -130,15 +130,28 @@ impl Session {
             .into()
     }
 
+    pub fn readiness(&self) -> Result<usize, Error> {
+        let (manifest, _) = crate::desktop_pack(&self.places.rule_packs)
+            .map_err(Error::BadPack)?
+            .ok_or(Error::NoPack)?;
+        if manifest.rules.is_empty() {
+            return Err(Error::NoPack);
+        }
+        Ok(manifest.rules.len())
+    }
+
     pub fn scan(
         &self,
         paths: &[PathBuf],
         cancelled: &AtomicBool,
         progress: impl FnMut(Progress),
     ) -> Result<Scan, Error> {
-        let (manifest, engine) = crate::load_pack(&self.places.rule_packs, &crate::PACK_PUBLIC_KEY)
+        let (manifest, engine) = crate::desktop_pack(&self.places.rule_packs)
             .map_err(Error::BadPack)?
             .ok_or(Error::NoPack)?;
+        if manifest.rules.is_empty() {
+            return Err(Error::NoPack);
+        }
         self.inspect(&engine, &manifest, paths, cancelled, progress)
     }
 

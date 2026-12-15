@@ -125,13 +125,7 @@ impl Security {
         };
         let mut content = div().flex().flex_col().gap_2();
         for (index, file) in findings.iter().take(3).enumerate() {
-            let rule = file.rules.first().map(|hit| {
-                let mut name = format!("{}/{}", hit.namespace, hit.rule);
-                if let Some(entry) = &hit.inner {
-                    name.push_str(&format!(" ({entry})"));
-                }
-                name
-            });
+            let rule = file.rules.first().map(super::detection_label);
             let name = file
                 .path
                 .file_name()

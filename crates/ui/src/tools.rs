@@ -43,6 +43,7 @@ enum Stage {
     Move(Box<base::files::Preview>),
     Moved(base::Report),
     Task(Box<upkeep::Preview>),
+    Diagnostics(Vec<upkeep::Diagnostic>),
     Output(&'static str, Vec<String>),
     Log(Vec<activity::Event>, Option<&'static str>),
     Restore(Box<activity::Restore>),
@@ -53,6 +54,8 @@ pub struct Tools {
     kind: Kind,
     stage: Stage,
     page: usize,
+    advanced: bool,
+    summaries: Vec<(&'static str, Vec<String>, bool)>,
     mode: Search,
     folder: Option<PathBuf>,
     selected: BTreeSet<String>,
@@ -97,6 +100,8 @@ impl Tools {
             kind,
             stage: Stage::Start,
             page: 0,
+            advanced: false,
+            summaries: Vec::new(),
             mode: Search::Largest,
             folder: None,
             selected: BTreeSet::new(),
@@ -143,7 +148,23 @@ impl Tools {
                 .await;
             let _ = this.update(cx, |v, cx| {
                 v.stop = None;
-                v.stage = next.unwrap_or_else(Stage::Error);
+                v.stage = match next {
+                    Ok(Stage::Diagnostics(items)) => {
+                        v.summaries = items
+                            .into_iter()
+                            .map(|d| {
+                                let (lines, failed) = match d.result {
+                                    Ok(r) => (l.report_lines(&r), false),
+                                    Err(e) => (vec![l.task_error(e)], true),
+                                };
+                                (d.id, lines, failed)
+                            })
+                            .collect();
+                        Stage::Start
+                    }
+                    Ok(other) => other,
+                    Err(message) => Stage::Error(message),
+                };
                 v.focus_cancel = v.confirming();
                 if !v.confirming() {
                     v.selected.clear();
@@ -270,6 +291,9 @@ impl Render for Tools {
                 .child(title("tool-title", l.sections()[index])),
         );
         let content = match &self.stage {
+            Stage::Busy if self.kind == Kind::Performance && !self.advanced => {
+                card(c).child(say("perf-busy", l.perf_pending()))
+            }
             Stage::Busy => {
                 let mut status = card(c).flex().gap_3().items_center();
                 if let Some(flag) = &self.stop {

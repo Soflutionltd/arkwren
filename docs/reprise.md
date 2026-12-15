@@ -18,7 +18,8 @@ C'est un nettoyeur de disque et un antimalware écrit 100 % en Rust, interface e
   doublons, apps, désinstallation, santé du système, entretien, scan récurrent (macOS, agent launchd).
 - Antimalware `crates/security` (YARA-X, paquet de règles signé). Service `crates/service` (Mac). CLI `crates/cli`.
 - L’interface `crates/ui` propose Accueil, Nettoyage, Applications, Fichiers, Performance, Sécurité, Historique et Réglages.
-  Les limites figurent dans `ETAT.md`, étape 7.7.
+  Pour la compilation Mac locale, suivre `ETAT.md`, étape 7.7, notamment pour l’empreinte
+  `ARKWREN_PACK_SHA256` et le paquet à inclure dans les ressources avant signature.
 - Sur Mac, la barre de menus garde l'app active à la fermeture de la fenêtre. « Quitter » suspend
   les analyses planifiées jusqu'à la prochaine ouverture. L'arrêt d'une analyse demande confirmation.
 - La préparation des mises à jour signées depuis GitHub est décrite dans `docs/mises-a-jour.md`.
