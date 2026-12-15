@@ -12,6 +12,7 @@ use base::{Disposal, EnvMap, KeyStore, Places, ReceiptEntry, Report, RestoreErro
 
 #[derive(Clone)]
 pub struct Session {
+    disk: Option<CloudOptions>,
     env: EnvMap,
     places: Places,
     home: String,
@@ -152,14 +153,107 @@ fn confirms(engine: &Engine, candidate: &base::Candidate, rules: &[Detection]) -
     })
 }
 
+/// Only valid for one interactive scan. Never inherited by scheduled work.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CloudOptions {
+    pub icloud: bool,
+    pub drives: bool,
+}
+
+impl CloudOptions {
+    fn provider(self, home: &Path, path: &Path) -> Option<bool> {
+        let local = path.strip_prefix(home).ok()?;
+        if local.starts_with("Library/CloudStorage") {
+            Some(self.drives)
+        } else if local.starts_with("Library/Mobile Documents") {
+            Some(self.icloud)
+        } else {
+            None
+        }
+    }
+
+    fn allow_download(self, home: &Path, path: &Path) -> bool {
+        self.provider(home, path).unwrap_or_else(|| {
+            self.icloud
+                && path
+                    .strip_prefix(home)
+                    .is_ok_and(|p| p.starts_with("Desktop") || p.starts_with("Documents"))
+        })
+    }
+}
+
+fn exclusion(facts: &base::FsFacts, internal: bool) -> Option<&'static str> {
+    if facts.cloud_placeholder {
+        Some("cloud-only")
+    } else if facts.symlink || facts.ancestor_symlink {
+        Some("symbolic-link")
+    } else if !facts.same_filesystem {
+        Some("other-volume")
+    } else if internal {
+        Some("app-data")
+    } else {
+        None
+    }
+}
+
 impl Session {
     pub fn new(env: &EnvMap, places: &Places, settings: &base::Settings) -> Result<Self, String> {
         Ok(Self {
+            disk: None,
             env: env.clone(),
             places: places.clone(),
             home: env.get("HOME").ok_or("HOME is missing")?.to_owned(),
             retention: Duration::from_secs(u64::from(settings.retention_days) * 86_400),
         })
+    }
+
+    /// The boot volume and its data firmlinks. Do not follow mount aliases.
+    pub fn disk_paths(&mut self, options: CloudOptions) -> Vec<PathBuf> {
+        self.disk = Some(options);
+        #[cfg(all(target_os = "macos", not(test)))]
+        {
+            vec![PathBuf::from("/")]
+        }
+        #[cfg(any(not(target_os = "macos"), test))]
+        {
+            vec![PathBuf::from(&self.home)]
+        }
+    }
+
+    fn skip_location(&self, path: &Path) -> Option<&'static str> {
+        let options = self.disk?;
+        if [
+            "/Volumes",
+            "/dev",
+            "/.vol",
+            "/net",
+            "/home",
+            "/Network",
+            "/System/Volumes",
+            "/private/var/vm",
+        ]
+        .iter()
+        .any(|p| path == Path::new(p))
+        {
+            return Some("reserved");
+        }
+        if options.provider(Path::new(&self.home), path) == Some(false) {
+            return Some("cloud-disabled");
+        }
+        None
+    }
+
+    fn check_entry(&self, path: &Path, scope: &Path) -> std::io::Result<Option<&'static str>> {
+        let home = Path::new(&self.home);
+        let remote = self
+            .disk
+            .is_some_and(|options| options.allow_download(home, path));
+        let facts = if remote {
+            base::inspect_cloud_scan_path(path, scope)?
+        } else {
+            base::inspect_path(path, scope)?
+        };
+        Ok(exclusion(&facts, path.starts_with(&self.places.data_dir)))
     }
 
     /// The same two locations as the scheduled scan.
@@ -246,167 +340,210 @@ impl Session {
             };
             pending.push((path.clone(), scope.to_owned()));
         }
+        let streaming = self.disk.is_some();
+        let mut snapshot = Progress::default();
+        let quick = self.quick_paths();
         while !pending.is_empty() {
-            while paused.load(Ordering::Acquire) && !cancelled.load(Ordering::Acquire) {
-                std::thread::sleep(Duration::from_millis(32));
-            }
-            if cancelled.load(Ordering::Relaxed) {
-                return Err(Error::Cancelled);
-            }
-            let Some((path, scope)) = pending.pop() else {
-                break;
-            };
-            if !seen.insert(path.clone()) {
-                continue;
-            }
-            let unavailable = |e: std::io::Error| {
-                (
-                    path.clone(),
-                    NotScanned::Unreadable(match e.kind() {
-                        std::io::ErrorKind::PermissionDenied => "permission-denied".to_owned(),
-                        std::io::ErrorKind::NotFound => "missing".to_owned(),
-                        _ => e.to_string(),
-                    }),
-                )
-            };
-            match base::inspect_path(&path, &scope) {
-                Ok(facts)
-                    if !facts.symlink
-                        && !facts.ancestor_symlink
-                        && !facts.cloud_placeholder
-                        && facts.same_filesystem
-                        && !path.starts_with(&self.places.data_dir) => {}
-                Ok(_) => {
-                    skipped.push((path, NotScanned::Unreadable("out-of-scope".into())));
-                    continue;
+            // Full-disk scans must start checking content immediately and must not
+            // retain an inventory of millions of paths or a second set of them.
+            while !pending.is_empty() && (!streaming || inventory.len() < 128) {
+                while paused.load(Ordering::Acquire) && !cancelled.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_millis(32));
                 }
-                Err(e) => {
-                    skipped.push(unavailable(e));
-                    continue;
-                }
-            }
-            match fs::symlink_metadata(&path) {
-                Ok(meta) if meta.is_dir() => {
-                    progress(Progress {
-                        examined,
-                        path: path.clone(),
-                        skipped: skipped.len(),
-                        ..Progress::default()
-                    });
-                    match fs::read_dir(&path) {
-                        Ok(entries) => {
-                            for entry in entries {
-                                if cancelled.load(Ordering::Relaxed) {
-                                    return Err(Error::Cancelled);
-                                }
-                                match entry {
-                                    Ok(entry) => pending.push((entry.path(), scope.clone())),
-                                    Err(e) => skipped.push(unavailable(e)),
-                                }
-                            }
-                        }
-                        Err(e) => skipped.push(unavailable(e)),
-                    }
-                }
-                Ok(meta) if meta.is_file() => inventory.push((path, scope)),
-                Ok(_) => skipped.push((path, NotScanned::Unreadable("out-of-scope".into()))),
-                Err(e) => skipped.push(unavailable(e)),
-            }
-        }
-        drop(seen);
-        let mut snapshot = Progress {
-            total: Some(inventory.len() + skipped.len()),
-            skipped: skipped.len(),
-            ..Progress::default()
-        };
-        progress(snapshot.clone());
-        let mut inventory = inventory.into_iter();
-        while !inventory.as_slice().is_empty() {
-            let mut batch = Vec::new();
-            let mut stamps = Vec::new();
-            for (path, scope) in inventory.by_ref().take(128) {
-                if cancelled.load(Ordering::Acquire) {
+                if cancelled.load(Ordering::Relaxed) {
                     return Err(Error::Cancelled);
                 }
-                let stamp = base::inspect_path(&path, &scope).and_then(|facts| {
-                    if facts.symlink
-                        || facts.ancestor_symlink
-                        || facts.cloud_placeholder
-                        || !facts.same_filesystem
-                    {
-                        Err(std::io::Error::other("out-of-scope"))
-                    } else {
-                        Stamp::read(&path)
+                let Some((path, mut scope)) = pending.pop() else {
+                    break;
+                };
+                if !streaming && !seen.insert(path.clone()) {
+                    continue;
+                }
+                if let Some(reason) = self.skip_location(&path) {
+                    skipped.push((path, NotScanned::Unreadable(reason.into())));
+                    continue;
+                }
+                if streaming
+                    && path.parent() == Some(Path::new("/"))
+                    && base::inspect_path(&path, Path::new(&self.home))
+                        .is_ok_and(|f| f.same_filesystem)
+                {
+                    scope.clone_from(&path);
+                }
+                if streaming && quick.contains(&path) {
+                    // Preserve the explicitly allowed cleanup scopes on the data volume.
+                    if base::inspect_path(&path, &scope).is_ok_and(|f| f.same_filesystem) {
+                        scope.clone_from(&path);
                     }
-                });
-                match stamp {
-                    Ok(stamp) => {
-                        batch.push(path);
-                        stamps.push((stamp, scope));
+                }
+                let unavailable = |e: std::io::Error| {
+                    (
+                        path.clone(),
+                        NotScanned::Unreadable(match e.kind() {
+                            std::io::ErrorKind::PermissionDenied => "permission-denied".to_owned(),
+                            std::io::ErrorKind::NotFound => "missing".to_owned(),
+                            _ => e.to_string(),
+                        }),
+                    )
+                };
+                match self.check_entry(&path, &scope) {
+                    Ok(None) => {}
+                    Ok(Some(reason)) => {
+                        skipped.push((path, NotScanned::Unreadable(reason.into())));
+                        continue;
                     }
                     Err(e) => {
-                        snapshot.skipped += 1;
-                        snapshot.file_finished = false;
-                        snapshot.path = path.clone();
-                        progress(snapshot.clone());
-                        skipped.push((path, NotScanned::Unreadable(e.to_string())));
+                        skipped.push(unavailable(e));
+                        continue;
                     }
                 }
-            }
-            let Some(first) = batch.first() else { continue };
-            snapshot.path = first.clone();
-            snapshot.file_finished = false;
-            progress(snapshot.clone());
-            let state = std::sync::Mutex::new((&mut snapshot, &mut progress));
-            let results = crate::engine::scan_observed(
-                engine,
-                &batch,
-                ScanLimits::default(),
-                cancelled,
-                paused,
-                |path, verdict| {
-                    let mut guard = state
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    let (update, send) = &mut *guard;
-                    update.path = path.to_owned();
-                    update.file_finished = !matches!(verdict, Verdict::NotScanned(_));
-                    match verdict {
-                        Verdict::NotScanned(_) => update.skipped += 1,
-                        Verdict::NoMatch => update.examined += 1,
-                        Verdict::Detected(hits) => {
-                            update.examined += 1;
-                            update.flagged += 1;
-                            update.matches += hits.len();
+                match fs::symlink_metadata(&path) {
+                    Ok(meta) if meta.is_dir() => {
+                        progress(Progress {
+                            examined,
+                            path: path.clone(),
+                            skipped: skipped.len(),
+                            file_finished: false,
+                            ..snapshot.clone()
+                        });
+                        let start = pending.len();
+                        match fs::read_dir(&path) {
+                            Ok(entries) => {
+                                for entry in entries {
+                                    if cancelled.load(Ordering::Relaxed) {
+                                        return Err(Error::Cancelled);
+                                    }
+                                    match entry {
+                                        Ok(entry) => pending.push((entry.path(), scope.clone())),
+                                        Err(e) => skipped.push(unavailable(e)),
+                                    }
+                                }
+                            }
+                            Err(e) => skipped.push(unavailable(e)),
+                        }
+                        if streaming
+                            && (path == Path::new("/")
+                                || path == Path::new("/Users")
+                                || path == Path::new(&self.home))
+                        {
+                            pending[start..].sort_by_key(|(p, _)| {
+                                if quick.contains(p) {
+                                    4
+                                } else if Path::new(&self.home).starts_with(p) {
+                                    3
+                                } else if p.ends_with("Applications") || p.ends_with("Documents") {
+                                    2
+                                } else {
+                                    1
+                                }
+                            });
                         }
                     }
-                    send((**update).clone());
-                },
-            );
-            for ((path, verdict), (stamp, scope)) in results.into_iter().zip(stamps) {
-                if !matches!(verdict, Verdict::NotScanned(_)) {
-                    *groups.entry(FileGroup::by_name(&path)).or_insert(0) += 1;
+                    Ok(meta) if meta.is_file() => inventory.push((path, scope)),
+                    Ok(_) => skipped.push((path, NotScanned::Unreadable("out-of-scope".into()))),
+                    Err(e) => skipped.push(unavailable(e)),
                 }
-                if stamp.bytes >= 100 * 1024 * 1024
-                    && matches!(
-                        verdict,
-                        Verdict::NoMatch | Verdict::NotScanned(NotScanned::TooLarge)
-                    )
-                {
-                    large.push(base::LargeItem {
-                        path: path.clone(),
-                        scope: scope.clone(),
-                        identity: stamp.identity,
-                        modified: stamp.modified,
-                        bytes: stamp.bytes,
+            }
+            snapshot.total = pending
+                .is_empty()
+                .then_some(examined + inventory.len() + skipped.len());
+            snapshot.skipped = skipped.len();
+            snapshot.file_finished = false;
+            progress(snapshot.clone());
+            let mut inventory = std::mem::take(&mut inventory).into_iter();
+            while !inventory.as_slice().is_empty() {
+                let mut batch = Vec::new();
+                let mut stamps = Vec::new();
+                for (path, scope) in inventory.by_ref().take(128) {
+                    if cancelled.load(Ordering::Acquire) {
+                        return Err(Error::Cancelled);
+                    }
+                    let stamp = self.check_entry(&path, &scope).and_then(|reason| {
+                        if let Some(reason) = reason {
+                            Err(std::io::Error::other(reason))
+                        } else {
+                            Stamp::read(&path)
+                        }
                     });
+                    match stamp {
+                        Ok(stamp) => {
+                            batch.push(path);
+                            stamps.push((stamp, scope));
+                        }
+                        Err(e) => {
+                            snapshot.skipped += 1;
+                            snapshot.file_finished = false;
+                            snapshot.path = path.clone();
+                            progress(snapshot.clone());
+                            skipped.push((
+                                path,
+                                NotScanned::Unreadable(match e.kind() {
+                                    std::io::ErrorKind::PermissionDenied => {
+                                        "permission-denied".into()
+                                    }
+                                    std::io::ErrorKind::NotFound => "missing".into(),
+                                    _ => e.to_string(),
+                                }),
+                            ));
+                        }
+                    }
                 }
-                match verdict {
-                    Verdict::NotScanned(reason) => skipped.push((path, reason)),
-                    Verdict::NoMatch => examined += 1,
-                    Verdict::Detected(rules) => {
-                        examined += 1;
-                        detections.insert(path, (rules, stamp, scope));
+                let Some(first) = batch.first() else { continue };
+                snapshot.path = first.clone();
+                snapshot.file_finished = false;
+                progress(snapshot.clone());
+                let state = std::sync::Mutex::new((&mut snapshot, &mut progress));
+                let results = crate::engine::scan_observed(
+                    engine,
+                    &batch,
+                    ScanLimits::default(),
+                    cancelled,
+                    paused,
+                    |path, verdict| {
+                        let mut guard = state
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let (update, send) = &mut *guard;
+                        update.path = path.to_owned();
+                        update.file_finished = !matches!(verdict, Verdict::NotScanned(_));
+                        match verdict {
+                            Verdict::NotScanned(_) => update.skipped += 1,
+                            Verdict::NoMatch => update.examined += 1,
+                            Verdict::Detected(hits) => {
+                                update.examined += 1;
+                                update.flagged += 1;
+                                update.matches += hits.len();
+                            }
+                        }
+                        send((**update).clone());
+                    },
+                );
+                for ((path, verdict), (stamp, scope)) in results.into_iter().zip(stamps) {
+                    if !matches!(verdict, Verdict::NotScanned(_)) {
+                        *groups.entry(FileGroup::by_name(&path)).or_insert(0) += 1;
+                    }
+                    if (!streaming || quick.contains(&scope))
+                        && stamp.bytes >= 100 * 1024 * 1024
+                        && matches!(
+                            verdict,
+                            Verdict::NoMatch | Verdict::NotScanned(NotScanned::TooLarge)
+                        )
+                    {
+                        large.push(base::LargeItem {
+                            path: path.clone(),
+                            scope: scope.clone(),
+                            identity: stamp.identity,
+                            modified: stamp.modified,
+                            bytes: stamp.bytes,
+                        });
+                    }
+                    match verdict {
+                        Verdict::NotScanned(reason) => skipped.push((path, reason)),
+                        Verdict::NoMatch => examined += 1,
+                        Verdict::Detected(rules) => {
+                            examined += 1;
+                            detections.insert(path, (rules, stamp, scope));
+                        }
                     }
                 }
             }
@@ -417,6 +554,14 @@ impl Session {
         let found: Vec<_> = detections
             .iter()
             .filter(|(path, _)| !base::applications::inside_bundle(path))
+            .filter(|(path, _)| {
+                self.disk.is_none_or(|options| {
+                    let home = Path::new(&self.home);
+                    path.starts_with(home)
+                        && options.provider(home, path).is_none()
+                        && !options.allow_download(home, path)
+                })
+            })
             .filter_map(|(path, (rules, _, scope))| {
                 Some(base::Found {
                     rule: format!("threat.{}", rules.first()?.rule),

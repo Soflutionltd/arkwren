@@ -9,9 +9,19 @@ use crate::safety::check::FsFacts;
 /// to download it. The resolved target of a link is kept only so a later check
 /// can add refusals. It is never used to authorize the original path.
 pub fn inspect_path(path: &Path, scope: &Path) -> io::Result<FsFacts> {
+    inspect_entry(path, scope, false)
+}
+
+/// File-provider access is only for a user-selected read-only scan. Cleanup
+/// and quarantine continue to use inspect_path and reject placeholders.
+pub fn inspect_cloud_scan_path(path: &Path, scope: &Path) -> io::Result<FsFacts> {
+    inspect_entry(path, scope, true)
+}
+
+fn inspect_entry(path: &Path, scope: &Path, cloud_scan: bool) -> io::Result<FsFacts> {
     let mut facts = FsFacts::same_disk();
     let meta = fs::symlink_metadata(path)?;
-    if cloud_placeholder(&meta) {
+    if !cloud_scan && cloud_placeholder(&meta) {
         facts.cloud_placeholder = true;
         facts.same_filesystem = false;
         return Ok(facts);
@@ -20,26 +30,26 @@ pub fn inspect_path(path: &Path, scope: &Path) -> io::Result<FsFacts> {
         facts.symlink = true;
         facts.resolved_target = Some(display_target(&link_target(path)?)?);
     }
-    remember_ancestors(path, &mut facts)?;
+    remember_ancestors(path, &mut facts, cloud_scan)?;
     if facts.cloud_placeholder || facts.symlink {
         facts.same_filesystem = false;
         return Ok(facts);
     }
     facts.same_filesystem = same_device(path, scope)?;
-    if meta.is_dir() && fs::symlink_metadata(path.join(".git")).is_ok() {
+    if !cloud_scan && meta.is_dir() && fs::symlink_metadata(path.join(".git")).is_ok() {
         facts.contains_repository = true;
     }
     Ok(facts)
 }
 
-fn remember_ancestors(path: &Path, facts: &mut FsFacts) -> io::Result<()> {
+fn remember_ancestors(path: &Path, facts: &mut FsFacts, cloud_scan: bool) -> io::Result<()> {
     let mut cursor = path.to_path_buf();
     while cursor.pop() {
         if cursor.as_os_str().is_empty() {
             break;
         }
         let meta = fs::symlink_metadata(&cursor)?;
-        if cloud_placeholder(&meta) {
+        if !cloud_scan && cloud_placeholder(&meta) {
             facts.cloud_placeholder = true;
             return Ok(());
         }

@@ -107,10 +107,10 @@ pub use rules::{
 pub use safety::{
     BackupOutcome, EnvMap, ExclusionError, ExpandError, FsFacts, Grant, OsKind, PathReview,
     Presence, Probe, Refusal, SettingRefusal, Verdict, action_allowed_after_backup, expand_scope,
-    host_os, inspect_path, installer_name_matches, macos_dataless, may_treat_as_uninstalled,
-    mono_redist_hit, nested_mount_blocks, orphan_candidate, parse, presence_from_probe,
-    read_exclusions, require_bool, review_chosen_path, review_path, review_with,
-    rule_root_template, user_environment, windows_cloud_attributes,
+    host_os, inspect_cloud_scan_path, inspect_path, installer_name_matches, macos_dataless,
+    may_treat_as_uninstalled, mono_redist_hit, nested_mount_blocks, orphan_candidate, parse,
+    presence_from_probe, read_exclusions, require_bool, review_chosen_path, review_path,
+    review_with, rule_root_template, user_environment, windows_cloud_attributes,
 };
 pub use service_files::{
     ScheduledReport, analyse_and_report, analyse_until, build_report, load_scheduled_report,

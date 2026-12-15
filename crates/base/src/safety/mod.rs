@@ -18,7 +18,9 @@ pub use check::{
 pub use exclusions::{ExclusionError, read_exclusions};
 pub use expand::{EnvMap, ExpandError, expand_scope, rule_root_template, user_environment};
 pub(crate) use inspect::cloud_placeholder;
-pub use inspect::{inspect_path, macos_dataless, windows_cloud_attributes};
+pub use inspect::{
+    inspect_cloud_scan_path, inspect_path, macos_dataless, windows_cloud_attributes,
+};
 pub use logical::{OsKind, host_os, parse};
 pub(crate) use policy::{
     CHROMIUM_TRACES, chromium_data_roots, chromium_profile_name, firefox_profiles_root,

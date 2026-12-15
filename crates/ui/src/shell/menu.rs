@@ -174,7 +174,6 @@ impl Shell {
                 .any(|e| e.read(cx).busy())
             || self.cleaning.read(cx).busy()
             || self.security.read(cx).busy()
-            || self.security.read(cx).storage.read(cx).busy()
             || self.settings.read(cx).changing
     }
     fn gate_error(&mut self, cx: &mut Context<Self>) {
@@ -316,7 +315,8 @@ impl Shell {
                     "settings" => self.screen = Screen::Settings,
                     "global" => {
                         self.screen = Screen::Security;
-                        self.security.update(cx, |view, cx| view.global(cx));
+                        self.security
+                            .update(cx, |view, cx| view.global(Default::default(), cx));
                     }
                     _ => {}
                 }
@@ -404,7 +404,6 @@ impl Shell {
             || self.applications.read(cx).pending()
             || self.cleaning.read(cx).pending()
             || self.security.read(cx).pending()
-            || self.security.read(cx).storage.read(cx).pending()
         {
             return;
         }

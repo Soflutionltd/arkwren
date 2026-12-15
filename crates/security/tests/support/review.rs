@@ -411,3 +411,80 @@ fn bundle_detections_are_reported_but_not_individually_quarantined() {
     assert!(scan.flagged[0].id.is_none());
     assert_eq!(fs::read(file).expect("untouched"), MARKER);
 }
+
+#[test]
+fn cloud_link_and_volume_exclusions_are_distinct() {
+    let mut facts = base::FsFacts::same_disk();
+    assert_eq!(exclusion(&facts, false), None);
+    assert_eq!(exclusion(&facts, true), Some("app-data"));
+    facts.same_filesystem = false;
+    assert_eq!(exclusion(&facts, false), Some("other-volume"));
+    facts.ancestor_symlink = true;
+    assert_eq!(exclusion(&facts, false), Some("symbolic-link"));
+    facts.cloud_placeholder = true;
+    assert_eq!(exclusion(&facts, false), Some("cloud-only"));
+}
+
+#[test]
+fn disk_stream_covers_every_batch_and_keeps_providers_opt_in() {
+    let mut f = Fixture::new();
+    let docs = f.root.join("Documents");
+    let gdrive = f.root.join("Library/CloudStorage/GoogleDrive-test");
+    let icloud = f.root.join("Library/Mobile Documents/com~apple~CloudDocs");
+    for folder in [&docs, &gdrive, &icloud] {
+        fs::create_dir_all(folder).expect("fixture");
+    }
+    for i in 0..878 {
+        fs::write(docs.join(format!("{i}.txt")), b"local").expect("sample");
+    }
+    fs::write(gdrive.join("remote.txt"), MARKER).expect("drive");
+    fs::write(icloud.join("remote.txt"), MARKER).expect("icloud");
+    assert_eq!(f.scan().examined, 0);
+    for (icloud, drives) in [(false, false), (true, false), (false, true), (true, true)] {
+        let options = CloudOptions { icloud, drives };
+        let paths = f.session.disk_paths(options);
+        assert_eq!(paths, [f.root.clone()]);
+        let mut finished = 0;
+        let mut last = 0;
+        let report = f
+            .session
+            .inspect(
+                &f.engine,
+                &f.manifest,
+                &paths,
+                &AtomicBool::new(false),
+                |p| {
+                    assert!(p.examined >= last);
+                    last = p.examined;
+                    finished += usize::from(p.file_finished);
+                },
+            )
+            .expect("disk");
+        let clouds = usize::from(icloud) + usize::from(drives);
+        assert_eq!(finished, 878 + clouds);
+        assert_eq!(report.examined, finished);
+        assert_eq!(report.flagged.len(), clouds);
+        assert!(report.flagged.iter().all(|f| f.id.is_none()));
+        assert_eq!(report.skipped.len(), 2 - clouds);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn excluded_links_do_not_inflate_coverage() {
+    let f = Fixture::new();
+    let folder = f.root.join("Desktop");
+    for i in 0..129 {
+        fs::write(folder.join(format!("local-{i}")), b"local").expect("local");
+    }
+    for i in 0..749 {
+        std::os::unix::fs::symlink("local-0", folder.join(format!("link-{i}"))).expect("link");
+    }
+    let scan = f.scan();
+    assert_eq!((scan.examined, scan.skipped.len()), (129, 749));
+    assert!(
+        scan.skipped
+            .iter()
+            .all(|(_, why)| *why == NotScanned::Unreadable("symbolic-link".into()))
+    );
+}

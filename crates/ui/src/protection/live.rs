@@ -67,7 +67,7 @@ impl Stream {
 fn fraction(p: &Progress) -> Option<f32> {
     p.total
         .filter(|&n| n > 0)
-        .map(|total| (p.examined.saturating_add(p.skipped) as f32 / total as f32).min(1.))
+        .map(|total| (p.examined as f32 / total as f32).min(1.))
 }
 impl Security {
     fn toggle(&mut self, cx: &mut Context<Self>) {
@@ -107,36 +107,53 @@ impl Security {
         let now = stream.snapshot.clone().unwrap_or_default();
         let recent = stream.recent.clone();
         drop(stream);
-        let share = fraction(&now);
+        let stage = job.stage.load(Ordering::Acquire);
+        let done = now
+            .total
+            .is_some_and(|total| total == now.examined + now.skipped);
+        let share = if stage == 0 && !done {
+            fraction(&now)
+        } else {
+            None
+        };
         let rate = history.last().copied().unwrap_or_default();
         let top = history.iter().copied().fold(1., f32::max);
         let state = if paused {
             l.on_hold()
-        } else if job.stage.load(Ordering::Acquire) == 1 {
+        } else if stage == 1 {
             l.checking_apps()
-        } else if job.stage.load(Ordering::Acquire) == 2 {
+        } else if stage == 2 {
             l.checking_perf()
-        } else if job.stage.load(Ordering::Acquire) == 3 {
+        } else if stage == 3 {
             l.checking_space()
         } else if !ready {
             l.loading_rules()
-        } else if now.total.is_none() {
+        } else if now.total.is_none() && now.examined == 0 {
             l.inventory()
-        } else if share == Some(1.) || now.total == Some(0) {
+        } else if done {
             l.finishing()
         } else {
             l.analysing()
         };
         let number = share
             .map(|v| l.percent((v * 100.).floor()))
-            .unwrap_or_else(|| "…".to_string());
-        let target = now
-            .path
-            .parent()
-            .unwrap_or(&now.path)
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .unwrap_or_else(|| {
+                if now.examined != 0 && stage == 0 {
+                    now.examined.to_string()
+                } else {
+                    "…".to_string()
+                }
+            });
+        let target = if stage == 3 {
+            l.storage_title().to_owned()
+        } else {
+            now.path
+                .parent()
+                .unwrap_or(&now.path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
         let clock = format!(
             "{:02}:{:02}",
             elapsed.as_secs() / 60,
@@ -160,7 +177,7 @@ impl Security {
             .child(img("icons/wren.svg").size(px(30.)))
             .child(
                 div()
-                    .text_size(px(51.))
+                    .text_size(px(if number.len() > 5 { 31. } else { 51. }))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(say("scan-percent", number)),
             )
@@ -223,11 +240,28 @@ impl Security {
                     )
                     .child(say(
                         "scan-rate",
-                        format!("{:.0} {}", if paused { 0. } else { rate }, l.throughput()),
+                        format!(
+                            "{:.0} {}",
+                            if paused || stage != 0 { 0. } else { rate },
+                            l.throughput()
+                        ),
                     )),
             )
-            .child(crate::graphs::trace(&history, top, c.accent, 62., true));
-        if let Some(total) = now.total {
+            .when(stage == 0 && !done, |v| {
+                v.child(crate::graphs::trace(&history, top, c.accent, 62., true))
+            })
+            .when(stage == 3, |v| {
+                v.child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(c.quiet)
+                        .child(say("space-work", l.storage_hint())),
+                )
+            });
+        if let Some(total) = now.total
+            && stage == 0
+            && !done
+        {
             info = info
                 .child(
                     div().w_full().h(px(6.)).rounded_full().bg(c.track).child(
@@ -240,13 +274,24 @@ impl Security {
                 )
                 .child(say(
                     "scan-total",
-                    format!(
-                        "{}   {} / {}",
-                        l.processed(),
-                        now.examined + now.skipped,
-                        total
-                    ),
+                    format!("{}   {} / {}", l.coverage(), now.examined, total),
                 ));
+        }
+        if stage == 3 || done {
+            info = info.child(say(
+                "scan-complete",
+                format!(
+                    "{} · {} / {}",
+                    l.coverage(),
+                    now.examined,
+                    now.examined + now.skipped
+                ),
+            ));
+        } else if stage == 0 && now.total.is_none() {
+            info = info.child(say(
+                "scan-inventory",
+                format!("{} · {}", l.processed(), now.examined + now.skipped),
+            ));
         }
         root = root.child(
             div()
@@ -390,7 +435,12 @@ mod tests {
         p.total = Some(6);
         p.examined = 2;
         p.skipped = 1;
-        assert_eq!(fraction(&p), Some(0.5));
+        assert_eq!(fraction(&p), Some(2. / 6.));
+        p.total = Some(878);
+        p.examined = 129;
+        p.skipped = 749;
+        assert_eq!(fraction(&p), Some(129. / 878.));
+        p.examined = 2;
         assert_eq!(p.examined, 2);
     }
 }

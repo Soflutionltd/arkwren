@@ -53,6 +53,8 @@ enum Confirmation {
 pub struct Security {
     pub(crate) storage: gpui::Entity<crate::cleaning::Cleaning>,
     has_storage: bool,
+    scope_label: &'static str,
+    reasons: std::collections::BTreeMap<String, usize>,
     overall: Option<overview::Report>,
     look: Look,
     session: Result<Session, String>,
@@ -96,17 +98,16 @@ impl Security {
             || !self.selected.is_empty()
             || self.scan.as_ref().is_some_and(|s| !s.flagged.is_empty())
     }
-    pub(crate) fn global(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn global(&mut self, cloud: security::review::CloudOptions, cx: &mut Context<Self>) {
         if self.busy
             || self.confirmation.is_some()
             || !self.selected.is_empty()
             || self.session.is_err()
-            || self.storage.read(cx).pending()
         {
             return;
         }
         self.tab = Tab::Scan;
-        self.start(None, true, cx);
+        self.start(None, Some(cloud), cx);
     }
     pub fn new(
         look: Look,
@@ -117,6 +118,8 @@ impl Security {
             look,
             storage: cx.new(|_| crate::cleaning::Cleaning::new(look, session)),
             has_storage: false,
+            scope_label: look.lang.quick_report(),
+            reasons: Default::default(),
             overall: None,
             session: session
                 .as_ref()
@@ -242,7 +245,7 @@ impl Security {
             let _ = this.update(cx, |view, cx| {
                 view.busy = false;
                 match selection {
-                    Ok(Ok(Some(paths))) if !paths.is_empty() => view.start(Some(paths), false, cx),
+                    Ok(Ok(Some(paths))) if !paths.is_empty() => view.start(Some(paths), None, cx),
                     Ok(Ok(_)) => {}
                     _ => view.notice = Some(view.look.lang.invalid_picker()),
                 }
@@ -252,11 +255,18 @@ impl Security {
         .detach();
     }
 
-    fn start(&mut self, paths: Option<Vec<PathBuf>>, global: bool, cx: &mut Context<Self>) {
+    fn start(
+        &mut self,
+        paths: Option<Vec<PathBuf>>,
+        options: Option<security::review::CloudOptions>,
+        cx: &mut Context<Self>,
+    ) {
         if self.busy {
             return;
         }
-        if self.storage.read(cx).busy() {
+        if self.storage.read(cx).pending() && paths.is_none() {
+            self.notice = Some(self.look.lang.pending_cleanup());
+            cx.notify();
             return;
         }
         let cleanup = if paths.is_none() {
@@ -266,7 +276,22 @@ impl Security {
         };
         let lang = self.look.lang;
         let language = lang.code();
-        self.storage.update(cx, |v, _| v.reset_report());
+        let global = options.is_some();
+        self.scope_label = if global {
+            if cfg!(target_os = "macos") {
+                lang.disk_scan()
+            } else {
+                lang.home_scan()
+            }
+        } else if paths.is_none() {
+            lang.quick_report()
+        } else {
+            lang.custom_report()
+        };
+        self.reasons.clear();
+        if cleanup.is_some() {
+            self.storage.update(cx, |v, _| v.reset_report());
+        }
         self.has_storage = false;
         self.overall = None;
         self.scan = None;
@@ -298,7 +323,7 @@ impl Security {
         .detach();
         self.work(
             cx,
-            move |s| {
+            move |mut s| {
                 let interrupted = || {
                     while running.pause.load(Ordering::Acquire)
                         && !running.stop.load(Ordering::Acquire)
@@ -309,7 +334,7 @@ impl Security {
                 };
                 let roots = s.quick_paths();
                 let mut paths = paths.unwrap_or_else(|| roots.clone());
-                let overall = if global {
+                let overall = if let Some(cloud) = options {
                     let ctx = cleanup.as_ref().ok_or(Error::NoPack)?;
                     running.stage.store(1, Ordering::Release);
                     let inventory =
@@ -322,8 +347,8 @@ impl Security {
                     if let Ok(apps) = &inventory {
                         let programs = apps.executables();
                         binaries = programs.len();
-                        paths.extend(programs);
                     }
+                    paths = s.disk_paths(cloud);
                     running.stage.store(2, Ordering::Release);
                     let diagnostics = service::upkeep::diagnose_until(
                         std::path::Path::new(&ctx.home),
@@ -380,9 +405,21 @@ impl Security {
                 if interrupted() {
                     return Err(Error::Cancelled);
                 }
-                Ok((scan, report, overall, failure))
+                let mut reasons = std::collections::BTreeMap::new();
+                if let Some(result) = &scan {
+                    for (_, why) in &result.skipped {
+                        let label = if matches!(why, security::NotScanned::Archive(..)) {
+                            lang.archive_partial().to_owned()
+                        } else {
+                            lang.skipped_reason(why)
+                        };
+                        *reasons.entry(label).or_insert(0) += 1;
+                    }
+                }
+                Ok((scan, report, overall, failure, reasons))
             },
-            |view, (scan, report, overall, failure), cx| {
+            |view, (scan, report, overall, failure, reasons), cx| {
+                view.reasons = reasons;
                 view.ready = scan.as_ref().map(|s| s.rules);
                 view.scan = scan;
                 view.overall = overall;
@@ -599,7 +636,7 @@ impl Security {
             .gap_2()
             .child(
                 Self::button(colors, "quick", lang.quick(), true)
-                    .on_click(cx.listener(|view, _, _, cx| view.start(None, false, cx))),
+                    .on_click(cx.listener(|view, _, _, cx| view.start(None, None, cx))),
             )
             .child(
                 Self::button(colors, "choose", lang.pick_target(), false)
@@ -730,6 +767,36 @@ impl Security {
                     .child(say("pack", lang.pack_info(scan.version, scan.rules))),
             )
             .child(say("scan-result", hint));
+        if !self.reasons.is_empty() {
+            let mut breakdown = div().flex().flex_wrap().gap_2().text_size(px(12.));
+            for (i, (reason, count)) in self.reasons.iter().enumerate() {
+                breakdown = breakdown.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(colors.card)
+                        .child(say(("skip-group", i), format!("{reason} · {count}"))),
+                );
+            }
+            panel = panel
+                .child(
+                    div()
+                        .text_color(colors.warn)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(say(
+                            "partial",
+                            format!(
+                                "{} · {}   {} / {}",
+                                lang.partial_scan(),
+                                lang.coverage(),
+                                scan.examined,
+                                scan.examined + scan.skipped.len()
+                            ),
+                        )),
+                )
+                .child(breakdown);
+        }
         if !scan.groups.is_empty() {
             use security::review::FileGroup;
             let mut mix = div()
@@ -1018,7 +1085,7 @@ impl Render for Security {
         let colors = self.look.colors(window);
         let lang = self.look.lang;
         let title = if self.scanning() {
-            lang.scan_tab()
+            self.scope_label
         } else if self.tab == Tab::Scan && (self.scan.is_some() || self.overall.is_some()) {
             lang.scan_report()
         } else {
@@ -1092,7 +1159,7 @@ impl Render for Security {
             Tab::Scan => {
                 if let Some(overall) = &self.overall {
                     screen = screen.child(overall.panel(colors, self.look.lang, cx));
-                    if self.ready.is_none() && self.has_storage {
+                    if self.ready.is_none() && self.has_storage && self.storage.read(cx).embedded {
                         screen = screen.child(self.storage.clone());
                     }
                 }
@@ -1131,11 +1198,13 @@ impl Render for Security {
                     );
                 }
                 if let Some(scan) = &self.scan {
-                    screen = screen.child(self.findings(scan, colors, cx));
+                    screen = screen
+                        .child(say("report-scope", self.scope_label))
+                        .child(self.findings(scan, colors, cx));
                 } else if !self.outcome.is_empty() {
                     screen = screen.child(self.receipts(&self.outcome, false, colors, cx));
                 }
-                if self.has_storage {
+                if self.has_storage && self.storage.read(cx).embedded {
                     screen = screen.child(self.storage.clone());
                 }
                 screen = screen.child(self.scan_actions(colors, cx));

@@ -17,12 +17,14 @@ enum Step {
     Empty,
     Busy,
     Listed,
+    StorageError,
     Failed(String),
 }
 
 pub struct Cleaning {
     overrides: std::collections::BTreeSet<String>,
-    embedded: bool,
+    pub(crate) embedded: bool,
+    pub(crate) standalone: bool,
     page: usize,
     expanded: bool,
     filter: Option<usize>,
@@ -46,6 +48,7 @@ impl Cleaning {
             look,
             overrides: Default::default(),
             embedded: false,
+            standalone: false,
             page: 0,
             expanded: false,
             filter: None,
@@ -98,20 +101,13 @@ impl Cleaning {
                 self.plan = Some(plan);
                 self.step = Step::Listed;
             }
-            Err(e) => {
-                self.step = Step::Failed(if e == "missing home" {
-                    self.look.lang.settings_error().to_owned()
-                } else {
-                    e
-                })
-            }
+            Err(_) => self.step = Step::StorageError,
         }
         cx.notify();
     }
     pub(crate) fn busy(&self) -> bool {
         matches!(self.step, Step::Busy)
     }
-    #[cfg(target_os = "macos")]
     pub(crate) fn pending(&self) -> bool {
         self.busy() || self.previewed.is_some() || (self.edited && !self.selection().is_empty())
     }
@@ -135,6 +131,7 @@ impl Cleaning {
         if matches!(self.step, Step::Busy) {
             return;
         }
+        self.embedded = false;
         self.expanded = false;
         self.filter = None;
         self.overrides.clear();
@@ -174,7 +171,7 @@ impl Cleaning {
                         cleaning.expanded = true;
                         cleaning.step = Step::Listed;
                     }
-                    Err(error) => cleaning.step = Step::Failed(error),
+                    Err(_) => cleaning.step = Step::StorageError,
                 }
                 cx.notify();
             });
@@ -667,7 +664,7 @@ impl Render for Cleaning {
         let colors = self.look.colors(window);
         let lang = self.look.lang;
         let busy = matches!(self.step, Step::Busy);
-        let ready = self.session.is_some() && !busy;
+        let ready = self.session.is_some() && !self.pending();
         let mut analyse = Self::button(
             colors,
             "clean-analyse",
@@ -678,7 +675,7 @@ impl Render for Cleaning {
         if ready {
             analyse = analyse.on_click(cx.listener(|cleaning, _, _, cx| cleaning.analyse(cx)));
         }
-        let title = if self.embedded {
+        let title = if self.embedded && !self.standalone {
             lang.storage_title()
         } else {
             lang.sections()[1]
@@ -714,10 +711,67 @@ impl Render for Cleaning {
                             },
                         ))),
                 )
-                .when(!self.embedded, |v| v.child(analyse)),
+                .when(self.standalone || !self.embedded, |v| v.child(analyse)),
         );
+        if matches!(self.step, Step::Empty) && self.outcome.is_none() {
+            let mut cards = div().flex().gap_3();
+            for (i, title, caption, icon) in [
+                (
+                    0usize,
+                    lang.cache_intro(),
+                    lang.cache_details(),
+                    "icons/sweep.svg",
+                ),
+                (
+                    1,
+                    lang.large_count(),
+                    lang.large_details(),
+                    "icons/files.svg",
+                ),
+            ] {
+                cards = cards.child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .p_4()
+                        .rounded_xl()
+                        .bg(colors.card)
+                        .border_1()
+                        .border_color(colors.line)
+                        .child(
+                            gpui::svg()
+                                .path(icon)
+                                .size(px(24.))
+                                .text_color(colors.accent),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(say(("clean-intro", i), title)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(colors.quiet)
+                                .child(say(("clean-caption", i), caption)),
+                        ),
+                );
+            }
+            screen = screen.child(cards);
+        }
         if self.embedded && busy {
             screen = screen.child(say("storage-busy", lang.working()));
+        }
+        if matches!(self.step, Step::StorageError) {
+            screen = screen.child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(colors.bad)
+                    .child(say("storage-failed", lang.storage_failure())),
+            );
         }
         if let Step::Failed(error) = &self.step {
             screen = screen.child(

@@ -980,6 +980,33 @@ achats, actions irréversibles.
 - Activation publique en attente de la clé de production et du premier paquet signé.
   Voir [la procédure de mise à jour des règles](docs/regles-signees.md).
 
+## Étape 7, sous-étape 7.10, couverture de l’analyse (2026-12-15), À VALIDER
+
+- « Analyser mon Mac » parcourt désormais le disque de démarrage par lots de 128
+  fichiers. Les autres systèmes parcourent le dossier personnel. La commande rapide
+  de Sécurité reste limitée au Bureau et aux téléchargements. Un scan ciblé conserve
+  le périmètre choisi. Aucun de ces parcours ne suit les liens symboliques.
+- Deux cases facultatives dans la vue d’ensemble incluent, pour cette analyse,
+  iCloud Drive ou les services intégrés à CloudStorage, dont Google Drive.
+  Le fournisseur peut télécharger des fichiers et prendre de l’espace. Les scans
+  planifiés et ceux lancés depuis la barre de menus restent locaux.
+- Le nombre affiché pendant le parcours est celui des fichiers effectivement
+  examinés. La jauge de couverture est réservée au cas où le total est connu.
+  La recherche de fichiers à nettoyer est une phase distincte. Un rapport partiel
+  regroupe les exclusions par motif et permet de consulter les chemins.
+- Les limites incluent les droits macOS, les autres volumes, les zones réservées,
+  les fichiers de plus de 512 Mio, les délais et les archives incomplètes.
+  Le bilan ne mesure pas un taux de détection. Les fichiers système et ceux des
+  espaces cloud inclus restent en lecture seule pour la quarantaine du scan global.
+  Par prudence, quand iCloud est coché, cette restriction s’étend au Bureau et
+  à Documents. Les règles habituelles de nettoyage, aperçu et confirmation restent
+  indépendantes.
+- Nettoyage et le volet de stockage du bilan partagent le même plan et la même
+  sélection. Relancer le nettoyage reste possible après avoir levé la sélection.
+- Les essais utilisent un dossier temporaire, 878 fichiers lisibles, des services
+  simulés et un parcours séparé de 129 fichiers et 749 liens. Les téléchargements
+  réels et une analyse intégrale du Mac personnel ne font pas partie de ces essais.
+
 ## Idées notées pour plus tard
 
 - **Écart avec Mole (comparé sur la note `docs/etude/notes/mole.md` seulement, 2026-12-14)**. Manquent : les tâches

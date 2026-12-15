@@ -134,7 +134,14 @@ impl Home {
                     .w(relative(0.48))
                     .text_size(px(16.))
                     .text_color(c.quiet)
-                    .child(say("scope", l.inspect_system())),
+                    .child(say(
+                        "scope",
+                        if cfg!(target_os = "macos") {
+                            l.inspect_system()
+                        } else {
+                            l.inspect_home()
+                        },
+                    )),
             )
             .child(
                 div().flex().pt_2().child(
@@ -150,9 +157,87 @@ impl Home {
                                 .size(px(20.))
                                 .text_color(c.on_accent),
                         )
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(Quick))),
+                        .on_click(cx.listener(|v, _, _, cx| {
+                            let cloud = std::mem::take(&mut v.cloud);
+                            cx.emit(Quick(cloud));
+                            cx.notify();
+                        })),
                 ),
             )
+    }
+    pub(super) fn cloud_options(&self, l: Lang, c: Palette, cx: &mut Context<Self>) -> Div {
+        use gpui::Toggled;
+        let mut row = div().flex().flex_wrap().gap_3().items_center().child(
+            div()
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(say("cloud-label", l.providers())),
+        );
+        for (i, title, enabled) in [
+            (0usize, l.icloud_drive(), self.cloud.icloud),
+            (1, l.cloud_drives(), self.cloud.drives),
+        ] {
+            row = row.child(
+                div()
+                    .id(("cloud", i))
+                    .role(Role::CheckBox)
+                    .aria_label(title)
+                    .aria_toggled(if enabled {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(13.))
+                    .px_3()
+                    .py_2()
+                    .rounded_lg()
+                    .bg(if enabled { c.selected } else { c.card })
+                    .child(
+                        div()
+                            .size(px(16.))
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(if enabled { c.accent } else { c.quiet })
+                            .when(enabled, |v| {
+                                v.bg(c.accent).child(
+                                    gpui::svg()
+                                        .path("icons/checked.svg")
+                                        .size(px(14.))
+                                        .text_color(c.on_accent),
+                                )
+                            }),
+                    )
+                    .child(say(("cloud-title", i), title))
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        if i == 0 {
+                            v.cloud.icloud = !v.cloud.icloud;
+                        } else {
+                            v.cloud.drives = !v.cloud.drives;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        let enabled = self.cloud.icloud || self.cloud.drives;
+        div().flex().flex_col().gap_2().child(row).child(
+            div()
+                .text_size(px(12.))
+                .text_color(if enabled { c.warn } else { c.quiet })
+                .child(say(
+                    "cloud-note",
+                    if enabled {
+                        l.online_note()
+                    } else {
+                        l.disk_note()
+                    },
+                )),
+        )
     }
     pub(super) fn activity_overview(
         &self,

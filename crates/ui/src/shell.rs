@@ -112,8 +112,9 @@ impl Shell {
         })
         .detach();
         let security = cx.new(|cx| Security::new(look, &session, cx));
+        let cleaning = security.read(cx).storage.clone();
         cx.observe(&security, |shell, _, cx| {
-            if shell.screen == Screen::Security {
+            if matches!(shell.screen, Screen::Security | Screen::Cleaning) {
                 cx.notify();
             }
         })
@@ -137,9 +138,9 @@ impl Shell {
             cx.notify();
         })
         .detach();
-        cx.subscribe(&home, |shell, _, _: &crate::home::Quick, cx| {
+        cx.subscribe(&home, |shell, _, request: &crate::home::Quick, cx| {
             shell.screen = Screen::Security;
-            shell.security.update(cx, |v, cx| v.global(cx));
+            shell.security.update(cx, |v, cx| v.global(request.0, cx));
             cx.notify();
         })
         .detach();
@@ -176,7 +177,7 @@ impl Shell {
             look,
             screen: Screen::Home,
             home,
-            cleaning: cx.new(|_| Cleaning::new(look, &session)),
+            cleaning,
             applications,
             files,
             performance,
@@ -381,6 +382,11 @@ impl Render for Shell {
         if self.screen == Screen::Security && self.security.read(cx).showing_dialog() {
             return root.child(self.security.clone());
         }
+        let standalone = self.screen == Screen::Cleaning;
+        if self.cleaning.read(cx).standalone != standalone {
+            self.cleaning
+                .update(cx, |cleaning, _| cleaning.standalone = standalone);
+        }
         let root = if self.reviewing(cx) {
             root
         } else {
@@ -399,6 +405,9 @@ impl Render for Shell {
                 .child(match self.screen {
                     Screen::Home | Screen::Stats => self.home.clone().into_any_element(),
                     Screen::Applications => self.applications.clone().into_any_element(),
+                    Screen::Cleaning if self.security.read(cx).scanning() => {
+                        self.security.clone().into_any_element()
+                    }
                     Screen::Cleaning => self.cleaning.clone().into_any_element(),
                     Screen::Files => self.files.clone().into_any_element(),
                     Screen::Performance => self.performance.clone().into_any_element(),

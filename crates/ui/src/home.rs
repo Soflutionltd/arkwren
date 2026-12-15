@@ -6,7 +6,7 @@ pub(crate) mod statistics;
 use std::time::{Duration, SystemTime};
 pub(crate) struct ShowStats;
 impl gpui::EventEmitter<ShowStats> for Home {}
-pub(crate) struct Quick;
+pub(crate) struct Quick(pub security::review::CloudOptions);
 impl gpui::EventEmitter<Quick> for Home {}
 
 use base::ScheduledReport;
@@ -35,6 +35,7 @@ enum Analysis {
 }
 
 pub struct Home {
+    cloud: security::review::CloudOptions,
     pub(crate) details: bool,
     metric: usize,
     frozen: Option<statistics::Snapshot>,
@@ -122,6 +123,7 @@ impl Home {
                 .ok()
                 .map(|session| (session.env.clone(), session.places.clone())),
             reading: None,
+            cloud: Default::default(),
             details: false,
             metric: 0,
             frozen: None,
@@ -255,6 +257,9 @@ impl Home {
             .gap_6()
             .child(self.heading(lang.overview(), colors, reading, false))
             .child(self.hero(lang, colors, cx))
+            .when(cfg!(target_os = "macos"), |v| {
+                v.child(self.cloud_options(lang, colors, cx))
+            })
             .child(self.activity_overview(lang, colors, reading, cx))
             .child(
                 div()
