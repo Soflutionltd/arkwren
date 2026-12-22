@@ -28,6 +28,30 @@ pub fn is_foreign_profile(path: &LogicalPath, home: &LogicalPath) -> bool {
     !same_path(path, home) && !strictly_inside(home, path)
 }
 
+// Packages are single documents even when the file system exposes their contents.
+pub(crate) fn document_package(name: &[u8]) -> bool {
+    let Some(dot) = name.iter().rposition(|&byte| byte == b'.') else {
+        return false;
+    };
+    [
+        "photoslibrary",
+        "photolibrary",
+        "musiclibrary",
+        "imovielibrary",
+        "fcpbundle",
+        "xcodeproj",
+        "xcworkspace",
+        "vmwarevm",
+        "pvm",
+        "utm",
+        "sparsebundle",
+        "logicx",
+        "band",
+    ]
+    .iter()
+    .any(|suffix| name[dot + 1..].eq_ignore_ascii_case(suffix.as_bytes()))
+}
+
 pub fn is_sensitive(path: &LogicalPath, home: &LogicalPath) -> bool {
     if path
         .components
@@ -36,7 +60,7 @@ pub fn is_sensitive(path: &LogicalPath, home: &LogicalPath) -> bool {
     {
         return true;
     }
-    if final_name_is_sensitive(path) {
+    if path.components.iter().any(|name| document_package(name)) || final_name_is_sensitive(path) {
         return true;
     }
     if !strictly_inside(home, path) {

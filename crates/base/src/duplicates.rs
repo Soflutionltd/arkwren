@@ -4,7 +4,7 @@
 //! 1. same size;
 //! 2. one file per identity: a second hard link frees nothing, it is listed as
 //!    another name of the same file, never as a copy;
-//! 3. same BLAKE3 of the first `PARTIAL_BYTES`;
+//! 3. same BLAKE3 of the first and last half of the sample budget;
 //! 4. same BLAKE3 of the whole file.
 //!
 //! Cloud placeholders are never opened: reading one would download it. A file
@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -193,7 +193,7 @@ pub fn find_duplicates(
     drop(new_index);
     files.shrink_to_fit();
 
-    // Pass 3: hash of the start of each file.
+    // Pass 3: sample both ends of each file.
     let everyone: Vec<usize> = (0..files.len()).collect();
     let partial = hash_all(
         &files,
@@ -228,7 +228,7 @@ pub fn find_duplicates(
     }
     drop(found);
 
-    // Pass 4: hash of the whole file, where the start did not cover it.
+    // Pass 4: hash of the whole file, where the sample did not cover it.
     full_needed.sort_unstable();
     let full = hash_all(
         &files,
@@ -328,6 +328,12 @@ fn walk(
     if roots.is_empty() {
         return Err(DiskError::Root("no folder to search".to_string()));
     }
+    if roots.iter().any(|root| {
+        root.ancestors()
+            .any(crate::applications::protected_container)
+    }) {
+        return Err(DiskError::Root("protected package".into()));
+    }
     let devices: Vec<Option<u64>> = roots
         .iter()
         .map(|root| root_device(root))
@@ -378,6 +384,7 @@ fn walk(
         descend_devices
             .get(root)
             .is_some_and(|device| same_device(entry, *device))
+            && !crate::applications::protected_container(&entry.path())
     });
     loop {
         if cancelled.load(Ordering::Relaxed) {
@@ -456,7 +463,7 @@ fn hash_all(
                     let Some(file) = wanted.get(index).and_then(|&at| files.get(at)) else {
                         return;
                     };
-                    let outcome = hash_file(&file.path, limit(file), cancelled, &mut buffer);
+                    let outcome = hash_file(file, limit(file), cancelled, &mut buffer);
                     results
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)[index] = Some(outcome);
@@ -484,34 +491,48 @@ fn hash_all(
         .collect())
 }
 
-fn hash_file(path: &Path, limit: Option<u64>, cancelled: &AtomicBool, buffer: &mut [u8]) -> Hashed {
+fn hash_file(file: &Seen, limit: Option<u64>, cancelled: &AtomicBool, buffer: &mut [u8]) -> Hashed {
+    let path = &file.path;
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return Hashed::Unreadable;
     };
     if cloud_placeholder(&metadata) {
         return Hashed::Cloud;
     }
-    if !metadata.is_file() {
+    if !metadata.is_file() || metadata.len() != file.size {
         return Hashed::Unreadable;
     }
     match content_hash(path, limit, cancelled, buffer) {
-        Ok(Some((hash, read))) => Hashed::Done(hash, read),
-        Ok(None) | Err(_) => Hashed::Unreadable,
+        Ok(Some((hash, read))) if read == limit.unwrap_or(file.size) => Hashed::Done(hash, read),
+        _ => Hashed::Unreadable,
     }
 }
 
-/// BLAKE3 of the first `limit` bytes, or of the whole file. `None` when cancelled.
+/// BLAKE3 of both ends within `limit` bytes, or of the whole file. `None` when cancelled.
 pub(crate) fn content_hash(
     path: &Path,
     limit: Option<u64>,
     cancelled: &AtomicBool,
     buffer: &mut [u8],
 ) -> io::Result<Option<([u8; 32], u64)>> {
-    let file = File::open(path)?;
-    let mut reader: Box<dyn Read> = match limit {
-        Some(limit) => Box::new(file.take(limit)),
-        None => Box::new(file),
-    };
+    let mut reader = File::open(path)?;
+    if let Some(budget) = limit {
+        let size = reader.metadata()?.len();
+        if size > budget {
+            if budget != PARTIAL_BYTES || buffer.len() < budget as usize {
+                return Err(io::Error::other("invalid sample buffer"));
+            }
+            let sample = &mut buffer[..budget as usize];
+            let (head, tail) = sample.split_at_mut(budget as usize / 2);
+            reader.read_exact(head)?;
+            if cancelled.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            reader.seek(SeekFrom::Start(size - tail.len() as u64))?;
+            reader.read_exact(tail)?;
+            return Ok(Some((*blake3::hash(sample).as_bytes(), budget)));
+        }
+    }
     let mut hasher = blake3::Hasher::new();
     let mut read_total = 0u64;
     loop {

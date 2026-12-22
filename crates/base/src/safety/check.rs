@@ -161,7 +161,15 @@ pub fn review_with(input: &PathReview<'_>, grant: Grant) -> Verdict {
     // A trace is inside a protected browser profile on purpose: only the
     // exact files `trace_file` names lift that protection, nothing else.
     let named_trace = grant == Grant::Trace && crate::safety::policy::trace_file(&path, &home);
-    if (grant == Grant::Trace && !named_trace) || (!named_trace && is_sensitive(&path, &home)) {
+    let app_resource = grant == Grant::Chosen
+        && path
+            .components
+            .iter()
+            .any(|name| name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(b".app"));
+    if app_resource
+        || (grant == Grant::Trace && !named_trace)
+        || (!named_trace && is_sensitive(&path, &home))
+    {
         refusals.push(Refusal::Sensitive);
     }
     if !path.lexical_fault() && !inside_a_granting_scope(&path, &home, input.scopes, grant) {

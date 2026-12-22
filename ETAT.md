@@ -4,6 +4,11 @@ L’étape 7.7 ajoute Fichiers, Performance et Historique. Le dépôt est public
 avec exception de contribution. Le canal de mises à jour reste désactivé.
 Terminer les lots de noms d'apps avant l'étape 8.
 
+## 0.1.1
+
+- Doublons, lecture du début et de la fin à budget constant, vérification intégrale avant regroupement.
+- Protection des photothèques, projets et machines virtuelles pendant la recherche et la validation.
+
 ## Décisions
 
 - Nom de code : Arkwren, en interne seulement.

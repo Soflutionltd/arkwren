@@ -378,3 +378,49 @@ fn desktop_search_preserves_a_copy_and_binds_the_trash_preview() {
     assert!(matches!(preview.confirm(), Err(files::Error::Changed)));
     assert!(a.exists() && b.exists());
 }
+
+#[test]
+fn shared_headers_do_not_require_full_reads_but_matching_ends_do() {
+    let home = Home::new();
+    let mut bytes = pattern(300_000, 1);
+    home.write("data/one", &bytes);
+    bytes[299_999] ^= 1;
+    home.write("data/two", &bytes);
+    let root = home.root.join("data");
+    let report = search(std::slice::from_ref(&root));
+    assert!(report.groups.is_empty());
+    assert_eq!(report.bytes_read, 2 * 65_536);
+    bytes[299_999] ^= 1;
+    bytes[150_000] ^= 1;
+    home.write("data/two", &bytes);
+    let report = search(&[root]);
+    assert!(report.groups.is_empty());
+    assert_eq!(report.bytes_read, 2 * (65_536 + 300_000));
+}
+
+#[test]
+fn document_and_app_packages_are_not_opened_as_duplicate_candidates() {
+    let home = Home::new();
+    for path in [
+        "Library.PhotosLibrary",
+        "VM.pvm",
+        "Edit.xcodeproj",
+        "Player.app",
+        "OS.utm",
+    ] {
+        home.write(&format!("data/{path}/inside/item"), b"identical");
+    }
+    home.write("data/plain", b"identical");
+    let report = search(&[home.root.join("data")]);
+    assert_eq!(report.files_seen, 1);
+    assert_eq!(report.bytes_read, 0);
+    assert!(
+        find_duplicates(
+            &[home.root.join("data/VM.pvm/inside")],
+            &DuplicateOptions::default(),
+            &AtomicBool::new(false),
+            |_| {}
+        )
+        .is_err()
+    );
+}

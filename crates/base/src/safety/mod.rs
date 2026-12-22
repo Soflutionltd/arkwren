@@ -23,5 +23,6 @@ pub use inspect::{
 };
 pub use logical::{OsKind, host_os, parse};
 pub(crate) use policy::{
-    CHROMIUM_TRACES, chromium_data_roots, chromium_profile_name, firefox_profiles_root,
+    CHROMIUM_TRACES, chromium_data_roots, chromium_profile_name, document_package,
+    firefox_profiles_root,
 };

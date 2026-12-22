@@ -421,12 +421,17 @@ impl Preview {
     }
 }
 
+pub(crate) fn protected_container(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| crate::safety::document_package(name.as_encoded_bytes()))
+        || path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+}
+
 /// Bundle resources must not be removed independently of their application.
 pub fn inside_bundle(path: &std::path::Path) -> bool {
-    path.ancestors().skip(1).any(|p| {
-        p.extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
-    })
+    path.ancestors().skip(1).any(protected_container)
 }
 
 impl Inventory {
