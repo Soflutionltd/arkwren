@@ -2,10 +2,38 @@ use super::*;
 use gpui::{PathPromptOptions, Toggled};
 
 impl Tools {
+    pub fn mode(&self) -> Search {
+        self.mode
+    }
+    pub fn switch_mode(&mut self, mode: Search, cx: &mut Context<Self>) {
+        if self.can_search() && self.mode != mode {
+            self.mode = mode;
+            self.back(cx);
+        }
+    }
+
+    pub fn can_search(&self) -> bool {
+        !self.busy() && !self.confirming() && self.selected.is_empty()
+    }
+    pub fn search(&mut self, mode: Search, query: String, cx: &mut Context<Self>) {
+        if !self.can_search() {
+            return;
+        }
+        self.back(cx);
+        self.mode = mode;
+        self.query = query;
+        self.choose(cx);
+    }
     fn choose(&mut self, cx: &mut Context<Self>) {
         if self.busy() || self.confirming() {
             return;
         }
+        let Some(filter) = base::FileFilter::parse(&self.query, std::time::SystemTime::now())
+        else {
+            self.stage = Stage::Error(self.look.lang.filter_error().into());
+            cx.notify();
+            return;
+        };
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -26,9 +54,11 @@ impl Tools {
                             v.stop = Some(stop.clone());
                             v.folder = Some(root.clone());
                             v.work(cx, move |s, l| {
-                                base::files::search(&root, mode, &s.env, &s.places, &stop)
-                                    .map(|r| Stage::Matches(Box::new(r)))
-                                    .map_err(|e| l.file_error(e).into())
+                                base::files::search_filtered(
+                                    &root, mode, &s.env, &s.places, &stop, &filter,
+                                )
+                                .map(|r| Stage::Matches(Box::new(r)))
+                                .map_err(|e| l.file_error(e).into())
                             });
                         }
                     }
@@ -124,10 +154,7 @@ impl Tools {
             modes = modes.child(
                 Applications::button(c, id, label, self.mode == mode).on_click(cx.listener(
                     move |v, _, _, cx| {
-                        if v.mode != mode {
-                            v.mode = mode;
-                            v.back(cx)
-                        }
+                        v.switch_mode(mode, cx);
                     },
                 )),
             );
@@ -147,6 +174,32 @@ impl Tools {
                     l.copies_hint()
                 },
             )));
+        if !self.query.is_empty() {
+            panel = panel.child(
+                row()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(say("file-query", self.query.clone())),
+                    )
+                    .when(self.can_search(), |bar| {
+                        bar.child(
+                            Applications::button(c, "reset-file-filter", l.clear_filter(), false)
+                                .on_click(cx.listener(|v, _, _, cx| {
+                                    v.query.clear();
+                                    v.back(cx)
+                                })),
+                        )
+                    }),
+            );
+            if self.mode == Search::Duplicates {
+                panel = panel.child(say("all-copies", l.group_note()));
+            }
+        }
         let Stage::Matches(r) = &self.stage else {
             return panel.child(
                 card(c)
@@ -218,6 +271,7 @@ impl Tools {
                 continue;
             };
             let id = item.id.clone();
+            let keep = id.clone();
             let checked = self.selected.contains(&id);
             let mut mark = div()
                 .flex_none()
@@ -233,8 +287,10 @@ impl Tools {
                         .text_color(c.on_accent),
                 )
             }
-            panel = panel.child(
+            let candidate = row().child(
                 card(c)
+                    .flex_1()
+                    .min_w_0()
                     .id(("candidate", i))
                     .role(Role::CheckBox)
                     .aria_label(format!("{path} · {}", l.size(item.bytes)))
@@ -273,6 +329,19 @@ impl Tools {
                         cx.notify()
                     })),
             );
+            panel = panel.child(candidate.when(group != 0, |row| {
+                row.child(
+                    Applications::button(c, ("keep-copy", i), l.keep_one(), false)
+                        .aria_label(format!("{} · {path}", l.keep_one()))
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            if let Stage::Matches(results) = &view.stage {
+                                results.keep_copy(&keep, &mut view.selected);
+                                view.selection_error = None;
+                                cx.notify();
+                            }
+                        })),
+                )
+            }));
         }
         panel.child(self.pages(r.items().len(), c, cx))
     }

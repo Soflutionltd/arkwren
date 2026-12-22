@@ -17,6 +17,8 @@ use crate::model;
 use crate::theme::{Look, Palette};
 
 const PAGE: usize = 5;
+pub(crate) struct InventoryChanged;
+impl gpui::EventEmitter<InventoryChanged> for Applications {}
 
 enum Stage {
     Idle,
@@ -32,6 +34,8 @@ pub struct Applications {
     look: Look,
     session: Result<Session, Error>,
     stage: Stage,
+    query: String,
+    publisher: bool,
     available_only: bool,
     page: usize,
     sizes: HashMap<PathBuf, Option<u64>>,
@@ -55,6 +59,8 @@ impl Applications {
                 .map_err(|_| Error::Settings)
                 .and_then(|s| Session::new(&s.env, &s.places, &s.settings)),
             stage: Stage::Idle,
+            query: String::new(),
+            publisher: false,
             available_only: false,
             page: 0,
             sizes: HashMap::new(),
@@ -103,6 +109,9 @@ impl Applications {
                 view.focus_cancel = view.confirming();
                 if let Stage::Done(outcome) = &view.stage {
                     view.removed = outcome.removed().then(|| outcome.clone());
+                    if outcome.removed() {
+                        cx.emit(InventoryChanged);
+                    }
                 }
                 if matches!(view.stage, Stage::Checklist(_)) {
                     view.measure_page(cx);
@@ -113,11 +122,41 @@ impl Applications {
         .detach();
     }
 
+    pub fn can_search(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::Idle | Stage::Checklist(_) | Stage::Failed(_)
+        )
+    }
+    pub fn search(&mut self, query: String, publisher: bool, cx: &mut Context<Self>) {
+        if !self.can_search() {
+            return;
+        }
+        self.query = query;
+        self.publisher = publisher;
+        self.available_only = false;
+        self.page = 0;
+        self.refresh(cx);
+    }
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let session = self.session.clone();
         self.sizes.clear();
         self.removed = None;
-        self.work(cx, move || Ok(Stage::Checklist(session?.inventory())));
+        let query = self.query.clone();
+        let publisher = self.publisher;
+        self.work(cx, move || {
+            let mut inventory = session?.inventory();
+            if !query.is_empty() {
+                inventory.apps.retain(|app| {
+                    if publisher {
+                        app.info().matches_publisher(&query)
+                    } else {
+                        app.info().matches_query(&query)
+                    }
+                });
+            }
+            Ok(Stage::Checklist(inventory))
+        });
     }
 
     fn review_files(&mut self, cx: &mut Context<Self>) {
@@ -330,6 +369,34 @@ impl Applications {
             .flex_col()
             .gap_2()
             .child(self.toolbar(inventory, colors, cx));
+        if !self.query.is_empty() {
+            let label = if self.publisher {
+                lang.find_signed()
+            } else {
+                lang.find_apps()
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(say("app-query", format!("{label} · {}", self.query))),
+                    )
+                    .child(
+                        Self::button(colors, "reset-app-filter", lang.clear_filter(), false)
+                            .on_click(
+                                cx.listener(|v, _, _, cx| v.search(String::new(), false, cx)),
+                            ),
+                    ),
+            );
+        }
         if !inventory.complete {
             list = list.child(
                 div()
@@ -340,7 +407,9 @@ impl Applications {
         if self.visible(inventory).next().is_none() {
             return list.child(say(
                 "no-apps",
-                if self.available_only {
+                if !self.query.is_empty() {
+                    lang.no_search_match()
+                } else if self.available_only {
                     lang.app_none()
                 } else {
                     lang.app_empty()

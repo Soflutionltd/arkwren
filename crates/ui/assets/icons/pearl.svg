@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 14 192 192" width="192" height="192">
+<defs>
+<linearGradient id="shine" x1="0%" y1="0%" x2="95%" y2="100%">
+<stop stop-color="#fff"/>
+<stop offset="1" stop-color="#f5f6ff"/>
+</linearGradient>
+<linearGradient id="rim" x1="0%" y1="0%" x2="95%" y2="100%">
+<stop stop-color="#abb6ff"/>
+<stop offset="1" stop-color="#f2a4d5"/>
+</linearGradient>
+<radialGradient id="milk">
+<stop stop-color="#ffffff"/>
+<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<circle cx="116" cy="110" r="95" fill="url(#shine)" stroke="url(#rim)" stroke-width="1.7"/>
+<ellipse cx="92" cy="79" rx="71" ry="56" fill="url(#milk)"/>
+</svg>

@@ -3,6 +3,7 @@
 mod decision;
 #[cfg(target_os = "macos")]
 pub(crate) mod menu;
+mod search;
 use gpui::{
     Context, Entity, FontWeight, IntoElement, Render, Role, Window, div, prelude::*, px, svg,
 };
@@ -32,7 +33,7 @@ const SECTIONS: [(Screen, &str, &str); 7] = [
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Screen {
+pub(crate) enum Screen {
     Stats,
     Home,
     Cleaning,
@@ -44,7 +45,11 @@ enum Screen {
     Settings,
 }
 
+impl gpui::EventEmitter<Screen> for Home {}
 pub struct Shell {
+    search_focus: gpui::FocusHandle,
+    query: Option<String>,
+    capacity: Option<(u64, u64)>,
     look: Look,
     question: Option<bool>,
     waiting: bool,
@@ -129,6 +134,41 @@ impl Shell {
         )
         .detach();
         let home = cx.new(|cx| Home::new(look, &session, cx));
+        #[cfg(target_os = "macos")]
+        {
+            home.update(cx, |view, cx| view.count_apps(cx));
+            cx.subscribe(
+                &applications,
+                |shell, _, _: &crate::applications::InventoryChanged, cx| {
+                    shell.home.update(cx, |view, cx| view.count_apps(cx));
+                },
+            )
+            .detach();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            cx.subscribe(
+                &security,
+                |shell, _, checks: &crate::protection::SystemChecked, cx| {
+                    shell.home.update(cx, |h, cx| {
+                        h.checks = Some(checks.0.clone());
+                        cx.notify();
+                    });
+                },
+            )
+            .detach();
+            security.update(cx, |view, cx| view.check_system(cx));
+        }
+        cx.subscribe(&home, |shell, _, disk: &crate::home::Capacity, cx| {
+            let (free, total) = disk.0;
+            if shell.capacity.is_none_or(|(previous, volume)| {
+                previous / 10_000_000 != free / 10_000_000 || volume != total
+            }) {
+                shell.capacity = Some(disk.0);
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe(&home, |shell, _, _: &crate::home::ShowStats, cx| {
             shell.screen = Screen::Stats;
             shell.home.update(cx, |v, cx| {
@@ -142,6 +182,23 @@ impl Shell {
             shell.screen = Screen::Security;
             shell.security.update(cx, |v, cx| v.global(request.0, cx));
             cx.notify();
+        })
+        .detach();
+        cx.subscribe(&home, |shell, _, screen: &Screen, cx| {
+            shell.navigate(*screen, cx);
+            if *screen == Screen::Cleaning && !shell.security.read(cx).scanning() {
+                shell.cleaning.update(cx, |v, cx| v.start_review(cx));
+            }
+        })
+        .detach();
+        cx.observe_keystrokes(|shell, event, window, cx| {
+            let key = &event.keystroke;
+            if (key.modifiers.platform || key.modifiers.control)
+                && key.key == "k"
+                && shell.query.is_none()
+            {
+                shell.open_search(window, cx);
+            }
         })
         .detach();
         let settings = cx.new(|_| Settings::new(look, &session));
@@ -167,6 +224,9 @@ impl Shell {
             cx,
         );
         Self {
+            query: None,
+            capacity: None,
+            search_focus: cx.focus_handle().tab_stop(true),
             question: None,
             waiting: false,
             multiple: false,
@@ -188,10 +248,28 @@ impl Shell {
         }
     }
 
+    fn navigate(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.screen = screen;
+        self.home.update(cx, |view, cx| {
+            view.details = screen == Screen::Stats;
+            cx.notify();
+        });
+        if screen == Screen::Security {
+            self.security.update(cx, |v, cx| v.prepare(cx));
+        }
+        if screen == Screen::History {
+            self.history.update(cx, |v, cx| v.refresh(cx));
+        }
+        if screen == Screen::Applications {
+            self.applications.update(cx, |view, cx| view.open(cx));
+        }
+        cx.notify();
+    }
+
     /// One line of the sidebar that opens a screen.
     fn link(
         &self,
-        _colors: Palette,
+        colors: Palette,
         screen: Screen,
         name: &'static str,
         icon: &'static str,
@@ -199,11 +277,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let current = self.screen == screen;
-        let tint = if current {
-            gpui::rgb(0x71ead0)
-        } else {
-            gpui::rgb(0xdce9ed)
-        };
+        let tint = if current { colors.text } else { colors.quiet };
         let row = div()
             .id(name)
             .role(Role::Button)
@@ -212,34 +286,22 @@ impl Shell {
             .items_center()
             .gap_2()
             .px_2()
-            .h(px(40.))
+            .h(px(37.))
             .rounded_md()
             .text_color(tint)
             .child(svg().path(icon).size(px(18.)).text_color(tint))
             .child(div().flex_1().child(say((name, 0usize), label)));
         if current {
-            row.bg(gpui::rgb(0x27535c)).font_weight(FontWeight::MEDIUM)
+            row.bg(colors.card)
+                .shadow_sm()
+                .font_weight(FontWeight::SEMIBOLD)
         } else {
             row.focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .hover(move |style| style.bg(gpui::rgb(0x204752)))
+                .hover(move |style| style.bg(colors.selected))
                 .on_click(cx.listener(move |shell, _, _, cx| {
-                    shell.screen = screen;
-                    shell.home.update(cx, |view, cx| {
-                        view.details = screen == Screen::Stats;
-                        cx.notify();
-                    });
-                    if screen == Screen::Security {
-                        shell.security.update(cx, |v, cx| v.prepare(cx));
-                    }
-                    if screen == Screen::History {
-                        shell.history.update(cx, |v, cx| v.refresh(cx));
-                    }
-                    if screen == Screen::Applications {
-                        shell.applications.update(cx, |view, cx| view.open(cx));
-                    }
-                    cx.notify();
+                    shell.navigate(screen, cx);
                 }))
         }
     }
@@ -254,13 +316,80 @@ impl Shell {
         }
     }
 
-    fn sidebar(&self, colors: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn sidebar(
+        &self,
+        colors: Palette,
+        tall: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let lang = self.look.lang;
         let mut list = div().flex().flex_col().gap_1();
-        for i in [0, 5, 1, 2, 3, 4, 6] {
+        for i in [0, 1, 5, 4, 2, 3, 6] {
             let (screen, name, icon) = SECTIONS[i];
-            if i == 6 {
-                list = list.child(div().my_3().mx_2().h(px(1.)).bg(gpui::rgb(0x2b4b57)));
+            if i == 3 {
+                list = list.child(
+                    div()
+                        .px_2()
+                        .pt_2()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(colors.quiet)
+                        .child(say("files-label", lang.sections()[3].to_uppercase())),
+                );
+                for (idx, (mode, title, glyph)) in [
+                    (None, lang.space_map(), "icons/drive.svg"),
+                    (
+                        Some(base::files::Search::Largest),
+                        lang.largest(),
+                        "icons/document.svg",
+                    ),
+                    (
+                        Some(base::files::Search::Duplicates),
+                        lang.copies(),
+                        "icons/files.svg",
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let active =
+                        self.screen == Screen::Files && mode == Some(self.files.read(cx).mode());
+                    list = list.child(
+                        div()
+                            .id(("file-link", idx))
+                            .role(Role::Button)
+                            .aria_label(title)
+                            .focusable()
+                            .tab_stop(true)
+                            .cursor_pointer()
+                            .flex()
+                            .gap_2()
+                            .items_center()
+                            .px_2()
+                            .h(px(37.))
+                            .rounded_md()
+                            .text_color(colors.quiet)
+                            .when(active, |row| {
+                                row.bg(colors.card)
+                                    .text_color(colors.text)
+                                    .shadow_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .child(svg().path(glyph).size(px(18.)).text_color(colors.quiet))
+                            .child(say(("file-destination", idx), title))
+                            .hover(move |style| style.bg(colors.selected))
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                if let Some(mode) = mode {
+                                    shell.navigate(Screen::Files, cx);
+                                    shell.files.update(cx, |v, cx| v.switch_mode(mode, cx));
+                                } else {
+                                    shell.navigate(Screen::Home, cx);
+                                    shell.home.update(cx, |home, cx| home.pick_map(cx));
+                                }
+                            })),
+                    );
+                }
+                continue;
             }
             let label = if i == 0 {
                 lang.overview()
@@ -280,12 +409,12 @@ impl Shell {
                     ))
                     .child(
                         div()
-                            .pt_5()
-                            .pb_2()
+                            .pt_1()
+                            .pb_1()
                             .px_2()
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(gpui::rgb(0x99b7c1))
+                            .text_color(colors.quiet)
                             .child(say("tools-label", lang.toolbox())),
                     );
             }
@@ -296,16 +425,10 @@ impl Shell {
             .h_full()
             .flex()
             .flex_col()
-            .gap_4()
-            .pt(px(58.))
+            .gap_2()
+            .pt(px(48.))
             .px_3()
-            .bg(gpui::linear_gradient(
-                145.,
-                gpui::linear_color_stop(gpui::rgb(0x163b45), 0.),
-                gpui::linear_color_stop(colors.sidebar, 1.),
-            ))
-            .border_r_1()
-            .border_color(colors.line)
+            .bg(colors.sidebar)
             .text_size(px(13.))
             .child(
                 div()
@@ -315,12 +438,54 @@ impl Shell {
                     .gap_2()
                     .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gpui::rgb(0xffffff))
+                    .text_color(colors.text)
                     .child(gpui::img("icons/brand.svg").size(px(36.)))
                     .child(say("product", base::PRODUCT.name)),
             )
             .child(list)
             .child(div().flex_1())
+            .when_some(self.capacity.filter(|_| tall), |view, (free, total)| {
+                let used = total.saturating_sub(free);
+                view.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .bg(colors.card)
+                        .rounded_xl()
+                        .border_1()
+                        .border_color(colors.line)
+                        .p_3()
+                        .text_size(px(12.))
+                        .child(say(
+                            "disk-usage",
+                            format!(
+                                "{}  ·  {} / {}",
+                                lang.disk(),
+                                lang.size(used),
+                                lang.size(total)
+                            ),
+                        ))
+                        .child(
+                            div().h(px(6.)).rounded_full().bg(colors.track).child(
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .w(gpui::relative(used as f32 / total as f32))
+                                    .bg(gpui::linear_gradient(
+                                        90.,
+                                        gpui::linear_color_stop(gpui::rgb(0x3954ff), 0.),
+                                        gpui::linear_color_stop(gpui::rgb(0xb766f3), 1.),
+                                    )),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .text_color(colors.quiet)
+                                .child(say("disk-free", lang.free(&lang.size(free)))),
+                        ),
+                )
+            })
             .child(div().pb_3().child(self.link(
                 colors,
                 Screen::Settings,
@@ -358,10 +523,15 @@ impl Render for Shell {
             self.cleaning
                 .update(cx, |cleaning, _| cleaning.standalone = standalone);
         }
+        if let Some(query) = &self.query
+            && !self.reviewing(cx)
+        {
+            return root.child(self.launcher(colors, query, cx));
+        }
         let root = if self.reviewing(cx) {
             root
         } else {
-            root.child(self.sidebar(colors, cx))
+            root.child(self.sidebar(colors, window.viewport_size().height >= px(730.), cx))
         };
         root.child(
             div()
@@ -370,9 +540,43 @@ impl Render for Shell {
                 .min_w_0()
                 .h_full()
                 .overflow_y_scroll()
-                .pt(px(28.))
-                .px(px(38.))
+                .pt(px(8.))
+                .px(px(if self.screen == Screen::Home {
+                    12.
+                } else {
+                    32.
+                }))
                 .pb(px(28.))
+                .when(!self.reviewing(cx), |v| {
+                    v.child(
+                        div().flex().justify_end().h(px(38.)).child(
+                            div()
+                                .id("search-all")
+                                .role(Role::Button)
+                                .aria_label(self.look.lang.search_all())
+                                .focusable()
+                                .tab_stop(true)
+                                .cursor_pointer()
+                                .text_color(colors.quiet)
+                                .text_size(px(13.))
+                                .px_3()
+                                .py_1()
+                                .child(say(
+                                    "search-shortcut",
+                                    format!(
+                                        "{}   {}",
+                                        if cfg!(target_os = "macos") {
+                                            "⌘ K"
+                                        } else {
+                                            "Ctrl K"
+                                        },
+                                        self.look.lang.search_all()
+                                    ),
+                                ))
+                                .on_click(cx.listener(|s, _, w, cx| s.open_search(w, cx))),
+                        ),
+                    )
+                })
                 .child(match self.screen {
                     Screen::Home | Screen::Stats => self.home.clone().into_any_element(),
                     Screen::Applications => self.applications.clone().into_any_element(),

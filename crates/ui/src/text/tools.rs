@@ -8,6 +8,53 @@ macro_rules! copy {
 }
 impl Lang {
     copy! {
+        filter_big:"≥ 1 GB","≥ 1 Go";
+        filter_age:"Over 180 days","Plus de 180 jours";
+        search_busy:"Finish the current selection before searching again.","Terminez la sélection avant une nouvelle recherche.";
+        map_empty:"This folder is empty.","Ce dossier est vide.";
+        no_search_match:"No results for this search.","Aucun résultat pour cette recherche.";
+    }
+    #[cfg(target_os = "macos")]
+    copy! {
+        status_on:"Enabled","Activé";
+        status_off:"Disabled","Désactivé";
+        firewall_name:"Firewall","Pare-feu";
+        protection_note:"XProtect shows the installed version only.","Seule la version installée de XProtect est indiquée.";
+        refresh_checks:"Check again","Vérifier à nouveau";
+    }
+    copy! {
+        scan_now:"Scan storage","Analyser le stockage";
+        active_cpu:"Processor usage","Utilisation du processeur";
+        open_folder_map:"Explore","Explorer";
+        disk_overview:"Disk usage","Espace disque";
+        map_cancel:"Cancel","Annuler";
+        space_map:"Space map","Carte du disque";
+        used_space:"Used","Utilisé";
+        free_space:"Free","Libre";
+        map_hint:"Choose a folder to explore its contents.","Choisissez un dossier à explorer.";
+        loose_space:"Files here","Fichiers ici";
+        storage_review:"Ready to review","À examiner";
+        scan_label:"LAST STORAGE SCAN","DERNIÈRE ANALYSE";
+        scan_safe:"Review the files before moving anything to the Trash.","Vérifiez les fichiers avant tout envoi à la corbeille.";
+        scan_idle:"Find caches, logs and other items you can review.","Repérez les caches, journaux et autres éléments à vérifier.";
+        tile_storage_hint:"Caches and temporary files","Caches et fichiers temporaires";
+        apps_hint:"Installed applications","Applications installées";
+        check_hint:"System protection status","État des protections système";
+        view_check:"View checks","Voir les contrôles";
+        search_all:"Search Arkwren","Rechercher dans Arkwren";
+        find_apps:"Find applications","Chercher des applications";
+        find_signed:"Find by signing identity","Chercher par signataire";
+        find_large:"Search in a folder","Chercher dans un dossier";
+        find_dups:"Find duplicate groups","Chercher des groupes de doublons";
+        search_tip:"Name or filters · ext:mov  folder:work  min:1gb  older:30d","Nom ou filtres · ext:mov  folder:travail  min:1gb  older:30d";
+        filter_error:"Check the filter names, sizes and dates.","Vérifiez les filtres, les tailles et les dates.";
+        filter_images:"Images","Images";
+        filter_video:"Videos","Vidéos";
+        filter_archives:"Archives","Archives";
+        clear_filter:"Clear filters","Effacer les filtres";
+        keep_one:"Keep this copy","Garder cette copie";
+        group_note:"Matching groups include every copy available for review.","Chaque groupe trouvé affiche toutes les copies à examiner.";
+        map_partial:"Some items could not be measured.","Certains éléments n’ont pas pu être mesurés.";
         folder:"Choose folder","Choisir un dossier";
         largest:"Largest files","Gros fichiers";
         copies:"Duplicates","Doublons";

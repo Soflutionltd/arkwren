@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 280" width="264" height="280">
+<defs>
+<radialGradient id="milk">
+<stop stop-color="#ffffff"/>
+<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="168" cy="76" rx="96" ry="76" fill="url(#milk)" opacity=".37"/>
+<ellipse cx="80" cy="222" rx="80" ry="58" fill="url(#milk)" opacity=".13"/>
+</svg>

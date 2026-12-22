@@ -539,12 +539,15 @@ impl Lang {
     /// A size with one decimal under 10, in decimal units as the Finder
     /// shows them.
     pub fn ram_size(self, bytes: u64) -> String {
-        self.scaled_size(bytes, 1024)
+        self.scaled_size(bytes, 1024, 10)
     }
     pub fn size(self, bytes: u64) -> String {
-        self.scaled_size(bytes, 1000)
+        self.scaled_size(bytes, 1000, 10)
     }
-    fn scaled_size(self, bytes: u64, base: u64) -> String {
+    pub fn overview_size(self, bytes: u64) -> String {
+        self.scaled_size(bytes, 1000, 100)
+    }
+    fn scaled_size(self, bytes: u64, base: u64, precision_until: u64) -> String {
         let units: [&str; 5] = match self {
             Self::En => ["B", "KB", "MB", "GB", "TB"],
             Self::Fr => ["o", "Ko", "Mo", "Go", "To"],
@@ -561,7 +564,7 @@ impl Lang {
             Self::En => '.',
             Self::Fr => ',',
         };
-        if unit > 0 && scaled < 10 {
+        if unit > 0 && scaled < precision_until {
             format!("{scaled}{decimal}{} {}", remainder * 10 / base, units[unit])
         } else {
             format!("{scaled} {}", units[unit])
@@ -575,6 +578,8 @@ mod tests {
 
     #[test]
     fn sizes_and_ages_read_like_the_system_shows_them() {
+        assert_eq!(Lang::En.overview_size(12_400_000_000), "12.4 GB");
+        assert_eq!(Lang::Fr.overview_size(12_400_000_000), "12,4 Go");
         assert_eq!(Lang::En.size(999), "999 B");
         assert_eq!(Lang::Fr.size(1_500), "1,5 Ko");
         assert_eq!(Lang::En.size(59_000_000_000), "59 GB");

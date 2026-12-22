@@ -7,6 +7,25 @@ use gpui::{AssetSource, Result, SharedString};
 pub struct Icons;
 
 const ICONS: &[(&str, &[u8])] = &[
+    ("icons/aura.svg", include_bytes!("../assets/icons/aura.svg")),
+    (
+        "icons/bloom.svg",
+        include_bytes!("../assets/icons/bloom.svg"),
+    ),
+    ("icons/tide.svg", include_bytes!("../assets/icons/tide.svg")),
+    (
+        "icons/pearl.svg",
+        include_bytes!("../assets/icons/pearl.svg"),
+    ),
+    (
+        "icons/flare.svg",
+        include_bytes!("../assets/icons/flare.svg"),
+    ),
+    ("icons/dust.svg", include_bytes!("../assets/icons/dust.svg")),
+    (
+        "icons/ambient.svg",
+        include_bytes!("../assets/icons/ambient.svg"),
+    ),
     ("icons/cpu.svg", include_bytes!("../assets/icons/cpu.svg")),
     ("icons/ram.svg", include_bytes!("../assets/icons/ram.svg")),
     (

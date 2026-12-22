@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="206 176 575 365" width="575" height="365">
+<defs>
+<radialGradient id="rose">
+<stop stop-color="#ff859d"/>
+<stop offset="100%" stop-color="#ff859d" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="lilac">
+<stop stop-color="#a293f9"/>
+<stop offset="100%" stop-color="#a293f9" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="ocean">
+<stop stop-color="#779dff"/>
+<stop offset="100%" stop-color="#779dff" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="peach">
+<stop stop-color="#ffbf88"/>
+<stop offset="100%" stop-color="#ffbf88" stop-opacity="0"/>
+</radialGradient>
+<clipPath id="round"><rect x="206" y="100" width="575" height="441" rx="31"/></clipPath>
+</defs>
+<g clip-path="url(#round)">
+<ellipse cx="721" cy="470" rx="281" ry="219" fill="url(#rose)" opacity="0.6"/>
+<ellipse cx="534" cy="472" rx="178" ry="142" fill="url(#lilac)" opacity="0.43"/>
+<ellipse cx="244" cy="419" rx="189" ry="142" fill="url(#peach)" opacity="0.35"/>
+<ellipse cx="729" cy="360" rx="87" ry="107" fill="url(#peach)" opacity="0.53"/>
+<ellipse cx="433" cy="430" rx="168" ry="126" fill="url(#rose)" opacity="0.3"/>
+<ellipse cx="343" cy="484" rx="173" ry="104" fill="url(#ocean)" opacity="0.27"/>
+</g>
+</svg>

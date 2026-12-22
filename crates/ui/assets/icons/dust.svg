@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 80" width="232" height="80">
+<defs>
+<radialGradient id="milk">
+<stop stop-color="#ffffff"/>
+<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<circle cx="12" cy="38" r="11" fill="url(#milk)" opacity=".83"/>
+<circle cx="12" cy="38" r="3" fill="white" opacity=".7"/>
+<circle cx="35" cy="33.574795567051474" r="14" fill="url(#milk)" opacity=".83"/>
+<circle cx="35" cy="33.574795567051474" r="3" fill="white" opacity=".7"/>
+<circle cx="58" cy="45.93667863849153" r="17" fill="url(#milk)" opacity=".83"/>
+<circle cx="58" cy="45.93667863849153" r="3" fill="white" opacity=".7"/>
+<circle cx="81" cy="28.190637699335085" r="11" fill="url(#milk)" opacity=".83"/>
+<circle cx="81" cy="28.190637699335085" r="3" fill="white" opacity=".7"/>
+<circle cx="104" cy="47.65657776549277" r="14" fill="url(#milk)" opacity=".83"/>
+<circle cx="104" cy="47.65657776549277" r="3" fill="white" opacity=".7"/>
+<circle cx="127" cy="30.49012753228324" r="17" fill="url(#milk)" opacity=".83"/>
+<circle cx="127" cy="30.49012753228324" r="3" fill="white" opacity=".7"/>
+<circle cx="150" cy="41.8125049165494" r="11" fill="url(#milk)" opacity=".83"/>
+<circle cx="150" cy="41.8125049165494" r="3" fill="white" opacity=".7"/>
+<circle cx="173" cy="38.67208072525475" r="14" fill="url(#milk)" opacity=".83"/>
+<circle cx="173" cy="38.67208072525475" r="3" fill="white" opacity=".7"/>
+<circle cx="196" cy="32.98210698979426" r="17" fill="url(#milk)" opacity=".83"/>
+<circle cx="196" cy="32.98210698979426" r="3" fill="white" opacity=".7"/>
+<circle cx="219" cy="46.3275948530778" r="11" fill="url(#milk)" opacity=".83"/>
+<circle cx="219" cy="46.3275948530778" r="3" fill="white" opacity=".7"/>
+</svg>

@@ -124,6 +124,11 @@ impl Cleaning {
             .collect()
     }
 
+    pub(crate) fn start_review(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.step, Step::Empty) && !self.pending() {
+            self.analyse(cx);
+        }
+    }
     fn analyse(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.session.clone() else {
             return;

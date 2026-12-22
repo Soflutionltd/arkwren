@@ -41,18 +41,18 @@ pub fn palette(dark: bool) -> Palette {
         }
     } else {
         Palette {
-            window: rgb(0xfbfcfc),
-            sidebar: rgb(0x102c38),
-            card: rgb(0xf5f9fa),
+            window: rgb(0xf2f2fa),
+            sidebar: rgb(0xf5f4fa),
+            card: rgb(0xffffff),
             line: rgb(0xdfe9ec),
             track: rgb(0xe0ebee),
-            text: rgb(0x102f3c),
-            quiet: rgb(0x516774),
+            text: rgb(0x15192a),
+            quiet: rgb(0x485267),
             faint: rgb(0x637b84),
-            accent: rgb(0x007e72),
+            accent: rgb(0x394ad8),
             on_accent: rgb(0xffffff),
-            selected: rgb(0xe1f4ef),
-            good: rgb(0x007e72),
+            selected: rgb(0xe4e7fc),
+            good: rgb(0x394ad8),
             warn: rgb(0xb45309),
             bad: rgb(0xb91c1c),
         }

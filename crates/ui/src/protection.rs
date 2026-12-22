@@ -51,6 +51,10 @@ enum Confirmation {
 }
 
 pub struct Security {
+    #[cfg(target_os = "macos")]
+    pub(crate) system: Option<base::protection::Protection>,
+    #[cfg(target_os = "macos")]
+    checking: bool,
     pub(crate) storage: gpui::Entity<crate::cleaning::Cleaning>,
     has_storage: bool,
     scope_label: &'static str,
@@ -116,6 +120,10 @@ impl Security {
     ) -> Self {
         Self {
             look,
+            #[cfg(target_os = "macos")]
+            system: None,
+            #[cfg(target_os = "macos")]
+            checking: false,
             storage: cx.new(|_| crate::cleaning::Cleaning::new(look, session)),
             has_storage: false,
             scope_label: look.lang.quick_report(),
@@ -213,6 +221,28 @@ impl Security {
                 self.work(cx, |s| s.startup(), |view, rows, _| view.startup = rows);
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn check_system(&mut self, cx: &mut Context<Self>) {
+        if self.checking || self.session.is_err() {
+            return;
+        }
+        self.checking = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let info = cx
+                .background_executor()
+                .spawn(async { base::protection::inspect() })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                view.checking = false;
+                view.system = Some(info.clone());
+                cx.emit(SystemChecked(info));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn prepare(&mut self, cx: &mut Context<Self>) {
@@ -1080,6 +1110,11 @@ impl Drop for Security {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) struct SystemChecked(pub base::protection::Protection);
+#[cfg(target_os = "macos")]
+impl gpui::EventEmitter<SystemChecked> for Security {}
+
 impl Render for Security {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.look.colors(window);
@@ -1127,6 +1162,71 @@ impl Render for Security {
         }
         if self.busy {
             return screen.child(self.progress(colors, cx));
+        }
+        #[cfg(target_os = "macos")]
+        if self.tab == Tab::Scan && self.scan.is_none() && self.overall.is_none() {
+            use base::protection::State;
+            let mut row = div().flex().flex_wrap().gap_3().items_center();
+            if let Some(system) = &self.system {
+                for (i, (name, state)) in [
+                    ("Gatekeeper", system.gatekeeper),
+                    (lang.firewall_name(), system.firewall),
+                    ("SIP", system.sip),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let (status, color) = match state {
+                        State::Enabled => (lang.status_on(), colors.good),
+                        State::Disabled => (lang.status_off(), colors.warn),
+                        State::Unknown => (lang.app_unknown(), colors.quiet),
+                    };
+                    row = row.child(
+                        div()
+                            .text_color(color)
+                            .child(say(("system-state", i), format!("{name} · {status}"))),
+                    );
+                }
+                row = row.child(say(
+                    "xprotect",
+                    format!(
+                        "XProtect · {}",
+                        system
+                            .xprotect_version
+                            .as_deref()
+                            .unwrap_or(lang.app_unknown())
+                    ),
+                ));
+            }
+            if self.checking {
+                row = row.child(say("checking-system", lang.measuring()));
+            } else {
+                row = row.child(
+                    crate::home::statistics::action(
+                        colors,
+                        "system-refresh",
+                        lang.refresh_checks(),
+                        false,
+                    )
+                    .on_click(cx.listener(|v, _, _, cx| v.check_system(cx))),
+                );
+            }
+            screen = screen.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .p_3()
+                    .gap_1()
+                    .bg(colors.card)
+                    .rounded_xl()
+                    .child(row)
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(colors.quiet)
+                            .child(say("protection-info", lang.protection_note())),
+                    ),
+            );
         }
         if self.tab == Tab::Scan && self.scan.is_none() {
             screen = screen.child(

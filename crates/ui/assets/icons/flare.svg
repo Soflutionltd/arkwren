@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 80" width="232" height="80">
+<defs>
+<radialGradient id="lime">
+<stop stop-color="#d4ff79"/>
+<stop offset="100%" stop-color="#d4ff79" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="116" cy="40" rx="126" ry="40" fill="url(#lime)" opacity=".89"/>
+</svg>

@@ -2,10 +2,13 @@
 //! memory, disk, network, sensors, busiest programs), the analysis button
 //! and the last analysis. Every figure comes from `base`.
 
+mod overview;
 #[cfg(target_os = "macos")]
 mod panel;
 pub(crate) mod statistics;
 use std::time::{Duration, SystemTime};
+pub(crate) struct Capacity(pub (u64, u64));
+impl gpui::EventEmitter<Capacity> for Home {}
 pub(crate) struct ShowStats;
 impl gpui::EventEmitter<ShowStats> for Home {}
 pub(crate) struct Quick(pub security::review::CloudOptions);
@@ -37,6 +40,14 @@ enum Analysis {
 }
 
 pub struct Home {
+    started: std::time::Instant,
+    frame_pending: bool,
+    phase: f32,
+    space: overview::Space,
+    map_page: usize,
+    apps: Option<usize>,
+    #[cfg(target_os = "macos")]
+    pub(crate) checks: Option<base::protection::Protection>,
     cloud: security::review::CloudOptions,
     pub(crate) details: bool,
     metric: usize,
@@ -67,6 +78,7 @@ fn remember(history: &mut Vec<f32>, value: f32) {
 impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.look.colors(window);
+        self.animate(window, cx);
         self.content(colors, cx)
     }
 }
@@ -101,6 +113,12 @@ impl Home {
                     .await;
                 monitor = returned;
                 let shown = this.update(cx, |home, cx| {
+                    let disk = reading.as_ref().ok().and_then(Reading::disk);
+                    if let Some((free, total)) = disk
+                        && total > 0
+                    {
+                        cx.emit(Capacity((free, total)));
+                    }
                     home.take(reading);
                     cx.notify();
                 });
@@ -119,6 +137,14 @@ impl Home {
         })
         .detach();
         Self {
+            started: std::time::Instant::now(),
+            frame_pending: false,
+            phase: 0.,
+            space: Default::default(),
+            map_page: 0,
+            apps: None,
+            #[cfg(target_os = "macos")]
+            checks: None,
             look,
             places: session
                 .as_ref()
@@ -230,6 +256,24 @@ impl Home {
         .detach();
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn count_apps(&self, cx: &mut Context<Self>) {
+        if let Some((env, _)) = &self.places {
+            let env = env.clone();
+            cx.spawn(async move |this, cx| {
+                let count = cx
+                    .background_executor()
+                    .spawn(async move { base::installed_apps(&env).len() })
+                    .await;
+                let _ = this.update(cx, |home, cx| {
+                    home.apps = Some(count);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
     fn content(&self, colors: Palette, cx: &mut Context<Self>) -> Div {
         let lang = self.look.lang;
         let column = div().flex().flex_col().gap_4();
@@ -257,7 +301,7 @@ impl Home {
         }
         column
             .gap_6()
-            .child(self.heading(lang.overview(), colors, reading, false))
+            .child(self.dashboard(colors, reading, cx))
             .child(self.hero(lang, colors, cx))
             .when(cfg!(target_os = "macos"), |v| {
                 v.child(self.cloud_options(lang, colors, cx))
