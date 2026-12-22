@@ -247,9 +247,10 @@ impl Lang {
 
     pub fn category(self, category: &str) -> String {
         match category {
+            "personal" => self.personal_files(),
             "large-file" => self.pick(
-                "Large files · 100 MiB or more",
-                "Gros fichiers · 100 Mio ou plus",
+                "Large files · 50 MB or more",
+                "Gros fichiers · 50 Mo ou plus",
             ),
             "app" => self.pick("Applications", "Applications"),
             "browser" => self.pick("Browsers", "Navigateurs"),

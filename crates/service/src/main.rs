@@ -1,5 +1,5 @@
 //! `arkwren-service serve`: listens on the local socket and answers the app.
-//! `arkwren-service scan`: the scheduled scan. It counts what the rules
+//! `arkwren-service scan`: the scheduled scan. It counts what the inventory can
 //! find for the person running it, saves that report, and changes nothing.
 
 use std::io::Write;
@@ -106,9 +106,8 @@ fn scan_counts<'a>(verdicts: impl Iterator<Item = &'a security::Verdict>) -> (u6
 }
 
 fn run_scan(setup: &Setup, stop: &AtomicBool) -> Result<(), String> {
-    let mut report = base::build_report(&setup.env, &setup.places, SystemTime::now(), &|| {
-        stop.load(Ordering::Acquire)
-    })?;
+    let mut withheld = Vec::new();
+    let mut counts = (0, None);
     if let Some((_, engine)) = security::desktop_pack(&setup.places.rule_packs)? {
         let home = std::path::Path::new(&setup.home);
         let mut files = files_under(&home.join("Downloads"), stop);
@@ -120,8 +119,30 @@ fn run_scan(setup: &Setup, stop: &AtomicBool) -> Result<(), String> {
         if stop.load(Ordering::Acquire) {
             return Ok(());
         }
-        (report.scanned, report.threats) = scan_counts(results.iter().map(|(_, v)| v));
+        counts = scan_counts(results.iter().map(|(_, v)| v));
+        withheld.extend(
+            results
+                .into_iter()
+                .filter_map(|(path, verdict)| match verdict {
+                    security::Verdict::NoMatch
+                    | security::Verdict::NotScanned(security::NotScanned::TooLarge) => None,
+                    _ => Some(path),
+                }),
+        );
     }
+    let paths = withheld
+        .iter()
+        .map(|path| path.as_path())
+        .collect::<Vec<_>>();
+    let plan = base::inventory_plan(
+        &setup.env,
+        &setup.places,
+        &paths,
+        SystemTime::now(),
+        &|| stop.load(Ordering::Acquire),
+    )?;
+    let mut report = base::ScheduledReport::from_plan(&plan);
+    (report.scanned, report.threats) = counts;
     if !stop.load(Ordering::Acquire)
         && !base::desktop::paused(&setup.places).map_err(|e| e.to_string())?
     {

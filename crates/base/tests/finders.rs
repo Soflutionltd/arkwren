@@ -510,3 +510,139 @@ fn a_broken_startup_item_is_suggested_and_goes_to_the_vault() {
         .count();
     assert!(in_vault > 0);
 }
+
+#[test]
+fn one_inventory_reserves_the_newest_copy_even_if_every_copy_is_an_installer() {
+    let home = Home::new();
+    let env = home.env();
+    let settings = base::places(host_os(), &env).expect("places");
+    let ext = match host_os() {
+        OsKind::Macos => "pkg",
+        OsKind::Linux => "deb",
+        OsKind::Windows => "msi",
+    };
+    let bytes = vec![42u8; 128_000];
+    let first = home.write(&format!("Downloads/first.{ext}"), &bytes);
+    home.write(&format!("Desktop/second.{ext}"), &bytes);
+    let newest = home.write(&format!("Downloads/newest.{ext}"), &bytes);
+    fs::File::options()
+        .write(true)
+        .open(&newest)
+        .expect("open")
+        .set_modified(SystemTime::now())
+        .expect("modified");
+    home.write(&format!("Desktop/small.{ext}"), b"small");
+    let now = SystemTime::now() + Duration::from_secs(91 * 86400);
+    home.write("Downloads/archive.zip", b"old");
+    let mut plan = base::inventory_plan(&env, &settings, &[], now, &|| false).expect("plan");
+    assert!(plan.conflicts_with(std::slice::from_ref(&newest)));
+    assert!(plan.conflicts_with(&[home.root.join("Desktop")]));
+    assert!(!plan.conflicts_with(&[home.root.join("Documents")]));
+    let candidates = plan.candidates();
+    assert_eq!(candidates.len(), 4, "{candidates:?}");
+    assert!(candidates.iter().all(|c| !c.suggested
+        && c.restorable
+        && c.disposal == Disposal::Trash
+        && c.path.as_deref() != newest.to_str()));
+    assert_eq!(
+        candidates.iter().filter(|c| c.rule == "duplicate").count(),
+        2
+    );
+    assert_eq!(
+        candidates.iter().filter(|c| c.rule == "installer").count(),
+        1
+    );
+    assert_eq!(
+        candidates
+            .iter()
+            .filter(|c| c.rule == "old-download")
+            .count(),
+        1
+    );
+    let report = base::build_report(&env, &settings, now, &|| false).expect("report");
+    assert_eq!(report, base::ScheduledReport::from_plan(&plan));
+    assert_eq!((report.items, report.bytes), (4, 256_008));
+    let selection = candidates
+        .iter()
+        .filter(|c| c.duplicate.is_some())
+        .map(|c| c.id.clone())
+        .collect::<Vec<_>>();
+    let token = plan.issue_token(&selection).expect("selection");
+    fs::write(&newest, vec![77u8; 128_000]).expect("replace keeper");
+    let local = places(&home);
+    let text = home.text();
+    let mut opts = options(&text, &local, false, &closed);
+    opts.now = now;
+    let receipt = execute(&mut plan, &token, &selection, &opts).expect("recheck");
+    assert!(
+        receipt.entries.iter().all(|e| e.result != "moved"),
+        "{receipt:?}"
+    );
+    assert!(first.is_file());
+}
+
+#[test]
+fn expanded_review_respects_protections_and_has_no_top_hundred_limit() {
+    let home = Home::new();
+    let env = home.env();
+    let settings = base::places(host_os(), &env).expect("places");
+    let large = |name: &str, size: u64| {
+        let path = home.write(name, b"x");
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .expect("open")
+            .set_len(size)
+            .expect("size");
+        path
+    };
+    for index in 0..101 {
+        large(&format!("Desktop/{index}.bin"), base::LARGE_BYTES + index);
+    }
+    large("Documents/media.bin", base::LARGE_BYTES + 101);
+    let flagged = large("Movies/blocked.mov", base::LARGE_BYTES + 102);
+    let excluded = large("Documents/kept.bin", base::LARGE_BYTES + 103);
+    large(
+        "Pictures/Family.photoslibrary/asset.raw",
+        base::LARGE_BYTES + 104,
+    );
+    large("Downloads/Test.app/resources.bin", base::LARGE_BYTES + 105);
+    large("Desktop/.hidden", base::LARGE_BYTES + 106);
+    let linked = large("Music/song.bin", base::LARGE_BYTES + 107);
+    fs::hard_link(&linked, home.root.join("Desktop/link.bin")).expect("link");
+    home.write("Documents/project/.git/config", b"repo");
+    large("Documents/project/docker.bin", base::LARGE_BYTES + 108);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&excluded, home.root.join("Desktop/symlink.bin")).expect("symlink");
+    fs::create_dir_all(settings.exclusions_file.parent().expect("folder")).expect("folder");
+    fs::write(&settings.exclusions_file, excluded.to_str().expect("text")).expect("exclusions");
+    let plan = base::inventory_plan(&env, &settings, &[&flagged], SystemTime::now(), &|| false)
+        .expect("inventory");
+    assert_eq!(plan.candidates().len(), 102);
+    assert_eq!(
+        base::ScheduledReport::from_plan(&plan).bytes,
+        102 * base::LARGE_BYTES + 101 * 102 / 2
+    );
+    assert!(
+        plan.candidates()
+            .iter()
+            .all(|c| c.rule == "large-file" && !c.suggested)
+    );
+    let report = base::analyse_and_report(&env, &settings, SystemTime::now()).expect("summary");
+    let review = base::cleaning_plan(&env, &settings, &AtomicBool::new(false)).expect("review");
+    assert_eq!(report.items, 103);
+    assert_eq!(
+        report.bytes,
+        base::ScheduledReport::from_plan(&review).bytes
+    );
+    assert!(base::analyse_until(&env, &settings, SystemTime::now(), &|| true).is_err());
+    assert_eq!(
+        base::load_scheduled_report(&settings)
+            .expect("read")
+            .expect("saved")
+            .bytes,
+        report.bytes
+    );
+    fs::write(&settings.exclusions_file, "../bad").expect("bad exclusions");
+    assert!(base::cleaning_plan(&env, &settings, &AtomicBool::new(false)).is_err());
+}

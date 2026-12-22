@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::EnvMap;
 use crate::internal_files;
 use crate::settings::Places;
-use crate::{EnvMap, bundled_rules, scan_rules_until};
 
 /// What a scheduled scan found. It never acts on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +39,7 @@ fn report_file(places: &Places) -> PathBuf {
     places.data_dir.join("scheduled-report.json")
 }
 
-/// Counts what the bundled rules find, saves that as the last analysis and
+/// Counts the unified inventory, saves that as the last analysis and
 /// removes nothing. The scheduled scan and the home screen both use it.
 pub fn analyse_and_report(
     env: &EnvMap,
@@ -53,7 +53,7 @@ pub fn analyse_until(
     env: &EnvMap,
     places: &Places,
     now: SystemTime,
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ScheduledReport, String> {
     let report = build_report(env, places, now, cancelled)?;
     save_scheduled_report(places, &report)?;
@@ -64,26 +64,32 @@ pub fn build_report(
     env: &EnvMap,
     places: &Places,
     now: SystemTime,
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ScheduledReport, String> {
-    let rules = bundled_rules()?;
-    let plan = scan_rules_until(&rules, env, &places.exclusions_file, now, cancelled)
-        .map_err(|error| format!("{error:?}"))?;
-    let report = ScheduledReport {
-        at: now,
-        items: u64::try_from(plan.candidates().len()).map_err(|error| error.to_string())?,
-        bytes: plan
-            .candidates()
-            .iter()
-            .map(|candidate| candidate.bytes)
-            .sum(),
-        threats: None,
-        scanned: 0,
-    };
-    if cancelled() {
-        return Err("analysis cancelled".into());
+    let plan = crate::inventory_plan(env, places, &[], now, cancelled)?;
+    Ok(ScheduledReport::from_plan(&plan))
+}
+
+impl ScheduledReport {
+    /// Count only items the review can actually offer.
+    pub fn from_plan(plan: &crate::Plan) -> Self {
+        let mut report = Self {
+            at: plan.created_at,
+            items: 0,
+            bytes: 0,
+            threats: None,
+            scanned: 0,
+        };
+        for item in plan.candidates() {
+            if item.disposal == crate::Disposal::Trash
+                && !(crate::needs_closed_apps(&item.category) && item.requires_closed.is_empty())
+            {
+                report.items += 1;
+                report.bytes = report.bytes.saturating_add(item.bytes);
+            }
+        }
+        report
     }
-    Ok(report)
 }
 
 pub fn save_scheduled_report(places: &Places, report: &ScheduledReport) -> Result<(), String> {

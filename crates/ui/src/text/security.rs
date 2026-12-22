@@ -63,7 +63,12 @@ impl Lang {
     storage_failure: "Storage analysis could not finish. Check folder access and try again.", "L’analyse du stockage n’a pas abouti. Vérifiez l’accès aux dossiers et réessayez.";
     cache_intro: "Caches and temporary files", "Caches et fichiers temporaires";
     cache_details: "Review files grouped by application and size.", "Consultez les fichiers classés par application et par taille.";
-    large_details: "Review files of 100 MiB or more on Desktop and in Downloads.", "Repérez les fichiers de 100 Mio ou plus sur le Bureau et dans Téléchargements.";
+    personal_files: "Personal files", "Fichiers personnels";
+    installers: "Installers", "Installateurs";
+    old_downloads: "Older downloads", "Anciens téléchargements";
+    copy_kept: "The most recently modified copy is kept.", "La copie modifiée le plus récemment est conservée.";
+    download_age: "Unchanged for at least 90 days.", "Sans modification depuis au moins 90 jours.";
+    large_details: "Review files from 50 MB, duplicates from 100 KB, installers and older downloads. None are preselected.", "Examinez les fichiers dès 50 Mo, les doublons dès 100 ko, les installateurs et les anciens téléchargements. Aucun n’est présélectionné.";
     providers: "Include in this scan", "Inclure dans cette analyse";
     icloud_drive: "iCloud Drive", "iCloud Drive";
     cloud_drives: "Google Drive and other providers", "Google Drive et autres services";
@@ -93,7 +98,7 @@ impl Lang {
 
 
     large_count: "Large files", "Gros fichiers";
-    storage_hint: "Review cache files and large files from Downloads and Desktop.", "Examinez les caches et les gros fichiers du Bureau et des Téléchargements.";
+    storage_hint: "Review caches and personal files before moving anything to the Trash.", "Examinez les caches et les fichiers personnels avant tout envoi à la corbeille.";
     protection_label: "Antivirus", "Antivirus";
     close_alert: "Close", "Fermer";
     use_dark: "Use dark appearance", "Passer en mode sombre";

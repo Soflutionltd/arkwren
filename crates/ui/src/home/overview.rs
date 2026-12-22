@@ -522,10 +522,12 @@ impl Home {
             .child(amount_view)
             .child(div().text_size(px(15.)).child(say(
                 "storage-note",
-                if last.is_some() {
-                    l.scan_safe()
+                if let Analysis::Failed(reason) = &self.analysis {
+                    reason.clone()
+                } else if last.is_some() {
+                    l.scan_safe().to_owned()
                 } else {
-                    l.scan_idle()
+                    l.scan_idle().to_owned()
                 },
             )))
             .when_some(last, |v, report| {

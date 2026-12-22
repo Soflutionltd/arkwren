@@ -33,6 +33,9 @@ pub fn say(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Text {
     Text::new(id.into(), text.into())
 }
 
+pub(crate) struct Analyse;
+impl gpui::EventEmitter<Analyse> for Home {}
+
 enum Analysis {
     Idle,
     Running,
@@ -65,7 +68,6 @@ pub struct Home {
     received_history: Vec<f32>,
     last: Option<ScheduledReport>,
     analysis: Analysis,
-    pub(crate) stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 fn remember(history: &mut Vec<f32>, value: f32) {
@@ -91,7 +93,7 @@ impl Home {
             .and_then(|session| model::last_analysis(&session.places))
         {
             Ok(last) => (last, Analysis::Idle),
-            Err(error) => (None, Analysis::Failed(error)),
+            Err(error) => (None, Analysis::Failed(look.lang.failed(&error))),
         };
         cx.spawn(async move |this, cx| {
             let mut monitor = cx
@@ -164,7 +166,6 @@ impl Home {
             received_history: Vec::new(),
             last,
             analysis,
-            stop: None,
         }
     }
 
@@ -217,43 +218,27 @@ impl Home {
     }
 
     fn analyse(&mut self, cx: &mut Context<Self>) {
-        let Some((env, places)) = self.places.clone() else {
-            return;
+        cx.emit(Analyse);
+    }
+
+    pub(crate) fn update_analysis(
+        &mut self,
+        status: &crate::cleaning::AnalysisUpdate,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::cleaning::AnalysisUpdate;
+        self.analysis = match status {
+            AnalysisUpdate::Running => Analysis::Running,
+            AnalysisUpdate::Finished(report) => {
+                self.last = Some(*report);
+                Analysis::Idle
+            }
+            AnalysisUpdate::Cancelled => Analysis::Idle,
+            AnalysisUpdate::Failed => {
+                Analysis::Failed(self.look.lang.storage_failure().to_string())
+            }
         };
-        if matches!(self.analysis, Analysis::Running) {
-            return;
-        }
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.stop = Some(stop.clone());
-        self.analysis = Analysis::Running;
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            let outcome = cx
-                .background_executor()
-                .spawn(async move { model::analyse(&env, &places, &stop) })
-                .await;
-            // The window may be gone by the time the analysis ends.
-            let _ = this.update(cx, |home, cx| {
-                if home
-                    .stop
-                    .take()
-                    .is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire))
-                {
-                    home.analysis = Analysis::Idle;
-                    cx.notify();
-                    return;
-                }
-                match outcome {
-                    Ok(report) => {
-                        home.last = Some(report);
-                        home.analysis = Analysis::Idle;
-                    }
-                    Err(error) => home.analysis = Analysis::Failed(error),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     #[cfg(target_os = "macos")]
@@ -423,7 +408,7 @@ impl Home {
             button = button.bg(colors.selected).text_color(colors.quiet);
         }
         let (line, when): (SharedString, Option<String>) = match (&self.analysis, &self.last) {
-            (Analysis::Failed(reason), _) => (lang.failed(reason).into(), None),
+            (Analysis::Failed(reason), _) => (reason.clone().into(), None),
             (_, None) => (lang.analyse_hint().into(), None),
             (_, Some(report)) => {
                 let age = SystemTime::now()

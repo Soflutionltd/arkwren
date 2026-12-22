@@ -256,6 +256,14 @@ impl Plan {
         &self.candidates
     }
 
+    /// Plan::new sorts the immutable candidate IDs once, before signing.
+    pub(crate) fn by_id(&self, id: &str) -> Option<&Candidate> {
+        let index = self
+            .candidates
+            .partition_point(|item| item.id.as_str() < id);
+        self.candidates.get(index).filter(|item| item.id == id)
+    }
+
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }
@@ -354,19 +362,19 @@ fn normalize_selection(plan: &Plan, selection: &[String]) -> Result<Vec<String>,
         return Err(TokenError::DuplicateCandidate);
     }
     for id in &ids {
-        if !plan.candidates.iter().any(|candidate| candidate.id == *id) {
+        if plan.by_id(id).is_none() {
             return Err(TokenError::UnknownCandidate);
         }
     }
     let chosen_paths: std::collections::HashSet<&str> = plan
         .candidates
         .iter()
-        .filter(|candidate| ids.contains(&candidate.id))
+        .filter(|candidate| ids.binary_search(&candidate.id).is_ok())
         .filter_map(|candidate| candidate.path.as_deref())
         .collect();
     for candidate in &plan.candidates {
         if let Some(guard) = &candidate.duplicate
-            && ids.contains(&candidate.id)
+            && ids.binary_search(&candidate.id).is_ok()
             && guard
                 .copies
                 .iter()

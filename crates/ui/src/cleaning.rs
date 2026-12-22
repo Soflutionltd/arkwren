@@ -12,6 +12,14 @@ use crate::model::{self, CleanOutcome, CleanRow, CleanSession, Session};
 use crate::text::Lang;
 use crate::theme::{Look, Palette};
 
+pub(crate) enum AnalysisUpdate {
+    Running,
+    Finished(base::ScheduledReport),
+    Cancelled,
+    Failed,
+}
+impl gpui::EventEmitter<AnalysisUpdate> for Cleaning {}
+
 enum Step {
     /// No analysis yet.
     Empty,
@@ -22,6 +30,8 @@ enum Step {
 }
 
 pub struct Cleaning {
+    pub(super) withheld: Vec<std::path::PathBuf>,
+    pub(super) checking: bool,
     overrides: std::collections::BTreeSet<String>,
     pub(crate) embedded: bool,
     pub(crate) standalone: bool,
@@ -46,6 +56,8 @@ impl Cleaning {
     pub fn new(look: Look, session: &Result<Session, String>) -> Self {
         Self {
             look,
+            withheld: Vec::new(),
+            checking: false,
             overrides: Default::default(),
             embedded: false,
             standalone: false,
@@ -88,25 +100,59 @@ impl Cleaning {
         self.rows.clear();
         self.step = Step::Empty;
     }
-    pub(super) fn load_report(
+    pub(super) fn begin_report(&mut self, cx: &mut Context<Self>) {
+        self.reset_report();
+        self.step = Step::Busy;
+        cx.emit(AnalysisUpdate::Running);
+        cx.notify();
+    }
+    pub(super) fn abort_report(&mut self, cx: &mut Context<Self>) {
+        self.reset_report();
+        cx.emit(AnalysisUpdate::Cancelled);
+        cx.notify();
+    }
+    pub(super) fn record_findings(
         &mut self,
-        report: Result<(base::Plan, Vec<CleanRow>), String>,
+        withheld: Vec<std::path::PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        self.embedded = true;
-        self.reset_report();
+        self.withheld = withheld;
+        if self
+            .plan
+            .as_ref()
+            .is_some_and(|plan| plan.conflicts_with(&self.withheld))
+        {
+            self.reset_report();
+            self.analyse(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn load_report(
+        &mut self,
+        report: Result<model::Review, String>,
+        cx: &mut Context<Self>,
+    ) {
         match report {
-            Ok((plan, rows)) => {
+            Ok(model::Review {
+                plan,
+                rows,
+                summary,
+            }) => {
+                cx.emit(AnalysisUpdate::Finished(summary));
                 self.rows = rows;
                 self.plan = Some(plan);
                 self.step = Step::Listed;
             }
-            Err(_) => self.step = Step::StorageError,
+            Err(_) => {
+                cx.emit(AnalysisUpdate::Failed);
+                self.step = Step::StorageError;
+            }
         }
         cx.notify();
     }
     pub(crate) fn busy(&self) -> bool {
-        matches!(self.step, Step::Busy)
+        self.checking || matches!(self.step, Step::Busy)
     }
     pub(crate) fn pending(&self) -> bool {
         self.busy() || self.previewed.is_some() || (self.edited && !self.selection().is_empty())
@@ -125,37 +171,40 @@ impl Cleaning {
     }
 
     pub(crate) fn start_review(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.step, Step::Empty) && !self.pending() {
+        if !self.pending()
+            && self
+                .plan
+                .as_ref()
+                .is_none_or(|plan| plan.expires_at <= std::time::SystemTime::now())
+        {
             self.analyse(cx);
         }
     }
-    fn analyse(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn analyse(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.session.clone() else {
             return;
         };
-        if matches!(self.step, Step::Busy) {
+        if self.busy() {
             return;
         }
         self.embedded = false;
-        self.expanded = false;
-        self.filter = None;
-        self.overrides.clear();
-        self.page = 0;
-        self.outcome = None;
-        self.step = Step::Busy;
+        self.begin_report(cx);
+        let withheld = self.withheld.clone();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.stop = Some(stop.clone());
-        self.plan = None;
-        self.rows.clear();
-        self.edited = false;
-        self.previewed = None;
-        cx.notify();
         let language = self.look.lang.code();
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
                 .spawn(async move {
-                    model::cleaning_scan(&session.env, &session.places, language, &stop)
+                    model::cleaning_scan(
+                        &session.env,
+                        &session.places,
+                        language,
+                        &withheld,
+                        None,
+                        &|| stop.load(std::sync::atomic::Ordering::Acquire),
+                    )
                 })
                 .await;
             // The window may be gone by the time the analysis ends.
@@ -165,20 +214,11 @@ impl Cleaning {
                     .take()
                     .is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire))
                 {
-                    cleaning.step = Step::Empty;
-                    cx.notify();
+                    cleaning.abort_report(cx);
                     return;
                 }
-                match found {
-                    Ok((plan, rows)) => {
-                        cleaning.plan = Some(plan);
-                        cleaning.rows = rows;
-                        cleaning.expanded = true;
-                        cleaning.step = Step::Listed;
-                    }
-                    Err(_) => cleaning.step = Step::StorageError,
-                }
-                cx.notify();
+                cleaning.expanded = true;
+                cleaning.load_report(found, cx);
             });
         })
         .detach();
@@ -200,6 +240,9 @@ impl Cleaning {
     /// Previews the selection, or moves to the trash the selection the last
     /// preview showed.
     fn run(&mut self, simulate: bool, cx: &mut Context<Self>) {
+        if self.busy() {
+            return;
+        }
         let (Some(session), Some(mut plan)) = (self.session.clone(), self.plan.take()) else {
             return;
         };
@@ -243,12 +286,14 @@ impl Cleaning {
                     }
                 }
                 cx.notify();
-                !simulate && !cleaning.embedded && matches!(cleaning.step, Step::Listed)
+                !simulate && matches!(cleaning.step, Step::Listed)
             });
             if matches!(done, Ok(true)) {
                 let _ = this.update(cx, |cleaning, cx| {
                     let kept = cleaning.outcome.take();
+                    let embedded = cleaning.embedded;
                     cleaning.analyse(cx);
+                    cleaning.embedded = embedded;
                     cleaning.outcome = kept;
                 });
             }
@@ -508,7 +553,7 @@ impl Cleaning {
                     let total: u64 = self
                         .rows
                         .iter()
-                        .filter(|other| other.category == group)
+                        .filter(|other| other.category == group && !other.blocked)
                         .map(|other| other.bytes)
                         .sum();
                     list = list.child(
@@ -612,9 +657,9 @@ impl Cleaning {
                                 div()
                                     .text_size(px(11.))
                                     .text_color(colors.quiet)
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
+                                    .when(row.category != "personal", |line| {
+                                        line.overflow_hidden().whitespace_nowrap().text_ellipsis()
+                                    })
                                     .child(say(("row-detail", index), detail)),
                             ),
                     )
@@ -668,7 +713,7 @@ impl Render for Cleaning {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.look.colors(window);
         let lang = self.look.lang;
-        let busy = matches!(self.step, Step::Busy);
+        let busy = self.busy();
         let ready = self.session.is_some() && !self.pending();
         let mut analyse = Self::button(
             colors,
@@ -729,7 +774,7 @@ impl Render for Cleaning {
                 ),
                 (
                     1,
-                    lang.large_count(),
+                    lang.personal_files(),
                     lang.large_details(),
                     "icons/files.svg",
                 ),
@@ -899,13 +944,13 @@ impl Render for Cleaning {
                     "clean-preview",
                     lang.preview(),
                     !previewed,
-                    !selection.is_empty(),
+                    !busy && !selection.is_empty(),
                 );
-                if !selection.is_empty() {
+                if !busy && !selection.is_empty() {
                     preview =
                         preview.on_click(cx.listener(|cleaning, _, _, cx| cleaning.run(true, cx)));
                 }
-                let can_clean = previewed && !selection.is_empty();
+                let can_clean = !busy && previewed && !selection.is_empty();
                 let mut clean = Self::button(colors, "clean-run", lang.to_trash(), true, can_clean);
                 if can_clean {
                     clean =

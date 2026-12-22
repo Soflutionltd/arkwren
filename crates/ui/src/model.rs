@@ -115,18 +115,6 @@ pub fn last_analysis(places: &Places) -> Result<Option<ScheduledReport>, String>
     base::load_scheduled_report(places)
 }
 
-/// Asks the engine for an analysis: it counts, saves the result as the
-/// last analysis, and removes nothing.
-pub fn analyse(
-    env: &EnvMap,
-    places: &Places,
-    stop: &std::sync::atomic::AtomicBool,
-) -> Result<ScheduledReport, String> {
-    base::analyse_until(env, places, SystemTime::now(), &|| {
-        stop.load(std::sync::atomic::Ordering::Acquire)
-    })
-}
-
 /// One line of the cleaning screen: everything one rule found.
 pub struct CleanRow {
     pub rule: String,
@@ -143,20 +131,47 @@ pub struct CleanRow {
     pub selected: bool,
 }
 
-/// What the bundled rules find, grouped by rule, largest first. A line
+pub struct Review {
+    pub plan: base::Plan,
+    pub rows: Vec<CleanRow>,
+    pub summary: ScheduledReport,
+}
+
+/// What the unified inventory finds, grouped by rule, largest first. A line
 /// starts selected only when the engine suggests every item of it.
 pub fn cleaning_scan(
     env: &EnvMap,
     places: &Places,
     language: &str,
-    stop: &std::sync::atomic::AtomicBool,
-) -> Result<(base::Plan, Vec<CleanRow>), String> {
-    let plan = base::cleaning_plan(env, places, stop)?;
-    grouped(plan, language)
+    withheld: &[std::path::PathBuf],
+    security: Option<&security::review::Scan>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Review, String> {
+    let paths = withheld
+        .iter()
+        .map(|path| path.as_path())
+        .collect::<Vec<_>>();
+    let plan = base::inventory_plan(env, places, &paths, SystemTime::now(), cancelled)?;
+    let (plan, rows) = grouped(plan, language)?;
+    if cancelled() {
+        return Err("analysis cancelled".into());
+    }
+    let mut summary = ScheduledReport::from_plan(&plan);
+    if let Some(scan) = security {
+        summary.scanned = scan.examined as u64;
+        summary.threats = (scan.examined > 0).then_some(scan.flagged.len() as u64);
+    }
+    base::save_scheduled_report(places, &summary)?;
+    Ok(Review {
+        plan,
+        rows,
+        summary,
+    })
 }
 
 pub fn grouped(plan: base::Plan, language: &str) -> Result<(base::Plan, Vec<CleanRow>), String> {
     let labels = base::rule_labels(language)?;
+    let lang = crate::text::Lang::choose(base::Language::Auto, Some(language));
     let mut rows: Vec<CleanRow> = Vec::new();
     for candidate in plan.candidates() {
         // Items a tool of the system removes by itself (a package manager's
@@ -171,15 +186,24 @@ pub fn grouped(plan: base::Plan, language: &str) -> Result<(base::Plan, Vec<Clea
                 let label = labels.get(&candidate.rule);
                 rows.push(CleanRow {
                     rule: candidate.rule.clone(),
-                    name: if candidate.rule == "large-file" {
-                        crate::text::Lang::choose(base::Language::Auto, Some(language))
-                            .large_count()
-                            .to_string()
-                    } else {
-                        label.map_or_else(|| candidate.rule.clone(), |label| label.name.clone())
+                    name: match candidate.rule.as_str() {
+                        "large-file" => lang.large_count().to_owned(),
+                        "duplicate" => lang.copies().to_owned(),
+                        "installer" => lang.installers().to_owned(),
+                        "old-download" => lang.old_downloads().to_owned(),
+                        _ => {
+                            label.map_or_else(|| candidate.rule.clone(), |label| label.name.clone())
+                        }
                     },
-                    description: label.map_or_else(String::new, |label| label.description.clone()),
-                    category: candidate.category.clone(),
+                    description: match candidate.rule.as_str() {
+                        "duplicate" => lang.copy_kept().to_owned(),
+                        "old-download" => lang.download_age().to_owned(),
+                        _ => label.map_or_else(String::new, |label| label.description.clone()),
+                    },
+                    category: match candidate.rule.as_str() {
+                        "duplicate" | "old-download" | "installer" => "personal".to_string(),
+                        _ => candidate.category.clone(),
+                    },
                     ids: Vec::new(),
                     bytes: 0,
                     requires_closed: candidate.requires_closed.clone(),
@@ -193,7 +217,8 @@ pub fn grouped(plan: base::Plan, language: &str) -> Result<(base::Plan, Vec<Clea
         let row = &mut rows[at];
         row.ids.push(candidate.id.clone());
         row.bytes += candidate.bytes;
-        row.selected &= candidate.rule != "large-file" && candidate.suggested && !row.blocked;
+        row.selected &=
+            candidate.grant != base::Grant::Chosen && candidate.suggested && !row.blocked;
     }
     rows.sort_by(|left, right| {
         right

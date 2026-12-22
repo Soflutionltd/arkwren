@@ -37,7 +37,7 @@ impl Lang {
         scan_label:"LAST STORAGE SCAN","DERNIÈRE ANALYSE";
         scan_safe:"Review the files before moving anything to the Trash.","Vérifiez les fichiers avant tout envoi à la corbeille.";
         scan_idle:"Find caches, logs and other items you can review.","Repérez les caches, journaux et autres éléments à vérifier.";
-        tile_storage_hint:"Caches and temporary files","Caches et fichiers temporaires";
+        tile_storage_hint:"Caches and personal files","Caches et fichiers personnels";
         apps_hint:"Installed applications","Applications installées";
         check_hint:"System protection status","État des protections système";
         view_check:"View checks","Voir les contrôles";

@@ -104,6 +104,8 @@ fn only_the_previewed_file_is_sealed_then_restored_without_overwriting() {
     let mut scan = fixture.scan();
     assert_eq!(scan.examined, 3);
     assert_eq!(scan.flagged.len(), 2);
+    assert!(scan.withheld_from_cleanup().contains(&path));
+    assert!(scan.withheld_from_cleanup().contains(&other));
     assert!(scan.skipped.is_empty());
     let row = scan.flagged.iter().find(|f| f.path == path).expect("found");
     assert_eq!(row.rules[0].rule, "Sample");
@@ -361,7 +363,9 @@ fn size_report_does_not_count_an_oversized_file_as_scanned_or_suggest_removal() 
             .all(|c| !c.suggested && c.disposal == Disposal::Trash)
     );
     assert!(!has_file(&plan(&[path.as_path()])));
+    assert!(!report.withheld_from_cleanup().contains(&path));
     fs::write(&path, b"replaced").expect("replace");
+    assert!(report.withheld_from_cleanup().contains(&path));
     assert!(!has_file(&plan(&[])));
 }
 
@@ -487,4 +491,33 @@ fn excluded_links_do_not_inflate_coverage() {
             .iter()
             .all(|(_, why)| *why == NotScanned::Unreadable("symbolic-link".into()))
     );
+}
+
+#[test]
+fn detecting_an_installer_invalidates_the_previous_storage_review() {
+    let f = Fixture::new();
+    let name = match base::host_os() {
+        base::OsKind::Macos => "sample.pkg",
+        base::OsKind::Windows => "sample.msi",
+        base::OsKind::Linux => "sample.deb",
+    };
+    let path = f.root.join("Downloads").join(name);
+    fs::write(&path, MARKER).expect("sample");
+    let plan = |blocked: &[&Path]| {
+        base::inventory_plan(
+            &f.session.env,
+            &f.session.places,
+            blocked,
+            SystemTime::now(),
+            &|| false,
+        )
+        .expect("inventory")
+    };
+    let before = plan(&[]);
+    assert_eq!(before.candidates().len(), 1);
+    let withheld = f.scan().withheld_from_cleanup();
+    assert!(before.conflicts_with(&withheld));
+    let blocked = withheld.iter().map(|p| p.as_path()).collect::<Vec<_>>();
+    assert!(plan(&blocked).candidates().is_empty());
+    assert!(path.exists());
 }

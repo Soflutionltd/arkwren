@@ -197,14 +197,24 @@ fn untracked(folder: &Path) -> bool {
     }
 }
 
-/// Installer files directly in `folders` (Downloads, Desktop): disk images
-/// and packages on macOS, setup programs on Windows, packages on Linux.
-pub fn find_installers(folders: &[PathBuf]) -> Vec<Found> {
+fn installer_path(path: &Path) -> bool {
     let extensions: &[&str] = match host_os() {
         OsKind::Macos => &["dmg", "pkg", "mpkg"],
         OsKind::Windows => &["exe", "msi", "msix", "msixbundle", "appx", "appxbundle"],
         OsKind::Linux => &["deb", "rpm", "appimage", "flatpakref", "snap"],
     };
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extensions
+                .iter()
+                .any(|wanted| extension.eq_ignore_ascii_case(wanted))
+        })
+}
+
+/// Installer files directly in `folders` (Downloads, Desktop): disk images
+/// and packages on macOS, setup programs on Windows, packages on Linux.
+pub fn find_installers(folders: &[PathBuf]) -> Vec<Found> {
     let mut found = Vec::new();
     for folder in folders {
         let Ok(read) = fs::read_dir(folder) else {
@@ -212,16 +222,8 @@ pub fn find_installers(folders: &[PathBuf]) -> Vec<Found> {
         };
         for entry in read.flatten() {
             let path = entry.path();
-            let installer = path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| {
-                    extensions
-                        .iter()
-                        .any(|wanted| extension.eq_ignore_ascii_case(wanted))
-                });
             let is_file = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file());
-            if installer && is_file {
+            if installer_path(&path) && is_file {
                 found.push(Found {
                     rule: "installer".to_string(),
                     path,
@@ -365,53 +367,8 @@ pub fn find_traces(env: &EnvMap, rules: &[Rule]) -> Vec<Found> {
     found
 }
 
-/// Include large personal files for manual review only. The same candidate
-/// checks as the integrated report are applied again after measurement.
-pub fn cleaning_plan(
-    env: &EnvMap,
-    places: &crate::Places,
-    stop: &AtomicBool,
-) -> Result<Plan, String> {
-    let home = env.get("HOME").ok_or("missing home")?;
-    let mut large = Vec::new();
-    for name in ["Desktop", "Downloads"] {
-        let root = Path::new(home).join(name);
-        if !root.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-            continue;
-        }
-        let usage = crate::measure_with(
-            &root,
-            &crate::MeasureOptions {
-                largest_files: 100,
-                ..Default::default()
-            },
-            stop,
-            |_| {},
-        )
-        .map_err(|e| format!("{e:?}"))?;
-        for file in usage.largest_files {
-            let Ok(meta) = file.path.symlink_metadata() else {
-                continue;
-            };
-            if !meta.is_file() || meta.len() < 100 * 1024 * 1024 {
-                continue;
-            }
-            let (Ok(identity), Some(modified)) = (file_identity(&file.path), file.modified) else {
-                continue;
-            };
-            large.push(LargeItem {
-                path: file.path,
-                scope: root.clone(),
-                identity,
-                modified,
-                bytes: meta.len(),
-            });
-        }
-    }
-    storage_plan(env, &places.exclusions_file, &large, &[], &|| {
-        stop.load(Ordering::Acquire)
-    })
-}
+mod inventory;
+pub use inventory::{LARGE_BYTES, cleaning_plan, inventory_plan, storage_plan};
 
 /// A regular file observed in a user-selected scan root.
 pub struct LargeItem {
@@ -420,76 +377,6 @@ pub struct LargeItem {
     pub identity: crate::FileIdentity,
     pub modified: SystemTime,
     pub bytes: u64,
-}
-
-/// Recheck inventory items and merge them with trash rules only. A matching
-/// file, its parent directory and overlapping proposals never enter cleanup.
-pub fn storage_plan(
-    env: &EnvMap,
-    exclusions_file: &Path,
-    large: &[LargeItem],
-    flagged: &[&Path],
-    cancelled: &dyn Fn() -> bool,
-) -> Result<Plan, String> {
-    let now = SystemTime::now();
-    let rules = crate::bundled_rules()?;
-    let plan = crate::scan_rules_until(&rules, env, exclusions_file, now, cancelled)
-        .map_err(|e| e.to_string())?;
-    let exclusions = crate::read_exclusions(exclusions_file).map_err(|e| e.to_string())?;
-    let refs = exclusions.iter().map(String::as_str).collect::<Vec<_>>();
-    let os = host_os();
-    let resolved = user_environment(os, env);
-    let home = resolved.get("HOME").ok_or("missing home")?;
-    let overlaps = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
-    let mut selected: Vec<_> = plan
-        .candidates()
-        .iter()
-        .filter(|c| {
-            c.disposal == Disposal::Trash
-                && c.path
-                    .as_deref()
-                    .is_some_and(|p| !flagged.iter().any(|q| overlaps(Path::new(p), q)))
-        })
-        .cloned()
-        .collect();
-    for file in large {
-        if cancelled() {
-            return Err(ScanError::Cancelled.to_string());
-        }
-        if crate::applications::inside_bundle(&file.path)
-            || flagged.iter().any(|p| overlaps(&file.path, p))
-            || selected
-                .iter()
-                .filter_map(|c| c.path.as_deref())
-                .any(|p| overlaps(&file.path, Path::new(p)))
-            || !file.path.symlink_metadata().is_ok_and(|m| m.is_file())
-        {
-            continue;
-        }
-        let item = Found {
-            rule: "large-file".into(),
-            path: file.path.clone(),
-            scope: file.scope.clone(),
-            disposal: Disposal::Trash,
-            grant: Grant::Chosen,
-            requires_closed: Vec::new(),
-            suggested: false,
-        };
-        if let Some(c) = candidate(&item, home, &refs, os, now)
-            && !c.directory
-            && c.bytes == file.bytes
-            && c.identity == Some(file.identity)
-            && c.modified == Some(file.modified)
-        {
-            selected.push(c);
-        }
-    }
-    Ok(Plan::new(
-        now,
-        now + crate::plan::PLAN_TTL,
-        selected,
-        new_plan_key().map_err(|e| e.to_string())?,
-    ))
 }
 
 /// A plan with one candidate per found path the checks accept. Folders are
@@ -561,8 +448,10 @@ fn candidate(
     let restorable = item.disposal != Disposal::Permanent;
     let risk = if !restorable {
         "permanent"
-    } else if item.rule == "large-file"
-        || item.rule.starts_with("app.")
+    } else if matches!(
+        item.rule.as_str(),
+        "large-file" | "old-download" | "duplicate" | "installer"
+    ) || item.rule.starts_with("app.")
         || item.rule.starts_with("startup.")
     {
         "recoverable"

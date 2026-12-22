@@ -57,6 +57,7 @@ pub struct Security {
     checking: bool,
     pub(crate) storage: gpui::Entity<crate::cleaning::Cleaning>,
     has_storage: bool,
+    collecting_storage: bool,
     scope_label: &'static str,
     reasons: std::collections::BTreeMap<String, usize>,
     overall: Option<overview::Report>,
@@ -126,6 +127,7 @@ impl Security {
             checking: false,
             storage: cx.new(|_| crate::cleaning::Cleaning::new(look, session)),
             has_storage: false,
+            collecting_storage: false,
             scope_label: look.lang.quick_report(),
             reasons: Default::default(),
             overall: None,
@@ -177,7 +179,16 @@ impl Security {
                 .await;
             let _ = this.update(cx, |view, cx| {
                 view.busy = false;
-                view.running = None;
+                if view.running.take().is_some() {
+                    let collecting = std::mem::take(&mut view.collecting_storage);
+                    view.storage.update(cx, |v, cx| {
+                        v.checking = false;
+                        if collecting && result.is_err() {
+                            v.abort_report(cx);
+                        }
+                        cx.notify();
+                    });
+                }
                 match result {
                     Ok(value) => finish(view, value, cx),
                     Err(error) => {
@@ -291,10 +302,10 @@ impl Security {
         options: Option<security::review::CloudOptions>,
         cx: &mut Context<Self>,
     ) {
-        if self.busy {
+        if self.busy || self.session.is_err() {
             return;
         }
-        if self.storage.read(cx).pending() && paths.is_none() {
+        if self.storage.read(cx).busy() || (self.storage.read(cx).pending() && paths.is_none()) {
             self.notice = Some(self.look.lang.pending_cleanup());
             cx.notify();
             return;
@@ -319,9 +330,17 @@ impl Security {
             lang.custom_report()
         };
         self.reasons.clear();
-        if cleanup.is_some() {
-            self.storage.update(cx, |v, _| v.reset_report());
-        }
+        let mut withheld = self.storage.read(cx).withheld.clone();
+        self.collecting_storage = cleanup.is_some();
+        self.storage.update(cx, |v, cx| {
+            if cleanup.is_some() {
+                v.embedded = true;
+                v.begin_report(cx);
+            } else {
+                v.checking = true;
+                cx.notify();
+            }
+        });
         self.has_storage = false;
         self.overall = None;
         self.scan = None;
@@ -362,8 +381,7 @@ impl Security {
                     }
                     running.stop.load(Ordering::Acquire)
                 };
-                let roots = s.quick_paths();
-                let mut paths = paths.unwrap_or_else(|| roots.clone());
+                let mut paths = paths.unwrap_or_else(|| s.quick_paths());
                 let overall = if let Some(cloud) = options {
                     let ctx = cleanup.as_ref().ok_or(Error::NoPack)?;
                     running.stage.store(1, Ordering::Release);
@@ -406,31 +424,26 @@ impl Security {
                 if interrupted() {
                     return Err(Error::Cancelled);
                 }
-                let (mut scan, failure) = match result {
+                let (scan, failure) = match result {
                     Ok(scan) => (Some(scan), None),
                     Err(e @ (Error::NoPack | Error::BadPack(_))) if global => (None, Some(e)),
                     Err(e) => return Err(e),
                 };
+                if let Some(scan) = &scan {
+                    withheld.extend(scan.withheld_from_cleanup());
+                    withheld.sort();
+                    withheld.dedup();
+                }
                 let report = cleanup.map(|session| {
                     running.stage.store(3, Ordering::Release);
-                    let plan = if let Some(scan) = &mut scan {
-                        let flagged = scan
-                            .flagged
-                            .iter()
-                            .map(|f| f.path.as_path())
-                            .collect::<Vec<_>>();
-                        scan.large.retain(|item| roots.contains(&item.scope));
-                        base::storage_plan(
-                            &session.env,
-                            &session.places.exclusions_file,
-                            &scan.large,
-                            &flagged,
-                            &interrupted,
-                        )
-                    } else {
-                        base::cleaning_plan(&session.env, &session.places, &running.stop)
-                    };
-                    plan.and_then(|plan| model::grouped(plan, language))
+                    model::cleaning_scan(
+                        &session.env,
+                        &session.places,
+                        language,
+                        &withheld,
+                        scan.as_ref(),
+                        &interrupted,
+                    )
                 });
                 if interrupted() {
                     return Err(Error::Cancelled);
@@ -446,18 +459,21 @@ impl Security {
                         *reasons.entry(label).or_insert(0) += 1;
                     }
                 }
-                Ok((scan, report, overall, failure, reasons))
+                Ok((scan, report, overall, failure, reasons, withheld))
             },
-            |view, (scan, report, overall, failure, reasons), cx| {
+            |view, (scan, report, overall, failure, reasons, withheld), cx| {
                 view.reasons = reasons;
                 view.ready = scan.as_ref().map(|s| s.rules);
                 view.scan = scan;
                 view.overall = overall;
                 view.error = failure;
-                if let Some(report) = report {
-                    view.storage.update(cx, |v, cx| v.load_report(report, cx));
-                    view.has_storage = true;
-                }
+                view.has_storage = report.is_some();
+                view.storage.update(cx, |v, cx| {
+                    v.record_findings(withheld, cx);
+                    if let Some(report) = report {
+                        v.load_report(report, cx);
+                    }
+                });
             },
         );
     }

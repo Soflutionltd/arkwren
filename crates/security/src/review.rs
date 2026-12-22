@@ -80,6 +80,34 @@ pub struct Scan {
     plan: base::Plan,
 }
 
+impl Scan {
+    /// Never route a detection, incomplete read or changed observation to cleanup.
+    pub fn withheld_from_cleanup(&self) -> Vec<PathBuf> {
+        self.flagged
+            .iter()
+            .map(|item| item.path.clone())
+            .chain(
+                self.skipped
+                    .iter()
+                    .filter(|(_, reason)| !matches!(reason, NotScanned::TooLarge))
+                    .map(|(path, _)| path.clone()),
+            )
+            .chain(
+                self.large
+                    .iter()
+                    .filter(|item| {
+                        !Stamp::read(&item.path).is_ok_and(|stamp| {
+                            stamp.bytes == item.bytes
+                                && stamp.modified == item.modified
+                                && stamp.identity == item.identity
+                        })
+                    })
+                    .map(|item| item.path.clone()),
+            )
+            .collect()
+    }
+}
+
 /// No public constructor. The token and ids are those used in simulation.
 pub struct Preview {
     selection: Vec<String>,
@@ -523,7 +551,7 @@ impl Session {
                         *groups.entry(FileGroup::by_name(&path)).or_insert(0) += 1;
                     }
                     if (!streaming || quick.contains(&scope))
-                        && stamp.bytes >= 100 * 1024 * 1024
+                        && stamp.bytes >= base::LARGE_BYTES
                         && matches!(
                             verdict,
                             Verdict::NoMatch | Verdict::NotScanned(NotScanned::TooLarge)

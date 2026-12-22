@@ -196,10 +196,9 @@ pub fn execute_until(
         stopped: false,
         interrupted: false,
     };
-    let selected_paths: std::collections::HashSet<String> = plan
-        .candidates()
+    let selected_paths: std::collections::HashSet<String> = selection
         .iter()
-        .filter(|candidate| selection.contains(&candidate.id))
+        .filter_map(|id| plan.by_id(id))
         .filter_map(|candidate| candidate.path.clone())
         .collect();
     for id in selection {
@@ -207,11 +206,7 @@ pub fn execute_until(
             report.interrupted = true;
             break;
         }
-        let Some(candidate) = plan
-            .candidates()
-            .iter()
-            .find(|candidate| candidate.id == *id)
-        else {
+        let Some(candidate) = plan.by_id(id) else {
             continue;
         };
         let entry = act_on(candidate, options, &selected_paths)?;
@@ -770,7 +765,6 @@ fn duplicate_still_safe(
     guard: &crate::plan::DuplicateGuard,
     selected_paths: &std::collections::HashSet<String>,
 ) -> Option<String> {
-    let never = std::sync::atomic::AtomicBool::new(false);
     let mut buffer = vec![0u8; 1024 * 1024];
     let mut same_content = |candidate: &Path| -> bool {
         let Ok(meta) = fs::symlink_metadata(candidate) else {
@@ -780,7 +774,7 @@ fn duplicate_still_safe(
             return false;
         }
         matches!(
-            crate::duplicates::content_hash(candidate, None, &never, &mut buffer),
+            crate::duplicates::content_hash(candidate, None, &|| false, &mut buffer),
             Ok(Some((hash, _))) if blake3::Hash::from_bytes(hash).to_hex().as_str() == guard.hash
         )
     };
@@ -3069,7 +3063,7 @@ fn refusal(path: &Path) -> io::Result<Option<&'static str>> {
 }
 
 #[cfg(unix)]
-fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
+pub(crate) fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
     let _ = path;
     Ok(meta.is_file() && meta.nlink() > 1)
@@ -3102,7 +3096,7 @@ fn windows_refusal(path: &Path, meta: &fs::Metadata) -> io::Result<Option<&'stat
 }
 
 #[cfg(windows)]
-fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
+pub(crate) fn extra_link(path: &Path, meta: &fs::Metadata) -> io::Result<bool> {
     if !meta.is_file() {
         return Ok(false);
     }

@@ -4,6 +4,15 @@ L’étape 7.7 ajoute Fichiers, Performance et Historique. Le dépôt est public
 avec exception de contribution. Le canal de mises à jour reste désactivé.
 Terminer les lots de noms d'apps avant l'étape 8.
 
+## 0.1.2
+
+- Accueil, Nettoyage, bilan de sécurité et analyse planifiée partagent le même inventaire Rust. L’aperçu reprend le plan de l’accueil tant qu’il reste valide. Les éléments bloqués restent hors du total.
+- Recherche sans plafond de 100 résultats dans les dossiers personnels locaux. Fichiers dès 50 Mo, doublons dès 100 ko, installateurs du Bureau et des Téléchargements, téléchargements non modifiés depuis 90 jours. Aucun de ces fichiers personnels n’est présélectionné.
+- Les chemins, les dossiers déjà couverts et les identités de fichiers ne comptent qu’une fois. Pour les doublons, la copie modifiée le plus récemment est réservée et son contenu est revérifié avant tout déplacement. Une détection de sécurité qui recoupe un aperçu oblige à refaire la sélection.
+- La durée de validité démarre après l’inventaire. La recherche des identifiants sélectionnés utilise la liste triée du plan.
+
+Contrôle sur Mac Apple Silicon, 380 tests Rust réussis, formatage, Clippy, cinq contrôles du dépôt, Svelte et TypeScript sans erreur. Vérification des libellés anglais et français et rendu natif hors écran sur un dossier fictif. Comparaison réelle de la couverture avec CleanMyMac non effectuée. Aucune installation ni publication de cette version.
+
 ## 0.1.1
 
 - Accueil natif animé, jauge du processeur, carte du disque et recherche au clavier (⌘K sur Mac). La carte réutilise le relevé sélectionné pour naviguer dans les sous-dossiers.

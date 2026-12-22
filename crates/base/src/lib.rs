@@ -66,9 +66,9 @@ pub use duplicates::{
 };
 pub use extensions::{BrowserExtension, browser_extensions};
 pub use finders::{
-    Found, LargeItem, MetadataRefusal, chosen_plan, cleaning_plan, find_artifacts,
+    Found, LARGE_BYTES, LargeItem, MetadataRefusal, chosen_plan, cleaning_plan, find_artifacts,
     find_finder_metadata, find_installers, find_traces, find_trash, finder_metadata_files,
-    storage_plan,
+    inventory_plan, storage_plan,
 };
 pub use health::{
     BatteryStatus, DiskStatus, GpuStatus, HealthReason, MachineStatus, NetworkStatus, Sampler,

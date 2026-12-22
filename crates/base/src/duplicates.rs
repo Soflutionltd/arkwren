@@ -110,13 +110,13 @@ pub struct DuplicateReport {
 }
 
 #[derive(Debug, Clone)]
-struct Seen {
-    size: u64,
+pub(crate) struct Seen {
+    pub(crate) size: u64,
     /// Boxed: exactly as long as the path, where a joined `PathBuf` keeps spare room.
-    path: Box<Path>,
-    root: usize,
-    link: Option<(u64, u64)>,
-    modified: Option<SystemTime>,
+    pub(crate) path: Box<Path>,
+    pub(crate) root: usize,
+    pub(crate) link: Option<(u64, u64)>,
+    pub(crate) modified: Option<SystemTime>,
 }
 
 /// Finds identical files under `roots`. A file under two of the roots counts once.
@@ -129,7 +129,18 @@ pub fn find_duplicates(
     cancelled: &AtomicBool,
     mut progress: impl FnMut(DuplicateProgress),
 ) -> Result<DuplicateReport, DiskError> {
-    let mut files = walk(roots, options, cancelled, &mut progress)?;
+    let stop = || cancelled.load(Ordering::Relaxed);
+    let files = walk(roots, options, &stop, &mut progress, |_, _| true)?;
+    compare(roots, files, &stop, progress, |_| {})
+}
+
+pub(crate) fn compare(
+    roots: &[PathBuf],
+    mut files: Vec<Seen>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    mut progress: impl FnMut(DuplicateProgress),
+    mut reject: impl FnMut(&Path),
+) -> Result<DuplicateReport, DiskError> {
     let files_seen = files.len() as u64;
     let mut unreadable = 0u64;
     let mut cloud_only = 0u64;
@@ -203,6 +214,11 @@ pub fn find_duplicates(
         cancelled,
         &mut progress,
     )?;
+    for (&index, outcome) in everyone.iter().zip(&partial) {
+        if !matches!(outcome, Hashed::Done(..)) {
+            reject(&files[index].path);
+        }
+    }
     drop(everyone);
     let mut found: Vec<(u64, [u8; 32], usize)> = Vec::new();
     collect_hashes(
@@ -238,6 +254,11 @@ pub fn find_duplicates(
         cancelled,
         &mut progress,
     )?;
+    for (&index, outcome) in full_needed.iter().zip(&full) {
+        if !matches!(outcome, Hashed::Done(..)) {
+            reject(&files[index].path);
+        }
+    }
     let mut whole: Vec<(u64, [u8; 32], usize)> = Vec::new();
     collect_hashes(
         &files,
@@ -261,6 +282,7 @@ pub fn find_duplicates(
         for &(_, _, index) in run {
             let seen = &files[index];
             let Ok(identity) = file_identity(&seen.path) else {
+                reject(&seen.path);
                 unreadable += 1;
                 continue;
             };
@@ -319,11 +341,12 @@ fn collect_hashes(
     }
 }
 
-fn walk(
+pub(crate) fn walk(
     roots: &[PathBuf],
     options: &DuplicateOptions,
-    cancelled: &AtomicBool,
+    cancelled: &(dyn Fn() -> bool + Sync),
     progress: &mut impl FnMut(DuplicateProgress),
+    enter: impl Fn(usize, &Path) -> bool + Send + Sync + 'static,
 ) -> Result<Vec<Seen>, DiskError> {
     if roots.is_empty() {
         return Err(DiskError::Root("no folder to search".to_string()));
@@ -385,9 +408,10 @@ fn walk(
             .get(root)
             .is_some_and(|device| same_device(entry, *device))
             && !crate::applications::protected_container(&entry.path())
+            && enter(root, &entry.path())
     });
     loop {
-        if cancelled.load(Ordering::Relaxed) {
+        if cancelled() {
             drop(walk);
             return Err(DiskError::Cancelled);
         }
@@ -441,7 +465,7 @@ fn hash_all(
     wanted: &[usize],
     stage: DuplicateStage,
     limit: impl Fn(&Seen) -> Option<u64> + Sync,
-    cancelled: &AtomicBool,
+    cancelled: &(dyn Fn() -> bool + Sync),
     progress: &mut impl FnMut(DuplicateProgress),
 ) -> Result<Vec<Hashed>, DiskError> {
     let total = wanted.len() as u64;
@@ -456,7 +480,7 @@ fn hash_all(
             scope.spawn(|| {
                 let mut buffer = vec![0u8; READ_CHUNK];
                 loop {
-                    if cancelled.load(Ordering::Relaxed) {
+                    if cancelled() {
                         return;
                     }
                     let index = next.fetch_add(1, Ordering::Relaxed);
@@ -471,7 +495,7 @@ fn hash_all(
                 }
             });
         }
-        while done.load(Ordering::Relaxed) < total && !cancelled.load(Ordering::Relaxed) {
+        while done.load(Ordering::Relaxed) < total && !cancelled() {
             progress(DuplicateProgress {
                 stage,
                 done: done.load(Ordering::Relaxed),
@@ -480,7 +504,7 @@ fn hash_all(
             std::thread::sleep(PROGRESS_EVERY);
         }
     });
-    if cancelled.load(Ordering::Relaxed) {
+    if cancelled() {
         return Err(DiskError::Cancelled);
     }
     Ok(results
@@ -491,7 +515,12 @@ fn hash_all(
         .collect())
 }
 
-fn hash_file(file: &Seen, limit: Option<u64>, cancelled: &AtomicBool, buffer: &mut [u8]) -> Hashed {
+fn hash_file(
+    file: &Seen,
+    limit: Option<u64>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    buffer: &mut [u8],
+) -> Hashed {
     let path = &file.path;
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return Hashed::Unreadable;
@@ -512,7 +541,7 @@ fn hash_file(file: &Seen, limit: Option<u64>, cancelled: &AtomicBool, buffer: &m
 pub(crate) fn content_hash(
     path: &Path,
     limit: Option<u64>,
-    cancelled: &AtomicBool,
+    cancelled: &(dyn Fn() -> bool + Sync),
     buffer: &mut [u8],
 ) -> io::Result<Option<([u8; 32], u64)>> {
     let mut reader = File::open(path)?;
@@ -525,7 +554,7 @@ pub(crate) fn content_hash(
             let sample = &mut buffer[..budget as usize];
             let (head, tail) = sample.split_at_mut(budget as usize / 2);
             reader.read_exact(head)?;
-            if cancelled.load(Ordering::Relaxed) {
+            if cancelled() {
                 return Ok(None);
             }
             reader.seek(SeekFrom::Start(size - tail.len() as u64))?;
@@ -536,7 +565,7 @@ pub(crate) fn content_hash(
     let mut hasher = blake3::Hasher::new();
     let mut read_total = 0u64;
     loop {
-        if cancelled.load(Ordering::Relaxed) {
+        if cancelled() {
             return Ok(None);
         }
         let read = match reader.read(buffer) {

@@ -159,6 +159,25 @@ impl Shell {
             .detach();
             security.update(cx, |view, cx| view.check_system(cx));
         }
+        cx.subscribe(&home, |shell, _, _: &crate::home::Analyse, cx| {
+            if shell.cleaning.read(cx).pending() {
+                shell.navigate(Screen::Cleaning, cx);
+            } else {
+                shell
+                    .cleaning
+                    .update(cx, |cleaning, cx| cleaning.analyse(cx));
+            }
+        })
+        .detach();
+        cx.subscribe(
+            &cleaning,
+            |shell, _, status: &crate::cleaning::AnalysisUpdate, cx| {
+                shell
+                    .home
+                    .update(cx, |home, cx| home.update_analysis(status, cx));
+            },
+        )
+        .detach();
         cx.subscribe(&home, |shell, _, disk: &crate::home::Capacity, cx| {
             let (free, total) = disk.0;
             if shell.capacity.is_none_or(|(previous, volume)| {

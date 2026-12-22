@@ -502,7 +502,9 @@ pub(crate) fn survey_directory(
                 pending.push(entry);
                 continue;
             }
-            if !meta.is_file() {
+            if !meta.is_file()
+                || (grant == Grant::Rule && crate::act::extra_link(&entry, &meta).ok()?)
+            {
                 return None;
             }
             let modified = meta.modified().ok()?;

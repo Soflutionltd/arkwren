@@ -170,7 +170,6 @@ impl Shell {
         self.security.read(cx).scanning()
             || self.cleaning.read(cx).stop.is_some()
             || self.files.read(cx).stop.is_some()
-            || self.home.read(cx).stop.is_some()
     }
     fn busy(&self, cx: &Context<Self>) -> bool {
         self.applications.read(cx).busy()
@@ -210,7 +209,6 @@ impl Shell {
                 self.security.read(cx).scanning(),
                 self.cleaning.read(cx).stop.is_some(),
                 self.files.read(cx).stop.is_some(),
-                self.home.read(cx).stop.is_some(),
             ]
             .into_iter()
             .filter(|x| *x)
@@ -227,13 +225,9 @@ impl Shell {
             }
             if confirmed {
                 self.security.read(cx).stop();
-                for flag in [
-                    &self.files.read(cx).stop,
-                    &self.home.read(cx).stop,
-                    &self.cleaning.read(cx).stop,
-                ]
-                .into_iter()
-                .flatten()
+                for flag in [&self.files.read(cx).stop, &self.cleaning.read(cx).stop]
+                    .into_iter()
+                    .flatten()
                 {
                     flag.store(true, Ordering::Release);
                 }
