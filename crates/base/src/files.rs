@@ -39,6 +39,17 @@ pub fn search(
     places: &Places,
     stop: &AtomicBool,
 ) -> Result<Results, Error> {
+    search_filtered(root, mode, env, places, stop, &crate::FileFilter::default())
+}
+
+pub fn search_filtered(
+    root: &Path,
+    mode: Search,
+    env: &EnvMap,
+    places: &Places,
+    stop: &AtomicBool,
+    filter: &crate::FileFilter,
+) -> Result<Results, Error> {
     let home = env.get("HOME").ok_or(Error::Unreadable)?.to_owned();
     if !root.is_absolute() || !root.symlink_metadata().is_ok_and(|m| m.is_dir()) {
         return Err(Error::Unreadable);
@@ -52,12 +63,13 @@ pub fn search(
     };
     let (plan, examined, mut skipped, found) = match mode {
         Search::Largest => {
-            let usage = crate::measure_with(
+            let usage = crate::measure_filtered(
                 root,
                 &crate::MeasureOptions {
                     largest_files: 100,
                     ..Default::default()
                 },
+                Some(filter.clone()),
                 stop,
                 |_| {},
             )
@@ -86,6 +98,13 @@ pub fn search(
             let mut report =
                 crate::find_duplicates(&[root.to_owned()], &Default::default(), stop, |_| {})
                     .map_err(failure)?;
+            // Keep the entire group visible, including the copy to preserve.
+            report.groups.retain(|group| {
+                group
+                    .files
+                    .iter()
+                    .any(|file| filter.matches(&file.path, group.size, file.modified))
+            });
             let found = report.groups.iter().map(|g| g.files.len()).sum();
             // The signed guard stores the other paths for each candidate.
             // Bound their total memory, dropping whole groups, never splitting
@@ -132,11 +151,18 @@ pub fn search(
     // A signed plan is sorted by opaque id. Keep a separate presentation
     // order so identical files remain adjacent and larger files come first.
     let items = plan.candidates();
+    let mut copies = std::collections::HashMap::new();
+    for guard in items.iter().filter_map(|c| c.duplicate.as_ref()) {
+        *copies.entry(guard.hash.as_str()).or_insert(0_u64) += 1;
+    }
     let mut indices: Vec<_> = (0..items.len()).collect();
     indices.sort_by_key(|&i| {
         let c = &items[i];
         (
-            std::cmp::Reverse(c.bytes),
+            std::cmp::Reverse(c.duplicate.as_ref().map_or(c.bytes, |guard| {
+                c.bytes
+                    .saturating_mul(copies[guard.hash.as_str()].saturating_sub(1))
+            })),
             c.duplicate.as_ref().map(|d| &d.hash),
             c.path.as_deref(),
         )
@@ -171,6 +197,22 @@ impl Results {
     pub fn items(&self) -> &[Candidate] {
         self.plan.candidates()
     }
+    /// Only select other eligible copies from this signed group.
+    pub fn keep_copy(&self, keep: &str, selected: &mut std::collections::BTreeSet<String>) {
+        let Some((_, group)) = self.rows().find(|(item, _)| item.id == keep) else {
+            return;
+        };
+        if group == 0 {
+            return;
+        }
+        selected.remove(keep);
+        selected.extend(
+            self.rows()
+                .filter(|(item, g)| *g == group && item.id != keep)
+                .map(|(item, _)| item.id.clone()),
+        );
+    }
+
     pub fn validate(&self, selection: &[String]) -> Result<(), Error> {
         self.plan.issue_token(selection).map(|_| ()).map_err(|e| {
             if e == TokenError::LastCopy {

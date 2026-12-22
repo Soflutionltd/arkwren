@@ -505,10 +505,10 @@ impl Lang {
             (Self::En, base::DuplicateStage::Walk) => format!("Listing files: {done}"),
             (Self::Fr, base::DuplicateStage::Walk) => format!("Liste des fichiers : {done}"),
             (Self::En, base::DuplicateStage::Partial) => {
-                format!("Comparing starts: {done}/{total}")
+                format!("Comparing file samples: {done}/{total}")
             }
             (Self::Fr, base::DuplicateStage::Partial) => {
-                format!("Comparaison des débuts : {done}/{total}")
+                format!("Comparaison des extraits de fichiers : {done}/{total}")
             }
             (Self::En, base::DuplicateStage::Full) => format!("Comparing contents: {done}/{total}"),
             (Self::Fr, base::DuplicateStage::Full) => {

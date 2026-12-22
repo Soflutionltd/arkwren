@@ -26,6 +26,9 @@ pub(crate) struct Ran {
 /// always started with `-DisableRemediation`, so it acts on nothing.
 #[cfg(not(test))]
 const PROGRAMS: &[&str] = &[
+    "/usr/sbin/spctl",
+    "/usr/libexec/ApplicationFirewall/socketfilterfw",
+    "/usr/bin/csrutil",
     "/usr/bin/mdfind",
     "/usr/bin/mdls",
     "/usr/bin/codesign",
@@ -42,6 +45,9 @@ const PROGRAMS: &[&str] = &[
 ];
 #[cfg(test)]
 const PROGRAMS: &[&str] = &[
+    "/usr/sbin/spctl",
+    "/usr/libexec/ApplicationFirewall/socketfilterfw",
+    "/usr/bin/csrutil",
     "/usr/bin/mdfind",
     "/usr/bin/mdls",
     "/usr/bin/codesign",
@@ -65,6 +71,9 @@ const PROGRAMS: &[&str] = &[
 fn read_only_use(program: &str, args: &[&str]) -> bool {
     let first = args.first().copied();
     match program {
+        "/usr/sbin/spctl" => args == ["--status"],
+        "/usr/libexec/ApplicationFirewall/socketfilterfw" => args == ["--getglobalstate"],
+        "/usr/bin/csrutil" => args == ["status"],
         #[cfg(target_os = "macos")]
         "/usr/bin/curl" => crate::updates::download_arguments(args),
         "/usr/bin/sqlite3" => first == Some("-readonly"),

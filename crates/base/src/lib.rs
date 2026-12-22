@@ -10,7 +10,9 @@ mod disk_index;
 mod duplicates;
 mod extensions;
 pub mod files;
+mod filter;
 mod finders;
+pub use filter::FileFilter;
 mod git_index;
 mod health;
 mod installed;
@@ -23,6 +25,8 @@ mod plan;
 mod privacy;
 mod processes;
 mod product;
+#[cfg(target_os = "macos")]
+pub mod protection;
 mod quarantine;
 mod rules;
 mod safety;
@@ -48,7 +52,7 @@ pub use act::{
 pub use apps::{RunningApps, running_apps};
 pub use disk::{
     DiskError, DiskProgress, DiskUsage, FileFound, FolderId, FolderTotal, MeasureOptions, measure,
-    measure_with,
+    measure_filtered, measure_with,
 };
 pub use disk_index::{
     DiskIndex, FolderChange, INDEX_FORMAT, IndexedFolder, compare, index_paths, load_index,

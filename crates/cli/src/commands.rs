@@ -761,11 +761,27 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
         .map_err(|error| Failure::Error(error.to_string()))?;
     let show_progress = !json && std::io::stderr().is_terminal();
     let wanted = base::MeasureOptions {
-        largest_files: args.files.unwrap_or(0),
+        largest_files: args
+            .files
+            .unwrap_or(if args.search.is_some() { args.top } else { 0 }),
         old_files: if args.old.is_some() { args.top } else { 0 },
         old_after: Duration::from_secs(u64::from(args.old.unwrap_or(365)) * 24 * 60 * 60),
     };
-    let measured = base::measure_with(&args.path, &wanted, &interrupt, |progress| {
+    let filter = match args.search.as_deref() {
+        Some(query) => Some(
+            base::FileFilter::parse(query, SystemTime::now()).ok_or_else(|| {
+                Failure::Refused(
+                    match lang {
+                        Lang::En => "Invalid file filter",
+                        Lang::Fr => "Filtre de fichiers incorrect",
+                    }
+                    .into(),
+                )
+            })?,
+        ),
+        None => None,
+    };
+    let measured = base::measure_filtered(&args.path, &wanted, filter, &interrupt, |progress| {
         if show_progress {
             eprint!(
                 "\r{}",
@@ -784,6 +800,15 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
                 json: json!({"interrupted": true}),
                 text: vec![lang.size_interrupted().to_string()],
             });
+        }
+        Err(base::DiskError::ProtectedPackage) => {
+            return Err(Failure::Refused(
+                match lang {
+                    Lang::En => "Choose a folder outside the protected package.",
+                    Lang::Fr => "Choisissez un dossier en dehors du paquet protégé.",
+                }
+                .into(),
+            ));
         }
         Err(base::DiskError::Root(reason)) => return Err(Failure::Error(reason)),
     };
@@ -827,7 +852,7 @@ fn size(context: &Context, args: &SizeArgs, json: bool) -> Result<Done, Failure>
     if usage.unreadable > 0 {
         text.push(lang.size_unreadable(usage.unreadable));
     }
-    if args.files.is_some() {
+    if args.files.is_some() || args.search.is_some() {
         text.push(lang.size_largest_files().to_string());
         text.extend(file_lines(lang, &usage.largest_files));
     }
@@ -936,6 +961,15 @@ fn duplicates(context: &Context, args: &DuplicatesArgs, json: bool) -> Result<Do
                 json: json!({"interrupted": true}),
                 text: vec![lang.size_interrupted().to_string()],
             });
+        }
+        Err(base::DiskError::ProtectedPackage) => {
+            return Err(Failure::Refused(
+                match lang {
+                    Lang::En => "Choose a folder outside the protected package.",
+                    Lang::Fr => "Choisissez un dossier en dehors du paquet protégé.",
+                }
+                .into(),
+            ));
         }
         Err(base::DiskError::Root(reason)) => return Err(Failure::Error(reason)),
     };
@@ -1297,7 +1331,22 @@ fn apps(context: &Context, action: &AppsAction, json: bool) -> Result<Done, Fail
             .ok_or_else(|| Failure::Usage(lang.app_unknown(given)))
     };
     let (found, run, select_all): (Vec<base::Found>, &Selection, bool) = match action {
-        AppsAction::List { unused } => return Ok(app_list(context, &installed, *unused)),
+        AppsAction::List {
+            unused,
+            search,
+            #[cfg(target_os = "macos")]
+            publisher,
+        } => {
+            #[cfg(not(target_os = "macos"))]
+            let publisher: Option<String> = None;
+            return Ok(app_list(
+                context,
+                &installed,
+                *unused,
+                search.as_deref(),
+                publisher.as_deref(),
+            ));
+        }
         AppsAction::Intel { app, apply, yes } => {
             let chosen = app.as_deref().map(named).transpose()?;
             return intel::intel(context, &installed, chosen, *apply, *yes, json);
@@ -1474,12 +1523,23 @@ fn processes(context: &Context, action: &ProcessesAction) -> Result<Done, Failur
     }
 }
 
-fn app_list(context: &Context, installed: &[base::InstalledApp], unused: Option<u64>) -> Done {
+fn app_list(
+    context: &Context,
+    installed: &[base::InstalledApp],
+    unused: Option<u64>,
+    search: Option<&str>,
+    publisher: Option<&str>,
+) -> Done {
     let lang = context.lang;
     let now = SystemTime::now();
     let mut rows = Vec::new();
     let mut text = Vec::new();
     for app in installed {
+        if search.is_some_and(|q| !app.matches_query(q))
+            || publisher.is_some_and(|q| !app.matches_publisher(q))
+        {
+            continue;
+        }
         let last = base::last_used(&app.path);
         if let Some(days) = unused {
             let idle = last

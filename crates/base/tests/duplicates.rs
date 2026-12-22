@@ -424,3 +424,43 @@ fn document_and_app_packages_are_not_opened_as_duplicate_candidates() {
         .is_err()
     );
 }
+
+#[test]
+fn filtered_groups_are_complete_ranked_by_redundant_bytes_and_keep_one_copy() {
+    use base::files::{self, Search};
+    let home = Home::new();
+    for name in ["first.mov", "second.dat", "third.dat"] {
+        home.write(&format!("Downloads/{name}"), b"123456");
+    }
+    for name in ["fourth.mov", "fifth.dat"] {
+        home.write(&format!("Downloads/{name}"), b"123456789");
+    }
+    home.write("Downloads/a.txt", b"ignored");
+    home.write("Downloads/b.txt", b"ignored");
+    let env = home.env();
+    let places = base::places(host_os(), &env).expect("places");
+    let results = files::search_filtered(
+        &home.root.join("Downloads"),
+        Search::Duplicates,
+        &env,
+        &places,
+        &AtomicBool::new(false),
+        &base::FileFilter::parse("ext:mov", SystemTime::now()).expect("query"),
+    )
+    .expect("search");
+    let rows: Vec<_> = results.rows().collect();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows[0].0.bytes, 6);
+    let mut selection = std::collections::BTreeSet::new();
+    results.keep_copy(&rows[0].0.id, &mut selection);
+    assert_eq!(selection.len(), 2);
+    assert!(!selection.contains(&rows[0].0.id));
+    results.keep_copy(&rows[2].0.id, &mut selection);
+    assert!(selection.contains(&rows[0].0.id));
+    assert!(!selection.contains(&rows[2].0.id));
+    assert!(
+        results
+            .validate(&selection.into_iter().collect::<Vec<_>>())
+            .is_ok()
+    );
+}

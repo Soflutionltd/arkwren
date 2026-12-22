@@ -23,6 +23,38 @@ pub(super) fn security(
 ) -> Result<Done, Failure> {
     match action {
         SecurityAction::Scan { paths, run } => scan(context, paths, run, json),
+        #[cfg(target_os = "macos")]
+        SecurityAction::System => {
+            use base::protection::State;
+            let info = base::protection::inspect();
+            let state = |value| match (context.lang, value) {
+                (Lang::En, State::Enabled) => "Enabled",
+                (Lang::Fr, State::Enabled) => "Activé",
+                (Lang::En, State::Disabled) => "Disabled",
+                (Lang::Fr, State::Disabled) => "Désactivé",
+                (Lang::En, State::Unknown) => "Unknown",
+                (Lang::Fr, State::Unknown) => "Inconnu",
+            };
+            let firewall = match context.lang {
+                Lang::En => "Firewall",
+                Lang::Fr => "Pare-feu",
+            };
+            Ok(Done {
+                code: OK,
+                json: json!(&info),
+                text: vec![
+                    format!("Gatekeeper · {}", state(info.gatekeeper)),
+                    format!("{firewall} · {}", state(info.firewall)),
+                    format!("SIP · {}", state(info.sip)),
+                    format!(
+                        "XProtect · {}",
+                        info.xprotect_version
+                            .as_deref()
+                            .unwrap_or(state(State::Unknown))
+                    ),
+                ],
+            })
+        }
         SecurityAction::Startup => startup(context),
         SecurityAction::Extensions => extensions(context),
         SecurityAction::Permissions => permissions(context),

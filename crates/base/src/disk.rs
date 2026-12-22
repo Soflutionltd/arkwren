@@ -87,6 +87,8 @@ pub struct FolderId(usize);
 /// The total of one folder and everything under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderTotal {
+    /// Allocated bytes of files directly inside this folder.
+    pub loose_files: u64,
     pub id: FolderId,
     pub path: PathBuf,
     pub allocated: u64,
@@ -106,6 +108,7 @@ pub struct DiskProgress {
 pub enum DiskError {
     /// The root itself could not be read.
     Root(String),
+    ProtectedPackage,
     /// The walk was stopped through the cancellation flag.
     Cancelled,
 }
@@ -114,6 +117,7 @@ impl std::fmt::Display for DiskError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Root(reason) => write!(formatter, "{reason}"),
+            Self::ProtectedPackage => write!(formatter, "protected package"),
             Self::Cancelled => write!(formatter, "cancelled"),
         }
     }
@@ -127,6 +131,7 @@ struct Folder {
     parent: Option<usize>,
     depth: usize,
     name: OsString,
+    loose_files: u64,
     /// Own bytes first, then everything under it once the walk is over.
     allocated: u64,
     files: u64,
@@ -173,8 +178,9 @@ struct Ranked {
 }
 
 /// What the workers share, read-only.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Wanted {
+    filter: Option<crate::FileFilter>,
     root_device: Option<u64>,
     largest: usize,
     old: usize,
@@ -196,6 +202,17 @@ pub fn measure_with(
     root: &Path,
     wanted: &MeasureOptions,
     cancelled: &AtomicBool,
+    progress: impl FnMut(DiskProgress),
+) -> Result<DiskUsage, DiskError> {
+    measure_filtered(root, wanted, None, cancelled, progress)
+}
+
+/// Apply file filters before ranking. Folder totals still cover the whole tree.
+pub fn measure_filtered(
+    root: &Path,
+    wanted: &MeasureOptions,
+    filter: Option<crate::FileFilter>,
+    cancelled: &AtomicBool,
     mut progress: impl FnMut(DiskProgress),
 ) -> Result<DiskUsage, DiskError> {
     let threads = walk_threads();
@@ -209,6 +226,7 @@ pub fn measure_with(
     let options = dua_core::Options::default();
     let root_device = root_device(root)?;
     let wanted = Wanted {
+        filter,
         root_device,
         largest: wanted.largest_files,
         old: wanted.old_files,
@@ -219,6 +237,7 @@ pub fn measure_with(
     let seen = Arc::new((AtomicU64::new(0), AtomicU64::new(0)));
     let walk_parts = Arc::clone(&parts);
     let walk_seen = Arc::clone(&seen);
+    let worker_wanted = wanted.clone();
     let mut walk = dua_core::MultiWalk::prepare(threads, dua_core::Order::Completion, options)
         .visit_batches(move |worker, _, batch| {
             let Some(part) = walk_parts.get(worker) else {
@@ -232,7 +251,7 @@ pub fn measure_with(
             let count = batch.len() as u64;
             for entry in batch {
                 match entry {
-                    Ok(entry) => add(&mut part, &wanted, &entry),
+                    Ok(entry) => add(&mut part, &worker_wanted, &entry),
                     Err(_) => part.unreadable += 1,
                 }
             }
@@ -385,9 +404,20 @@ fn rank(
     if !into_largest && !into_old {
         return;
     }
+    let path = entry.path();
+    if let Some(filter) = &wanted.filter
+        && (crate::applications::inside_bundle(&path)
+            || entry
+                .metadata
+                .as_ref()
+                .and_then(|value| value.as_ref().ok())
+                .is_none_or(|meta| !filter.matches(&path, meta.len(), modified)))
+    {
+        return;
+    }
     let ranked = Ranked {
         allocated,
-        path: entry.path(),
+        path,
         modified,
         link,
     };
@@ -438,6 +468,7 @@ fn add_file(part: &mut Part, file: Linked) {
     if let Some(parent) = file.parent {
         let folder = part.folders.entry(parent).or_default();
         folder.allocated += file.allocated;
+        folder.loose_files += file.allocated;
         folder.files += 1;
     }
 }
@@ -487,6 +518,7 @@ fn merge(root: &Path, parts: Vec<Mutex<Part>>, wanted: &Wanted) -> Merged {
                 slot.seen = true;
             }
             slot.allocated += folder.allocated;
+            slot.loose_files += folder.loose_files;
             slot.files += folder.files;
         }
     }
@@ -496,6 +528,7 @@ fn merge(root: &Path, parts: Vec<Mutex<Part>>, wanted: &Wanted) -> Merged {
     for (index, folder) in std::mem::take(&mut total.folders) {
         let slot = slot(&mut table, index);
         slot.allocated += folder.allocated;
+        slot.loose_files += folder.loose_files;
         slot.files += folder.files;
     }
     sum_folders(&mut table);
@@ -614,6 +647,7 @@ impl DiskUsage {
         let folder = &self.folder_table[index];
         FolderTotal {
             id: FolderId(index),
+            loose_files: folder.loose_files,
             path: self.folder_path(index),
             allocated: folder.allocated,
             files: folder.files,

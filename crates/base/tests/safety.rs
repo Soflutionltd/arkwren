@@ -978,3 +978,31 @@ impl Drop for Jail {
         }
     }
 }
+
+#[test]
+fn user_selected_paths_cannot_grant_package_contents() {
+    let facts = FsFacts::same_disk();
+    for package in [
+        "Demo.PHOTOSLIBRARY",
+        "Media.musiclibrary",
+        "Edit.fcpbundle",
+        "Sample.xcworkspace",
+        "Code.xcodeproj",
+        "Disk.pvm",
+        "Demo.vmwarevm",
+        "Player.app",
+        "System.utm",
+        "Data.sparsebundle",
+    ] {
+        let path = format!("/Users/ada/Downloads/{package}/Contents/data");
+        let verdict = base::review_chosen_path(&PathReview {
+            os: OsKind::Macos,
+            home: MAC_HOME,
+            scopes: &["/Users/ada/Downloads"],
+            exclusions: &[],
+            path: &path,
+            facts: &facts,
+        });
+        assert!(verdict.contains(Refusal::Sensitive), "{package}");
+    }
+}

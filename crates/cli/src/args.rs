@@ -173,6 +173,9 @@ pub struct HistoryArgs {
 
 #[derive(Debug, Args)]
 pub struct SizeArgs {
+    /// Combine name, folder:work, type:video, ext:mov, min:1gb, max:5gb, older:30d and newer:90d.
+    #[arg(long)]
+    pub search: Option<String>,
     /// The folder to measure.
     pub path: std::path::PathBuf,
     /// Only the largest folders.
@@ -288,6 +291,13 @@ pub enum AppsAction {
         /// Only apps not opened for this many days.
         #[arg(long, value_name = "DAYS")]
         unused: Option<u64>,
+        /// Match the app name, path or bundle identifier.
+        #[arg(long)]
+        search: Option<String>,
+        /// Require a matching signing authority or team ID (macOS).
+        #[cfg(target_os = "macos")]
+        #[arg(long)]
+        publisher: Option<String>,
     },
     /// Move an app to the trash, closed first.
     Remove {
@@ -361,6 +371,9 @@ pub enum RulesAction {
 
 #[derive(Debug, Subcommand)]
 pub enum SecurityAction {
+    /// Read Gatekeeper, firewall and SIP status and the installed XProtect version.
+    #[cfg(target_os = "macos")]
+    System,
     /// Look for threats in files and folders. Flagged files can go to the encrypted quarantine.
     Scan {
         /// Files or folders to check.
@@ -458,7 +471,7 @@ pub fn localized(lang: Lang) -> clap::Command {
                 .action(clap::ArgAction::Version)
                 .help(help.version),
         );
-    headings(command, &help)
+    let command = headings(command, &help)
         .about(lang.about())
         .mut_arg("json", |arg| arg.help(help.json))
         .mut_arg("lang", |arg| arg.help(help.lang).hide_possible_values(true))
@@ -479,7 +492,20 @@ pub fn localized(lang: Lang) -> clap::Command {
         .mut_subcommand("maintenance", |command| command.about(help.maintenance))
         .mut_subcommand("uninstall", |command| command.about(help.uninstall))
         .mut_subcommand("service", |command| command.about(help.service))
-        .mut_subcommand("completions", |command| command.about(help.completions))
+        .mut_subcommand("completions", |command| command.about(help.completions));
+    if lang == Lang::En {
+        return command;
+    }
+    let command=command.mut_subcommand("size",|sub|sub.mut_arg("search",|arg|arg.help("Combiner un nom, folder:travail, type:video, ext:mov, min:1gb, max:5gb, older:30d et newer:90d.")))
+        .mut_subcommand("apps",|apps|apps.mut_subcommand("list",|list|{
+            let list=list.mut_arg("search",|arg|arg.help("Rechercher par nom, chemin ou identifiant d’application."));
+            #[cfg(target_os="macos")]
+            let list=list.mut_arg("publisher",|arg|arg.help("Filtrer par signataire ou identifiant d’équipe sur macOS."));
+            list
+        }));
+    #[cfg(target_os="macos")]
+    let command=command.mut_subcommand("security",|sub|sub.mut_subcommand("system",|system|system.about("Lire l’état de Gatekeeper, du pare-feu, de SIP et la version installée de XProtect.")));
+    command
 }
 
 /// Headings and the usage line in the chosen language, at every level.

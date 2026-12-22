@@ -444,6 +444,20 @@ fn size_measures_a_folder_and_touches_nothing() {
         first["path"],
         jail.path("measured/big").to_str().expect("utf-8")
     );
+    let (filtered, report) = jail.json(&[
+        "size",
+        measured_text,
+        "--top",
+        "1",
+        "--search",
+        "note ext:txt folder:small",
+    ]);
+    assert_eq!(filtered, 0);
+    assert_eq!(report["files"], 2);
+    assert_eq!(
+        report["largestFiles"][0]["path"],
+        jail.path("measured/small/note.txt").to_str().expect("text")
+    );
     let text = jail.run(&["size", measured_text, "--top", "1"], "fr_FR.UTF-8");
     assert_eq!(text.status.code(), Some(0));
     let shown = String::from_utf8(text.stdout).expect("utf-8");

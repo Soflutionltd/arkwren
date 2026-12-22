@@ -332,7 +332,7 @@ fn walk(
         root.ancestors()
             .any(crate::applications::protected_container)
     }) {
-        return Err(DiskError::Root("protected package".into()));
+        return Err(DiskError::ProtectedPackage);
     }
     let devices: Vec<Option<u64>> = roots
         .iter()

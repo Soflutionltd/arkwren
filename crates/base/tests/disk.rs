@@ -65,6 +65,18 @@ fn totals_add_up_by_folder() {
         .collect();
     assert_eq!(names, ["big", "small", "empty"]);
     assert_eq!(folders[0].files, 2);
+    assert_eq!(
+        folders[0].loose_files,
+        measure(&scratch.root.join("big/one.bin")).allocated
+    );
+    assert_eq!(
+        usage.children(folders[0].id)[0].loose_files,
+        measure(&scratch.root.join("big/deep/two.bin")).allocated
+    );
+    assert_eq!(
+        usage.root_folder().expect("root").loose_files,
+        usage.loose_files
+    );
     assert!(folders[0].allocated >= 500_000);
     assert!(usage.loose_files >= 5_000);
     let parts: u64 = folders.iter().map(|folder| folder.allocated).sum::<u64>() + usage.loose_files;
@@ -345,4 +357,50 @@ fn a_saved_index_shows_what_grew() {
         base::load_index(&indexes.root, &scratch.root).expect("load"),
         Some(second)
     );
+}
+
+#[test]
+fn filter_before_ranking_without_changing_folder_totals() {
+    let scratch = tree();
+    let expected = scratch.file("small/Work.MOV", 32768);
+    scratch.file("small/Media.photoslibrary/Work.mov", 450_000);
+    let total = measure(&scratch.root);
+    let query =
+        base::FileFilter::parse("work type:video folder:small", std::time::SystemTime::now())
+            .expect("valid");
+    let usage = base::measure_filtered(
+        &scratch.root,
+        &base::MeasureOptions {
+            largest_files: 1,
+            ..Default::default()
+        },
+        Some(query),
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .expect("filtered");
+    assert_eq!(usage.allocated, total.allocated);
+    assert_eq!(usage.largest_files.len(), 1);
+    assert_eq!(usage.largest_files[0].path, expected);
+}
+
+#[test]
+fn size_filter_uses_file_length_even_when_a_block_is_larger() {
+    let scratch = Scratch::new();
+    let expected = scratch.file("short.txt", 10);
+    scratch.file("other.txt", 101);
+    let query = base::FileFilter::parse("max:100b", std::time::SystemTime::now()).expect("valid");
+    let usage = base::measure_filtered(
+        &scratch.root,
+        &base::MeasureOptions {
+            largest_files: 10,
+            ..Default::default()
+        },
+        Some(query),
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .expect("filtered");
+    assert_eq!(usage.largest_files.len(), 1);
+    assert_eq!(usage.largest_files[0].path, expected);
 }

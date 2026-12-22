@@ -6,6 +6,8 @@ Terminer les lots de noms d'apps avant l'étape 8.
 
 ## 0.1.1
 
+- Recherche par nom, dossier, type, extension, taille réelle et ancienneté avant classement des fichiers. Les totaux restent en espace disque occupé.
+- Recherche des applications par nom, chemin, identifiant ou signataire à la demande. Contrôles macOS en lecture seule pour Gatekeeper, le pare-feu, SIP et la version de XProtect.
 - Doublons, lecture du début et de la fin à budget constant, vérification intégrale avant regroupement.
 - Protection des photothèques, projets et machines virtuelles pendant la recherche et la validation.
 
