@@ -117,8 +117,9 @@ pub use safety::{
     review_with, rule_root_template, user_environment, windows_cloud_attributes,
 };
 pub use service_files::{
-    ScheduledReport, analyse_and_report, analyse_until, build_report, load_scheduled_report,
-    prepare_socket_place, save_scheduled_report, set_socket_access,
+    ReviewGroup, SavedReview, ScheduledReport, analyse_and_report, analyse_until, build_report,
+    load_review, load_scheduled_report, prepare_socket_place, save_review, save_scheduled_report,
+    set_socket_access,
 };
 pub use settings::{
     DefaultDisposal, Language, Places, PlacesError, RETENTION_DAYS, SETTING_KEYS, SETTINGS_VERSION,

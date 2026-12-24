@@ -133,7 +133,8 @@ impl Shell {
             },
         )
         .detach();
-        let home = cx.new(|cx| Home::new(look, &session, cx));
+        let last_report = cleaning.read(cx).last_summary();
+        let home = cx.new(|cx| Home::new(look, &session, last_report, cx));
         #[cfg(target_os = "macos")]
         {
             home.update(cx, |view, cx| view.count_apps(cx));
@@ -205,9 +206,6 @@ impl Shell {
         .detach();
         cx.subscribe(&home, |shell, _, screen: &Screen, cx| {
             shell.navigate(*screen, cx);
-            if *screen == Screen::Cleaning && !shell.security.read(cx).scanning() {
-                shell.cleaning.update(cx, |v, cx| v.start_review(cx));
-            }
         })
         .detach();
         cx.observe_keystrokes(|shell, event, window, cx| {
@@ -273,6 +271,11 @@ impl Shell {
             view.details = screen == Screen::Stats;
             cx.notify();
         });
+        if matches!(screen, Screen::Cleaning | Screen::Home)
+            && self.settings.read(cx).schedule != base::Schedule::Off
+        {
+            self.cleaning.update(cx, |view, cx| view.read_scheduled(cx));
+        }
         if screen == Screen::Security {
             self.security.update(cx, |v, cx| v.prepare(cx));
         }
@@ -599,9 +602,6 @@ impl Render for Shell {
                 .child(match self.screen {
                     Screen::Home | Screen::Stats => self.home.clone().into_any_element(),
                     Screen::Applications => self.applications.clone().into_any_element(),
-                    Screen::Cleaning if self.security.read(cx).scanning() => {
-                        self.security.clone().into_any_element()
-                    }
                     Screen::Cleaning => self.cleaning.clone().into_any_element(),
                     Screen::Files => self.files.clone().into_any_element(),
                     Screen::Performance => self.performance.clone().into_any_element(),

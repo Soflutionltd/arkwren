@@ -104,7 +104,7 @@ pub fn scan_rules_until(
         }
         let rule = &rules[root.rule_index];
         if matches!(rule.action, Action::Trash) {
-            collect_files(rule, &root.path, &ctx, &mut candidates);
+            collect_files(rule, &root.path, &ctx, &mut candidates, cancelled);
         }
     }
     if cancelled() {
@@ -122,7 +122,19 @@ struct Ctx<'a> {
     now: SystemTime,
 }
 
-fn collect_files(rule: &Rule, root: &str, ctx: &Ctx<'_>, candidates: &mut Vec<Candidate>) {
+fn collect_files(
+    rule: &Rule,
+    root: &str,
+    ctx: &Ctx<'_>,
+    candidates: &mut Vec<Candidate>,
+    cancelled: &dyn Fn() -> bool,
+) {
+    if let Match::Children { min_age_days } = &rule.match_kind
+        && matches!(rule.id.as_str(), "darwin.app.sccache" | "darwin.system.8")
+    {
+        collect_build_caches(rule, root, ctx, *min_age_days, candidates, cancelled);
+        return;
+    }
     let paths = match &rule.match_kind {
         Match::Children { min_age_days } => direct_children(root, *min_age_days),
         Match::ChildSubdir { path, min_age_days } => entries(root)
@@ -136,7 +148,59 @@ fn collect_files(rule: &Rule, root: &str, ctx: &Ctx<'_>, candidates: &mut Vec<Ca
         Match::NamedChildren {
             names,
             min_age_days,
-        } => named_children(root, names, *min_age_days),
+        } => {
+            let mut paths = named_children(root, names, *min_age_days);
+            // macOS mirrors the profile hierarchy under Library/Caches.
+            // Never scan the profile itself or offline site storage.
+            if matches!(
+                rule.id.as_str(),
+                "darwin.browser.chrome"
+                    | "darwin.browser.brave"
+                    | "darwin.browser.edge"
+                    | "darwin.browser.chromium"
+            ) && no_repository(Path::new(root))
+            {
+                for profile in entries(root) {
+                    if cancelled() {
+                        return;
+                    }
+                    let Some(path) = profile.to_str() else {
+                        continue;
+                    };
+                    if !profile
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| crate::safety::chromium_profile_name(name.as_bytes()))
+                        || !usable_directory(path)
+                        || !path_allowed(
+                            path,
+                            ctx.home,
+                            &[root],
+                            ctx.exclusions,
+                            ctx.os,
+                            Grant::Rule,
+                        )
+                    {
+                        continue;
+                    }
+                    for name in names {
+                        if matches!(
+                            name.as_str(),
+                            "Cache"
+                                | "Code Cache"
+                                | "GPUCache"
+                                | "DawnWebGPUCache"
+                                | "DawnGraphiteCache"
+                        ) && let Some(cache) = profile.join(name).to_str()
+                            && usable_directory(cache)
+                        {
+                            paths.push((cache.to_owned(), *min_age_days));
+                        }
+                    }
+                }
+            }
+            paths
+        }
         Match::Files {
             names,
             child_dir_suffix,
@@ -183,6 +247,90 @@ fn collect_files(rule: &Rule, root: &str, ctx: &Ctx<'_>, candidates: &mut Vec<Ca
             continue;
         }
         candidates.push(candidate);
+    }
+}
+
+fn no_repository(directory: &Path) -> bool {
+    matches!(fs::symlink_metadata(directory.join(".git")), Err(error) if error.kind()==std::io::ErrorKind::NotFound)
+}
+
+/// Keep project roots and dependency checkouts intact. A recent build should
+/// not hide older targets, nor should one new object hide a whole cache shard.
+fn collect_build_caches(
+    rule: &Rule,
+    root: &str,
+    ctx: &Ctx<'_>,
+    age: u32,
+    candidates: &mut Vec<Candidate>,
+    cancelled: &dyn Fn() -> bool,
+) {
+    let compiler = rule.id == "darwin.app.sccache";
+    // An exclusion inside a directory prevents moving the directory but does
+    // not exclude its siblings. Never enter an excluded directory itself.
+    let safe_dir = |path: &str| {
+        let logical = parse(ctx.os, path);
+        usable_directory(path)
+            && !ctx.exclusions.iter().any(|blocked| {
+                crate::safety::logical::covered_loosely(&parse(ctx.os, blocked), &logical)
+            })
+            && path_allowed(path, ctx.home, &[root], &[], ctx.os, Grant::Rule)
+            && !owned_by_other(path, root, ctx)
+    };
+    if !no_repository(Path::new(root)) {
+        return;
+    }
+    let mut pending = Vec::new();
+    for child in entries(root) {
+        if cancelled() {
+            return;
+        }
+        let Some(path) = child.to_str() else { continue };
+        if child.symlink_metadata().is_ok_and(|meta| meta.is_file())
+            && !owned_by_other(path, root, ctx)
+        {
+            pending.push((child, 0));
+            continue;
+        }
+        if !safe_dir(path) {
+            continue;
+        }
+        let Some(name) = child.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if compiler {
+            if name.len() == 1 && name.as_bytes()[0].is_ascii_hexdigit() {
+                // Start with the second-level buckets, not an entire 1/16 of the cache.
+                pending.extend(entries(path).into_iter().map(|bucket| (bucket, 2)));
+            }
+        } else if matches!(
+            name,
+            "ModuleCache.noindex" | "SDKStatCaches.noindex" | "CompilationCache.noindex"
+        ) {
+            pending.push((child, 2));
+        } else {
+            for part in ["Index.noindex", "Logs", "ModuleCache.noindex"] {
+                pending.push((child.join(part), 2));
+            }
+            if child.join("Build").to_str().is_some_and(safe_dir) {
+                for part in ["Products", "Intermediates.noindex"] {
+                    pending.push((child.join("Build").join(part), 3));
+                }
+            }
+        }
+    }
+    while let Some((entry, depth)) = pending.pop() {
+        if cancelled() {
+            return;
+        }
+        let Some(path) = entry.to_str() else { continue };
+        if crate::applications::inside_bundle(&entry) {
+            continue;
+        }
+        if let Some(item) = accept(rule, path, root, ctx, age) {
+            candidates.push(item);
+        } else if depth > 0 && safe_dir(path) {
+            pending.extend(entries(path).into_iter().map(|next| (next, depth - 1)));
+        }
     }
 }
 
@@ -474,7 +622,8 @@ pub(crate) fn survey_directory(
     let mut pending = vec![directory.to_path_buf()];
     let mut seen = 0usize;
     while let Some(current) = pending.pop() {
-        for entry in entries(current.to_str()?) {
+        for child in fs::read_dir(&current).ok()? {
+            let entry = child.ok()?.path();
             seen += 1;
             if seen > WALK_LIMIT {
                 return None;

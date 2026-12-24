@@ -36,8 +36,13 @@ expired, already used, or not issued by this service), `failed`.
   judged by its signature. Development build: `service.sock` in the
   person's data folder, owner only.
 - `arkwren-service scan` is the scheduled scan. It runs as the person,
-  counts what the bundled rules find, saves `scheduled-report.json` in the
-  data folder, and changes nothing.
+  inventories the same reviewable items as the app and never moves files.
+  The latest report replaces `scheduled-report.json` atomically in the
+  local data folder. It includes the date, totals, rule groups, paths and
+  sizes. On Unix the report is created with owner-only permissions.
+  It stores no file contents, selections or action tokens. Older reports
+  without details still show their summary. Only a live plan can authorize
+  a preview and subsequent confirmed move to Trash.
 - Tasks (closed list): `dns-flush` on macOS, `/usr/bin/dscacheutil
   -flushcache`. No cleaning rule needs elevated rights today, so the
   published service's rule list is empty.

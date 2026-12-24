@@ -60,6 +60,10 @@ impl Lang {
     disk_scan: "Startup disk scan", "Analyse du disque de démarrage";
     home_scan: "Home folder scan", "Analyse du dossier personnel";
     inspect_home: "Scan accessible files in your home folder and review apps, performance and storage.", "Examinez les fichiers accessibles du dossier personnel, les applications, les performances et le stockage.";
+    unreadable_review: "Could not read the last report. Scan again.", "Impossible de lire le dernier bilan. Relancez l’analyse.";
+    unknown_group: "Other items", "Autres éléments";
+    saved_review: "Read only. Scan again to select files for cleanup.", "Lecture seule. Relancez l’analyse pour sélectionner les fichiers à nettoyer.";
+    summary_only: "Only the total was saved. Scan again to see the file list.", "Seul le bilan a été enregistré. Relancez l’analyse pour voir les fichiers.";
     storage_failure: "Storage analysis could not finish. Check folder access and try again.", "L’analyse du stockage n’a pas abouti. Vérifiez l’accès aux dossiers et réessayez.";
     cache_intro: "Caches and temporary files", "Caches et fichiers temporaires";
     cache_details: "Review files grouped by application and size.", "Consultez les fichiers classés par application et par taille.";

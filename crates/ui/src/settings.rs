@@ -14,7 +14,7 @@ pub struct Settings {
     /// The settings file and the home folder; absent when the settings
     /// could not be read.
     places: Option<(PathBuf, PathBuf)>,
-    schedule: Schedule,
+    pub(crate) schedule: Schedule,
     pub(crate) changing: bool,
     pub(crate) desktop: base::desktop::Preferences,
     pub(crate) notice: Option<&'static str>,

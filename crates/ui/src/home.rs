@@ -21,7 +21,7 @@ use gpui::{
     Window, div, prelude::*, px, relative,
 };
 
-use crate::model::{self, HISTORY, Monitor, Reading, Session};
+use crate::model::{HISTORY, Monitor, Reading, Session};
 use crate::text::Lang;
 use crate::theme::{Look, Palette};
 
@@ -86,14 +86,18 @@ impl Render for Home {
 }
 
 impl Home {
-    pub fn new(look: Look, session: &Result<Session, String>, cx: &mut Context<Self>) -> Self {
-        let (last, analysis) = match session
-            .as_ref()
-            .map_err(Clone::clone)
-            .and_then(|session| model::last_analysis(&session.places))
-        {
+    pub fn new(
+        look: Look,
+        session: &Result<Session, String>,
+        history: Result<Option<base::ScheduledReport>, String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let (last, analysis) = match history {
             Ok(last) => (last, Analysis::Idle),
-            Err(error) => (None, Analysis::Failed(look.lang.failed(&error))),
+            Err(_) => (
+                None,
+                Analysis::Failed(look.lang.unreadable_review().to_owned()),
+            ),
         };
         cx.spawn(async move |this, cx| {
             let mut monitor = cx

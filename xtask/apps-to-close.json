@@ -1,6 +1,42 @@
 {
   "apps": [
     {
+      "app": "sccache",
+      "processes": {
+        "darwin": [
+          "sccache"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://github.com/mozilla/sccache/blob/main/docs/Local.md"
+        ]
+      },
+      "rules": [
+        "darwin.app.sccache"
+      ]
+    },
+    {
+      "app": "Xcode",
+      "processes": {
+        "darwin": [
+          "Xcode",
+          "xcodebuild",
+          "XCBBuildService",
+          "SWBBuildService",
+          "swift-build"
+        ]
+      },
+      "sources": {
+        "darwin": [
+          "https://developer.apple.com/library/archive/technotes/tn2339/_index.html"
+        ]
+      },
+      "rules": [
+        "darwin.system.8"
+      ]
+    },
+    {
       "app": "Google Chrome",
       "processes": {
         "darwin": [

@@ -111,8 +111,17 @@ impl Monitor {
     }
 }
 
-pub fn last_analysis(places: &Places) -> Result<Option<ScheduledReport>, String> {
-    base::load_scheduled_report(places)
+pub fn review_name(rule: &str, label: Option<&base::RuleLabel>, lang: crate::text::Lang) -> String {
+    match rule {
+        "large-file" => lang.large_count().to_owned(),
+        "duplicate" => lang.copies().to_owned(),
+        "installer" => lang.installers().to_owned(),
+        "old-download" => lang.old_downloads().to_owned(),
+        _ => label.map_or_else(
+            || lang.unknown_group().to_owned(),
+            |label| label.name.clone(),
+        ),
+    }
 }
 
 /// One line of the cleaning screen: everything one rule found.
@@ -134,7 +143,7 @@ pub struct CleanRow {
 pub struct Review {
     pub plan: base::Plan,
     pub rows: Vec<CleanRow>,
-    pub summary: ScheduledReport,
+    pub saved: base::SavedReview,
 }
 
 /// What the unified inventory finds, grouped by rule, largest first. A line
@@ -161,11 +170,14 @@ pub fn cleaning_scan(
         summary.scanned = scan.examined as u64;
         summary.threats = (scan.examined > 0).then_some(scan.flagged.len() as u64);
     }
-    base::save_scheduled_report(places, &summary)?;
+    let groups = base::save_review(places, &summary, &plan)?;
     Ok(Review {
         plan,
         rows,
-        summary,
+        saved: base::SavedReview {
+            report: summary,
+            groups,
+        },
     })
 }
 
@@ -186,15 +198,7 @@ pub fn grouped(plan: base::Plan, language: &str) -> Result<(base::Plan, Vec<Clea
                 let label = labels.get(&candidate.rule);
                 rows.push(CleanRow {
                     rule: candidate.rule.clone(),
-                    name: match candidate.rule.as_str() {
-                        "large-file" => lang.large_count().to_owned(),
-                        "duplicate" => lang.copies().to_owned(),
-                        "installer" => lang.installers().to_owned(),
-                        "old-download" => lang.old_downloads().to_owned(),
-                        _ => {
-                            label.map_or_else(|| candidate.rule.clone(), |label| label.name.clone())
-                        }
-                    },
+                    name: review_name(&candidate.rule, label, lang),
                     description: match candidate.rule.as_str() {
                         "duplicate" => lang.copy_kept().to_owned(),
                         "old-download" => lang.download_age().to_owned(),

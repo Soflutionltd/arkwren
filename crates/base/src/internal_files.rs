@@ -97,20 +97,34 @@ pub(crate) fn rewrite_atomically(path: &Path, text: &str) -> io::Result<()> {
 
 /// Same as `rewrite_atomically`, for bytes that are not text.
 pub(crate) fn rewrite_bytes_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace_file(path, bytes, false)
+}
+
+pub(crate) fn rewrite_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace_file(path, bytes, true)
+}
+
+fn replace_file(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let temporary = temporary_sibling(path);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    if private {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+    }
+    let mut file = options.open(&temporary)?;
     let wrote = (|| {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&temporary)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
     })();
+    drop(file);
     if let Err(error) = wrote {
         let _ = fs::remove_file(&temporary);
         return Err(error);

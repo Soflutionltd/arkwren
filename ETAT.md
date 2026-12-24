@@ -4,6 +4,15 @@ L’étape 7.7 ajoute Fichiers, Performance et Historique. Le dépôt est public
 avec exception de contribution. Le canal de mises à jour reste désactivé.
 Terminer les lots de noms d'apps avant l'étape 8.
 
+## 0.1.3
+
+- Aperçu et Nettoyage affichent le dernier bilan sans relancer la recherche. Les anciens bilans donnent le total et le nombre d’éléments. Les nouvelles analyses conservent aussi les catégories, chemins et tailles dans un seul bilan local privé.
+- Le bilan reste consultable après redémarrage, expiration, annulation et pendant une nouvelle analyse. Une sélection exige toujours un plan valide, un aperçu et une confirmation. Aucune autorisation de nettoyage n’est enregistrée.
+- Sur Mac, les caches sccache et les résultats de compilation Xcode ont désormais des contrôles de fermeture. Les anciens éléments restent repérables à côté des fichiers récents. Les projets et les sources des dépendances restent en dehors des dossiers de compilation ciblés.
+- Les profils Chrome, Brave, Edge et Chromium sont pris en compte dans les caches utilisateur. Aucune nouvelle présélection. Une erreur de lecture dans un dossier empêche de déplacer le dossier entier.
+
+Contrôles sur Mac Apple Silicon, 383 tests Rust réussis, formatage, Clippy, cinq contrôles du dépôt, Svelte et TypeScript validés. Vérification hors écran des deux formats de bilan sur données fictives. Aucun essai comparatif sur le disque réel, aucune installation ni publication de version.
+
 ## 0.1.2
 
 - Accueil, Nettoyage, bilan de sécurité et analyse planifiée partagent le même inventaire Rust. L’aperçu reprend le plan de l’accueil tant qu’il reste valide. Les éléments bloqués restent hors du total.

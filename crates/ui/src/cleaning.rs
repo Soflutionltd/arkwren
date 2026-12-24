@@ -44,6 +44,8 @@ pub struct Cleaning {
     pub(crate) stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Held between the analysis and the run; the run acts on it alone.
     plan: Option<base::Plan>,
+    saved: Result<Option<base::SavedReview>, String>,
+    labels: Result<std::collections::BTreeMap<String, base::RuleLabel>, String>,
     rows: Vec<CleanRow>,
     /// The selection the last preview showed. The real run is offered only
     /// while the selection on screen is still this one.
@@ -78,6 +80,11 @@ impl Cleaning {
                 Err(error) => Step::Failed(error.clone()),
             },
             plan: None,
+            labels: base::rule_labels(look.lang.code()),
+            saved: session
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(|session| base::load_review(&session.places)),
             rows: Vec::new(),
             previewed: None,
             edited: false,
@@ -134,12 +141,11 @@ impl Cleaning {
         cx: &mut Context<Self>,
     ) {
         match report {
-            Ok(model::Review {
-                plan,
-                rows,
-                summary,
-            }) => {
-                cx.emit(AnalysisUpdate::Finished(summary));
+            Ok(model::Review { plan, rows, saved }) => {
+                cx.emit(AnalysisUpdate::Finished(saved.report));
+                self.saved = Ok(Some(saved));
+                self.page = 0;
+                self.filter = None;
                 self.rows = rows;
                 self.plan = Some(plan);
                 self.step = Step::Listed;
@@ -155,7 +161,9 @@ impl Cleaning {
         self.checking || matches!(self.step, Step::Busy)
     }
     pub(crate) fn pending(&self) -> bool {
-        self.busy() || self.previewed.is_some() || (self.edited && !self.selection().is_empty())
+        self.busy()
+            || (!self.expired()
+                && (self.previewed.is_some() || (self.edited && !self.selection().is_empty())))
     }
     fn selection(&self) -> Vec<String> {
         self.rows
@@ -170,16 +178,208 @@ impl Cleaning {
             .collect()
     }
 
-    pub(crate) fn start_review(&mut self, cx: &mut Context<Self>) {
-        if !self.pending()
-            && self
-                .plan
-                .as_ref()
-                .is_none_or(|plan| plan.expires_at <= std::time::SystemTime::now())
-        {
-            self.analyse(cx);
-        }
+    pub(crate) fn last_summary(&self) -> Result<Option<base::ScheduledReport>, String> {
+        self.saved
+            .as_ref()
+            .map(|saved| saved.as_ref().map(|saved| saved.report))
+            .map_err(Clone::clone)
     }
+
+    /// The scheduler can publish another report while this window is open.
+    /// Keep the current view visible and never replace a pending selection.
+    pub(crate) fn read_scheduled(&self, cx: &mut Context<Self>) {
+        if self.pending() || self.edited {
+            return;
+        }
+        let Some(places) = self.session.as_ref().map(|session| session.places.clone()) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let update = cx
+                .background_executor()
+                .spawn(async move { base::load_review(&places) })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                if view.pending() || view.edited {
+                    return;
+                }
+                match update {
+                    Ok(Some(next))
+                        if view
+                            .last_summary()
+                            .ok()
+                            .flatten()
+                            .is_none_or(|last| last.at < next.report.at) =>
+                    {
+                        view.reset_report();
+                        cx.emit(AnalysisUpdate::Finished(next.report));
+                        view.saved = Ok(Some(next));
+                        cx.notify();
+                    }
+                    Err(_) => {
+                        cx.emit(AnalysisUpdate::Failed);
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn expired(&self) -> bool {
+        self.plan
+            .as_ref()
+            .is_some_and(|plan| plan.expires_at <= std::time::SystemTime::now())
+    }
+
+    fn saved_card(&self, saved: &base::SavedReview, c: Palette, cx: &mut Context<Self>) -> Div {
+        let l = self.look.lang;
+        let summary = saved.report;
+        let age = summary
+            .at
+            .elapsed()
+            .map(|elapsed| format!("{} · {}", l.scan_label(), l.ago(elapsed.as_secs())))
+            .unwrap_or_else(|_| l.scan_label().to_owned());
+        let card = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .rounded_xl()
+            .bg(c.card)
+            .text_size(px(13.))
+            .child(
+                div()
+                    .text_color(c.accent)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(say("saved-time", age)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_size(px(25.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(say("saved-size", l.overview_size(summary.bytes))),
+                    )
+                    .child(say("saved-count", l.items(summary.items as usize))),
+            )
+            .child(div().text_color(c.quiet).child(say(
+                "saved-note",
+                if saved.groups.is_empty() && summary.items > 0 {
+                    l.summary_only()
+                } else {
+                    l.saved_review()
+                },
+            )));
+        if saved.groups.is_empty() {
+            return card;
+        }
+        let labels = match &self.labels {
+            Ok(labels) => labels,
+            Err(_) => return card.child(say("saved-error", l.unreadable_review())),
+        };
+        let mut groups = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .min_w_0()
+            .w(gpui::relative(0.39));
+        let index = self.filter.filter(|i| *i < saved.groups.len()).unwrap_or(0);
+        for (i, group) in saved.groups.iter().enumerate() {
+            let name = model::review_name(&group.rule, labels.get(&group.rule), l);
+            groups = groups.child(
+                div()
+                    .id(("saved-group", i))
+                    .role(Role::Button)
+                    .aria_label(name.clone())
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .rounded_md()
+                    .p_2()
+                    .when(i == index, |row| row.bg(c.selected))
+                    .hover(|style| style.bg(c.selected))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(say(("saved-name", i), name)),
+                    )
+                    .child(say(("saved-bytes", i), l.overview_size(group.bytes)))
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        v.filter = Some(i);
+                        v.page = 0;
+                        cx.notify();
+                    })),
+            );
+        }
+        let files = &saved.groups[index].files;
+        let pages = files.len().div_ceil(10).max(1);
+        let page = self.page.min(pages - 1);
+        let bar = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(say("saved-files", l.items(files.len())));
+        let mut detail = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(self.pagination(bar, c, page, pages, cx));
+        for (i, (path, bytes)) in files.iter().skip(page * 10).take(10).enumerate() {
+            let name = std::path::Path::new(path)
+                .file_name()
+                .and_then(|part| part.to_str())
+                .unwrap_or(path)
+                .to_owned();
+            detail = detail.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .p_1()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(say(("saved-file", i), name)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(c.quiet)
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(say(("saved-path", i), path.clone())),
+                            ),
+                    )
+                    .child(say(("saved-file-size", i), l.overview_size(*bytes))),
+            );
+        }
+        card.child(div().flex().gap_4().child(groups).child(detail))
+    }
+
     pub(super) fn analyse(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.session.clone() else {
             return;
@@ -240,6 +440,11 @@ impl Cleaning {
     /// Previews the selection, or moves to the trash the selection the last
     /// preview showed.
     fn run(&mut self, simulate: bool, cx: &mut Context<Self>) {
+        if self.expired() {
+            self.reset_report();
+            cx.notify();
+            return;
+        }
         if self.busy() {
             return;
         }
@@ -342,6 +547,40 @@ impl Cleaning {
         }
     }
 
+    fn pagination(
+        &self,
+        mut bar: Div,
+        c: Palette,
+        page: usize,
+        pages: usize,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let l = self.look.lang;
+        if pages > 1 {
+            if page > 0 {
+                bar = bar.child(
+                    Self::button(c, "prev-clean", l.previous_page(), false, true).on_click(
+                        cx.listener(move |v, _, _, cx| {
+                            v.page = page - 1;
+                            cx.notify()
+                        }),
+                    ),
+                )
+            }
+            bar = bar.child(say("storage-page", format!("{} / {}", page + 1, pages)));
+            if page + 1 < pages {
+                bar = bar.child(
+                    Self::button(c, "next-clean", l.next_page(), false, true).on_click(
+                        cx.listener(move |v, _, _, cx| {
+                            v.page = page + 1;
+                            cx.notify()
+                        }),
+                    ),
+                )
+            }
+        }
+        bar
+    }
     fn detail(&self, c: Palette, cx: &mut Context<Self>) -> Div {
         let l = self.look.lang;
         let mut out = div().flex().flex_col().gap_1().text_size(px(12.));
@@ -431,29 +670,7 @@ impl Cleaning {
         if !self.expanded {
             return out.child(bar);
         }
-        if pages > 1 {
-            if page > 0 {
-                bar = bar.child(
-                    Self::button(c, "prev-clean", l.previous_page(), false, true).on_click(
-                        cx.listener(move |v, _, _, cx| {
-                            v.page = page - 1;
-                            cx.notify()
-                        }),
-                    ),
-                )
-            }
-            bar = bar.child(say("storage-page", format!("{} / {}", page + 1, pages)));
-            if page + 1 < pages {
-                bar = bar.child(
-                    Self::button(c, "next-clean", l.next_page(), false, true).on_click(
-                        cx.listener(move |v, _, _, cx| {
-                            v.page = page + 1;
-                            cx.notify()
-                        }),
-                    ),
-                )
-            }
-        }
+        bar = self.pagination(bar, c, page, pages, cx);
         out = out.child(bar);
         files.sort_by_key(|file| std::cmp::Reverse(file.bytes));
         for (i, candidate) in files.into_iter().skip(page * 10).take(10).enumerate() {
@@ -518,7 +735,7 @@ impl Cleaning {
                                     .child(say(("storage-path", i), path)),
                             ),
                     )
-                    .child(say(("storage-size", i), l.size(candidate.bytes)))
+                    .child(say(("storage-size", i), l.overview_size(candidate.bytes)))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if !v.overrides.remove(&id) {
                             v.overrides.insert(id.clone());
@@ -570,7 +787,7 @@ impl Cleaning {
                                     .flex_1()
                                     .child(say(("group", index), lang.category(group))),
                             )
-                            .child(say(("group-size", index), lang.size(total))),
+                            .child(say(("group-size", index), lang.overview_size(total))),
                     );
                 }
                 let mut detail = lang.items(row.ids.len());
@@ -668,7 +885,7 @@ impl Cleaning {
                             .flex_none()
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(say(("row-size", index), lang.size(row.bytes))),
+                            .child(say(("row-size", index), lang.overview_size(row.bytes))),
                     );
                 let entry = div()
                     .flex()
@@ -711,6 +928,9 @@ impl Cleaning {
 
 impl Render for Cleaning {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.expired() {
+            self.reset_report();
+        }
         let colors = self.look.colors(window);
         let lang = self.look.lang;
         let busy = self.busy();
@@ -763,7 +983,23 @@ impl Render for Cleaning {
                 )
                 .when(self.standalone || !self.embedded, |v| v.child(analyse)),
         );
-        if matches!(self.step, Step::Empty) && self.outcome.is_none() {
+        if !matches!(self.step, Step::Listed) {
+            match &self.saved {
+                Ok(Some(saved)) => screen = screen.child(self.saved_card(saved, colors, cx)),
+                Err(_) if self.session.is_some() => {
+                    screen = screen.child(
+                        div()
+                            .text_color(colors.bad)
+                            .child(say("saved-failure", lang.unreadable_review())),
+                    )
+                }
+                _ => {}
+            }
+        }
+        if matches!(self.step, Step::Empty | Step::Busy)
+            && matches!(self.saved, Ok(None))
+            && self.outcome.is_none()
+        {
             let mut cards = div().flex().gap_3();
             for (i, title, caption, icon) in [
                 (
@@ -846,7 +1082,7 @@ impl Render for Cleaning {
                     lang.outcome(
                         outcome.simulated,
                         outcome.done,
-                        &lang.size(outcome.done_bytes),
+                        &lang.overview_size(outcome.done_bytes),
                     ),
                 ));
             if outcome.unconfirmed > 0 {
@@ -920,7 +1156,7 @@ impl Render for Cleaning {
                                 div()
                                     .text_size(px(21.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(say(("storage-total", i), lang.size(sum))),
+                                    .child(say(("storage-total", i), lang.overview_size(sum))),
                             ),
                     );
                 }
@@ -976,7 +1212,7 @@ impl Render for Cleaning {
                                             .child(say(
                                                 "clean-chosen",
                                                 lang.chosen(
-                                                    &lang.size(chosen_bytes),
+                                                    &lang.overview_size(chosen_bytes),
                                                     selection.len(),
                                                 ),
                                             )),

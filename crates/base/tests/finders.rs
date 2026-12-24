@@ -646,3 +646,158 @@ fn expanded_review_respects_protections_and_has_no_top_hundred_limit() {
     fs::write(&settings.exclusions_file, "../bad").expect("bad exclusions");
     assert!(base::cleaning_plan(&env, &settings, &AtomicBool::new(false)).is_err());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn build_caches_keep_active_objects_and_check_owners() {
+    let home = Home::new();
+    let env = home.env();
+    let settings = base::places(host_os(), &env).expect("places");
+    let shard = "Library/Caches/Mozilla.sccache/a/b";
+    let project = "Library/Developer/Xcode/DerivedData/Example";
+    let old = home.write(&format!("{shard}/old"), b"cache");
+    let built = home.write(
+        &format!("{project}/Build/Products/Release/object"),
+        b"builds",
+    );
+    let excluded = home.write(&format!("{shard}/excluded"), b"keep");
+    let flagged = home.write(&format!("{shard}/flagged"), b"keep");
+    fs::create_dir_all(settings.exclusions_file.parent().expect("folder")).expect("settings");
+    // The separate device support rule remains opt-in and is excluded here.
+    let support = home.root.join("Library/Developer/Xcode/iOS DeviceSupport");
+    fs::write(
+        &settings.exclusions_file,
+        format!("{}\n{}", excluded.display(), support.display()),
+    )
+    .expect("exclude");
+    for relative in [
+        format!("{shard}/active"),
+        format!("{project}/Build/Products/Debug/active"),
+    ] {
+        fs::write(home.write(&relative, b"new"), b"recent").expect("refresh");
+    }
+    home.write(
+        &format!("{project}/SourcePackages/checkouts/code.swift"),
+        b"source",
+    );
+    home.write(
+        &format!("{project}/Build/Intermediates.noindex/.git/HEAD"),
+        b"git",
+    );
+    home.write(
+        "Library/Developer/Xcode/Archives/sample.xcarchive/file",
+        b"archive",
+    );
+    home.write(
+        "Library/Developer/Xcode/iOS DeviceSupport/image",
+        b"support",
+    );
+    std::os::unix::fs::symlink(&built, old.with_file_name("link")).expect("link");
+    let mut plan = base::inventory_plan(&env, &settings, &[&flagged], SystemTime::now(), &|| false)
+        .expect("plan");
+    let report = base::ScheduledReport::from_plan(&plan);
+    assert_eq!(
+        (report.items, report.bytes),
+        (2, 11),
+        "{:?}",
+        plan.candidates()
+            .iter()
+            .map(|item| (&item.rule, &item.path, item.bytes))
+            .collect::<Vec<_>>()
+    );
+    let mut selection = Vec::new();
+    for item in plan.candidates() {
+        assert!(!item.suggested);
+        assert!(
+            item.requires_closed
+                .iter()
+                .any(|name| name == "sccache" || name == "Xcode")
+        );
+        selection.push(item.id.clone());
+    }
+    let token = plan.issue_token(&selection).expect("token");
+    let kept = execute(
+        &mut plan,
+        &token,
+        &selection,
+        &options(&home.text(), &places(&home), false, &|_| AppState::Running),
+    )
+    .expect("guard");
+    assert_eq!(kept.entries.len(), 2);
+    assert!(old.exists() && built.exists());
+}
+
+#[test]
+fn previous_review_survives_restart_cancellation_and_legacy_reports() {
+    let home = Home::new();
+    let env = home.env();
+    let settings = base::places(host_os(), &env).expect("places");
+    let path = home.write("Downloads/example.dmg", b"example");
+    let summary = base::analyse_and_report(&env, &settings, SystemTime::now()).expect("analysis");
+    assert_eq!(summary.items, 1);
+    fs::write(&path, b"changed").expect("change");
+    assert!(base::analyse_until(&env, &settings, SystemTime::now(), &|| true).is_err());
+    let saved = base::load_review(&settings).expect("read").expect("saved");
+    assert_eq!(saved.report.bytes, 7);
+    assert_eq!(saved.groups.len(), 1);
+    assert_eq!(
+        saved.groups[0].files,
+        [(path.to_string_lossy().into_owned(), 7)]
+    );
+    let file = settings.data_dir.join("scheduled-report.json");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&file).expect("metadata").permissions().mode() & 0o077,
+            0
+        );
+    }
+    fs::write(&file, br#"{"at":1,"items":1297,"bytes":32900000000}"#).expect("legacy");
+    let legacy = base::load_review(&settings)
+        .expect("legacy")
+        .expect("found");
+    assert!(legacy.groups.is_empty());
+    assert_eq!(
+        (legacy.report.items, legacy.report.bytes),
+        (1297, 32_900_000_000)
+    );
+    fs::write(&file,br#"{"at":1,"items":1,"bytes":2,"groups":[{"rule":"installer","bytes":2,"files":[["fake",3]]}]}"#).expect("mismatch");
+    assert!(base::load_review(&settings).is_err());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn browser_profile_caches_are_opt_in_and_do_not_include_site_data() {
+    let home = Home::new();
+    let env = home.env();
+    let settings = base::places(host_os(), &env).expect("places");
+    for root in [
+        "Google/Chrome/Default",
+        "BraveSoftware/Brave-Browser/Profile 2",
+        "Microsoft Edge/Default",
+        "Chromium/Guest Profile",
+    ] {
+        for relative in [
+            "Cache/Cache_Data/entry",
+            "Cookies",
+            "Service Worker/CacheStorage/database",
+            "Bookmarks",
+        ] {
+            home.write(&format!("Library/Caches/{root}/{relative}"), b"entry");
+        }
+    }
+    home.write("Library/Caches/Google/Chrome/Work/Cache/other", b"unknown");
+    let plan =
+        base::inventory_plan(&env, &settings, &[], SystemTime::now(), &|| false).expect("scan");
+    let report = base::ScheduledReport::from_plan(&plan);
+    assert_eq!((report.items, report.bytes), (4, 20));
+    assert!(plan.candidates().iter().all(|item| {
+        !item.suggested
+            && !item.requires_closed.is_empty()
+            && item
+                .path
+                .as_deref()
+                .is_some_and(|path| path.ends_with("/Cache"))
+    }));
+}

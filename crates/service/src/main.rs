@@ -146,7 +146,7 @@ fn run_scan(setup: &Setup, stop: &AtomicBool) -> Result<(), String> {
     if !stop.load(Ordering::Acquire)
         && !base::desktop::paused(&setup.places).map_err(|e| e.to_string())?
     {
-        base::save_scheduled_report(&setup.places, &report)?;
+        base::save_review(&setup.places, &report, &plan)?;
     }
     Ok(())
 }

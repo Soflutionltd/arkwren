@@ -23,6 +23,21 @@ pub struct ScheduledReport {
     pub scanned: u64,
 }
 
+/// Historical display data only. No selection, token, identity or executable plan.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewGroup {
+    pub rule: String,
+    pub bytes: u64,
+    pub files: Vec<(String, u64)>,
+}
+
+#[derive(Debug)]
+pub struct SavedReview {
+    pub report: ScheduledReport,
+    pub groups: Vec<ReviewGroup>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
@@ -33,6 +48,8 @@ struct Stored {
     threats: Option<u64>,
     #[serde(default)]
     scanned: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    groups: Vec<ReviewGroup>,
 }
 
 fn report_file(places: &Places) -> PathBuf {
@@ -55,8 +72,12 @@ pub fn analyse_until(
     now: SystemTime,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ScheduledReport, String> {
-    let report = build_report(env, places, now, cancelled)?;
-    save_scheduled_report(places, &report)?;
+    let plan = crate::inventory_plan(env, places, &[], now, cancelled)?;
+    let report = ScheduledReport::from_plan(&plan);
+    if cancelled() {
+        return Err("analysis cancelled".into());
+    }
+    save_review(places, &report, &plan)?;
     Ok(report)
 }
 
@@ -81,9 +102,7 @@ impl ScheduledReport {
             scanned: 0,
         };
         for item in plan.candidates() {
-            if item.disposal == crate::Disposal::Trash
-                && !(crate::needs_closed_apps(&item.category) && item.requires_closed.is_empty())
-            {
+            if reviewable(item) {
                 report.items += 1;
                 report.bytes = report.bytes.saturating_add(item.bytes);
             }
@@ -93,6 +112,43 @@ impl ScheduledReport {
 }
 
 pub fn save_scheduled_report(places: &Places, report: &ScheduledReport) -> Result<(), String> {
+    write_report(places, report, Vec::new()).map(drop)
+}
+
+pub fn save_review(
+    places: &Places,
+    report: &ScheduledReport,
+    plan: &crate::Plan,
+) -> Result<Vec<ReviewGroup>, String> {
+    let mut groups = std::collections::BTreeMap::new();
+    for item in plan.candidates().iter().filter(|item| reviewable(item)) {
+        let path = item.path.as_ref().ok_or("missing review path")?;
+        let group = groups.entry(&item.rule).or_insert_with(|| ReviewGroup {
+            rule: item.rule.clone(),
+            bytes: 0,
+            files: Vec::new(),
+        });
+        group.bytes = group.bytes.saturating_add(item.bytes);
+        group.files.push((path.clone(), item.bytes));
+    }
+    let mut groups = groups.into_values().collect::<Vec<_>>();
+    groups.sort_by_key(|group| std::cmp::Reverse(group.bytes));
+    for group in &mut groups {
+        group.files.sort_by_key(|file| std::cmp::Reverse(file.1));
+    }
+    write_report(places, report, groups)
+}
+
+fn reviewable(item: &crate::Candidate) -> bool {
+    item.disposal == crate::Disposal::Trash
+        && !(crate::needs_closed_apps(&item.category) && item.requires_closed.is_empty())
+}
+
+fn write_report(
+    places: &Places,
+    report: &ScheduledReport,
+    groups: Vec<ReviewGroup>,
+) -> Result<Vec<ReviewGroup>, String> {
     let stored = Stored {
         at: report
             .at
@@ -103,27 +159,67 @@ pub fn save_scheduled_report(places: &Places, report: &ScheduledReport) -> Resul
         bytes: report.bytes,
         threats: report.threats,
         scanned: report.scanned,
+        groups,
     };
+    stored.validate()?;
     let text = serde_json::to_string(&stored).map_err(|error| error.to_string())?;
-    internal_files::rewrite_atomically(&report_file(places), &text)
-        .map_err(|error| error.to_string())
+    internal_files::rewrite_private(&report_file(places), text.as_bytes())
+        .map_err(|error| error.to_string())?;
+    Ok(stored.groups)
+}
+
+impl Stored {
+    fn validate(&self) -> Result<(), String> {
+        if self.groups.is_empty() {
+            return Ok(());
+        } // Legacy summary
+        let mut bytes = 0u64;
+        let mut count = 0u64;
+        for group in &self.groups {
+            if group.files.is_empty()
+                || group
+                    .files
+                    .iter()
+                    .fold(0u64, |sum, file| sum.saturating_add(file.1))
+                    != group.bytes
+            {
+                return Err("invalid review group".into());
+            }
+            bytes = bytes.saturating_add(group.bytes);
+            count += group.files.len() as u64;
+        }
+        if count != self.items || bytes != self.bytes {
+            return Err("inconsistent review totals".into());
+        }
+        Ok(())
+    }
 }
 
 /// The last report, `None` when no scheduled scan has run. A report that
 /// cannot be read is an error, not an absent report.
 pub fn load_scheduled_report(places: &Places) -> Result<Option<ScheduledReport>, String> {
+    Ok(load_review(places)?.map(|review| review.report))
+}
+
+pub fn load_review(places: &Places) -> Result<Option<SavedReview>, String> {
     let Some(bytes) =
         internal_files::read_bytes(&report_file(places)).map_err(|error| error.to_string())?
     else {
         return Ok(None);
     };
     let stored: Stored = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-    Ok(Some(ScheduledReport {
-        at: UNIX_EPOCH + Duration::from_secs(stored.at),
-        items: stored.items,
-        bytes: stored.bytes,
-        threats: stored.threats,
-        scanned: stored.scanned,
+    stored.validate()?;
+    Ok(Some(SavedReview {
+        groups: stored.groups,
+        report: ScheduledReport {
+            at: UNIX_EPOCH
+                .checked_add(Duration::from_secs(stored.at))
+                .ok_or("invalid scan time")?,
+            items: stored.items,
+            bytes: stored.bytes,
+            threats: stored.threats,
+            scanned: stored.scanned,
+        },
     }))
 }
 
